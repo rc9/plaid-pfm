@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:db": "npx tsx scripts/test-db.ts"
+    "test:db": "npx tsx scripts/test-db.ts",
+    "test:pwa": "npx tsx scripts/test-pwa.ts",
+    "test": "npx tsx scripts/test-pwa.ts"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",

@@ -1,0 +1,166 @@
+import { Account, Transaction, FinancialStats, TransactionFilters } from "@/lib/db/types";
+import { isDownloadedOnPhone } from "@/lib/pwa";
+import {
+  STORES,
+  getItem,
+  getAllItems,
+  putItem,
+  putManyItems,
+  clearStore,
+} from "@/lib/indexed-db";
+
+/**
+ * PWA local storage manager that uses IndexedDB to store financial data
+ * ONLY when the application is downloaded / installed on a mobile phone.
+ */
+export const pwaStorage = {
+  /**
+   * Save accounts locally in IndexedDB.
+   */
+  async saveAccounts(accounts: Account[]): Promise<void> {
+    if (!isDownloadedOnPhone() || accounts.length === 0) return;
+    try {
+      await putManyItems(STORES.ACCOUNTS, accounts);
+    } catch (err) {
+      console.warn("Failed to save accounts to IndexedDB:", err);
+    }
+  },
+
+  /**
+   * Retrieve cached accounts from IndexedDB.
+   */
+  async getAccounts(): Promise<Account[]> {
+    if (!isDownloadedOnPhone()) return [];
+    try {
+      return await getAllItems<Account>(STORES.ACCOUNTS);
+    } catch (err) {
+      console.warn("Failed to get accounts from IndexedDB:", err);
+      return [];
+    }
+  },
+
+  /**
+   * Save financial stats snapshot by cache key.
+   */
+  async saveStats(cacheKey: string, stats: FinancialStats): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      await putItem(STORES.STATS, { key: cacheKey, stats, updated_at: new Date().toISOString() });
+    } catch (err) {
+      console.warn("Failed to save stats to IndexedDB:", err);
+    }
+  },
+
+  /**
+   * Retrieve cached financial stats by cache key.
+   */
+  async getStats(cacheKey: string): Promise<FinancialStats | null> {
+    if (!isDownloadedOnPhone()) return null;
+    try {
+      const record = await getItem<{ key: string; stats: FinancialStats }>(STORES.STATS, cacheKey);
+      return record ? record.stats : null;
+    } catch (err) {
+      console.warn("Failed to get stats from IndexedDB:", err);
+      return null;
+    }
+  },
+
+  /**
+   * Save transactions locally in IndexedDB.
+   */
+  async saveTransactions(transactions: Transaction[]): Promise<void> {
+    if (!isDownloadedOnPhone() || transactions.length === 0) return;
+    try {
+      await putManyItems(STORES.TRANSACTIONS, transactions);
+    } catch (err) {
+      console.warn("Failed to save transactions to IndexedDB:", err);
+    }
+  },
+
+  /**
+   * Retrieve and filter transactions from IndexedDB.
+   */
+  async getTransactions(
+    filters: TransactionFilters = {},
+  ): Promise<{ transactions: Transaction[]; total: number }> {
+    if (!isDownloadedOnPhone()) {
+      return { transactions: [], total: 0 };
+    }
+
+    try {
+      let txs = await getAllItems<Transaction>(STORES.TRANSACTIONS);
+
+      // Filter by account ID
+      if (filters.accountId && filters.accountId !== "all") {
+        txs = txs.filter((t) => t.account_id === filters.accountId);
+      }
+
+      // Filter by search query
+      if (filters.search && filters.search.trim()) {
+        const query = filters.search.toLowerCase().trim();
+        txs = txs.filter((t) =>
+          t.name.toLowerCase().includes(query) ||
+          (t.merchant_name && t.merchant_name.toLowerCase().includes(query)) ||
+          (t.category && t.category.toLowerCase().includes(query))
+        );
+      }
+
+      // Filter by category
+      if (filters.category && filters.category !== "all") {
+        txs = txs.filter((t) => t.category === filters.category);
+      }
+
+      // Filter by expense vs income
+      if (filters.type && filters.type !== "all") {
+        if (filters.type === "expense") {
+          txs = txs.filter((t) => t.amount > 0);
+        } else if (filters.type === "income") {
+          txs = txs.filter((t) => t.amount < 0);
+        }
+      }
+
+      // Sorting
+      const sortBy = filters.sortBy || "date";
+      const sortOrder = filters.sortOrder || "desc";
+
+      txs.sort((a, b) => {
+        let diff = 0;
+        if (sortBy === "date") {
+          diff = new Date(a.date).getTime() - new Date(b.date).getTime();
+        } else if (sortBy === "amount") {
+          diff = Math.abs(a.amount) - Math.abs(b.amount);
+        } else if (sortBy === "name") {
+          diff = a.name.localeCompare(b.name);
+        }
+        return sortOrder === "asc" ? diff : -diff;
+      });
+
+      const total = txs.length;
+
+      // Limit & Offset
+      const offset = filters.offset || 0;
+      const limit = filters.limit !== undefined ? filters.limit : 100;
+      const paged = txs.slice(offset, offset + limit);
+
+      return { transactions: paged, total };
+    } catch (err) {
+      console.warn("Failed to get transactions from IndexedDB:", err);
+      return { transactions: [], total: 0 };
+    }
+  },
+
+  /**
+   * Clears all local IndexedDB data for Aura PFM.
+   */
+  async clearAllLocalData(): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      await clearStore(STORES.ACCOUNTS);
+      await clearStore(STORES.TRANSACTIONS);
+      await clearStore(STORES.STATS);
+      await clearStore(STORES.KEY_VALUE);
+    } catch (err) {
+      console.warn("Failed to clear local data from IndexedDB:", err);
+    }
+  },
+};

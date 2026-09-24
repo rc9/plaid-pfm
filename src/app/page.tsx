@@ -7,6 +7,8 @@ import { AccountCards, AccountTypeFilter } from "@/components/AccountCards";
 import { OverviewMetrics } from "@/components/OverviewMetrics";
 import { TransactionsLedger } from "@/components/TransactionsLedger";
 import { Account, Transaction, FinancialStats } from "@/lib/db/types";
+import { isDownloadedOnPhone } from "@/lib/pwa";
+import { pwaStorage } from "@/lib/pwa-storage";
 
 export default function Home() {
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -19,6 +21,7 @@ export default function Home() {
   const [loadingStats, setLoadingStats] = useState(true);
 
   const [databaseType, setDatabaseType] = useState<string>("sqlite");
+  const [isOffline, setIsOffline] = useState(false);
 
   // Filter & Sort state
   const [selectedAccountType, setSelectedAccountType] = useState<AccountTypeFilter>("all");
@@ -28,6 +31,20 @@ export default function Home() {
   const [typeFilter, setTypeFilter] = useState<"all" | "expense" | "income">("all");
   const [sortBy, setSortBy] = useState<"date" | "amount" | "name">("date");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+
+  // Track online/offline status
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    setIsOffline(!navigator.onLine);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
 
   const handleSelectAccountType = useCallback((type: AccountTypeFilter) => {
     setSelectedAccountType(type);
@@ -48,24 +65,35 @@ export default function Home() {
     setSearchQuery("");
   }, []);
 
-  // Fetch accounts
+  // Fetch accounts (caching in IndexedDB when downloaded on phone)
   const fetchAccounts = useCallback(async () => {
     try {
       setLoadingAccounts(true);
       const res = await fetch("/api/accounts");
       const data = await res.json();
       if (res.ok) {
-        setAccounts(data.accounts || []);
+        const fetchedAccounts = data.accounts || [];
+        setAccounts(fetchedAccounts);
+        if (isDownloadedOnPhone() && fetchedAccounts.length > 0) {
+          await pwaStorage.saveAccounts(fetchedAccounts);
+        }
       }
     } catch (err) {
       console.error("Failed to fetch accounts:", err);
+      if (isDownloadedOnPhone()) {
+        const cached = await pwaStorage.getAccounts();
+        if (cached && cached.length > 0) {
+          setAccounts(cached);
+        }
+      }
     } finally {
       setLoadingAccounts(false);
     }
   }, []);
 
-  // Fetch stats
+  // Fetch stats (caching in IndexedDB when downloaded on phone)
   const fetchStats = useCallback(async () => {
+    const cacheKey = `stats_${selectedAccountId}_${selectedAccountType}`;
     try {
       setLoadingStats(true);
       const params = new URLSearchParams();
@@ -79,15 +107,24 @@ export default function Home() {
       const data = await res.json();
       if (res.ok) {
         setStats(data);
+        if (isDownloadedOnPhone()) {
+          await pwaStorage.saveStats(cacheKey, data);
+        }
       }
     } catch (err) {
       console.error("Failed to fetch stats:", err);
+      if (isDownloadedOnPhone()) {
+        const cached = await pwaStorage.getStats(cacheKey);
+        if (cached) {
+          setStats(cached);
+        }
+      }
     } finally {
       setLoadingStats(false);
     }
   }, [selectedAccountId, selectedAccountType]);
 
-  // Fetch transactions
+  // Fetch transactions (caching in IndexedDB when downloaded on phone)
   const fetchTransactions = useCallback(async () => {
     try {
       setLoadingTransactions(true);
@@ -114,11 +151,31 @@ export default function Home() {
       const res = await fetch(`/api/transactions?${params.toString()}`);
       const data = await res.json();
       if (res.ok) {
-        setTransactions(data.transactions || []);
+        const fetchedTxs = data.transactions || [];
+        setTransactions(fetchedTxs);
         setTotalTransactions(data.total || 0);
+        if (isDownloadedOnPhone() && fetchedTxs.length > 0) {
+          await pwaStorage.saveTransactions(fetchedTxs);
+        }
       }
     } catch (err) {
       console.error("Failed to fetch transactions:", err);
+      if (isDownloadedOnPhone()) {
+        const localResult = await pwaStorage.getTransactions({
+          accountId: selectedAccountId !== "all" ? selectedAccountId : undefined,
+          accountType: selectedAccountType !== "all" ? selectedAccountType : undefined,
+          search: searchQuery,
+          category: categoryFilter !== "all" ? categoryFilter : undefined,
+          type: typeFilter !== "all" ? typeFilter : undefined,
+          sortBy,
+          sortOrder,
+          limit: 100,
+        });
+        if (localResult.transactions.length > 0) {
+          setTransactions(localResult.transactions);
+          setTotalTransactions(localResult.total);
+        }
+      }
     } finally {
       setLoadingTransactions(false);
     }
@@ -160,6 +217,16 @@ export default function Home() {
       <div className="fixed bottom-0 left-1/3 w-[600px] h-[400px] bg-purple-600/10 rounded-full blur-[150px] pointer-events-none -z-10" />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 space-y-8">
+        {/* Offline indicator banner when running on downloaded phone */}
+        {isOffline && isDownloadedOnPhone() && (
+          <div className="mt-4 bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs px-4 py-2.5 rounded-xl flex items-center gap-2.5 backdrop-blur-md">
+            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+            <span className="font-medium">
+              Offline mode &mdash; displaying locally stored data on your phone.
+            </span>
+          </div>
+        )}
+
         {/* Top Header */}
         <Header onRefresh={refreshAll} databaseType={databaseType} />
 
