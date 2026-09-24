@@ -1,0 +1,97 @@
+import { NextResponse } from "next/server";
+import { syncPlaidTransactions, fetchPlaidAccounts } from "@/lib/plaid";
+import { db } from "@/lib/db";
+import { Transaction } from "@/lib/db/types";
+
+export async function POST() {
+  try {
+    const items = await db.getPlaidItems();
+    if (items.length === 0) {
+      return NextResponse.json({ message: "No connected accounts to sync." });
+    }
+
+    let totalAdded = 0;
+    let totalModified = 0;
+    let totalRemoved = 0;
+
+    for (const item of items) {
+      if (item.access_token === "access-demo-token") {
+        // Skip demo token from hitting real Plaid API
+        continue;
+      }
+
+      // Update balances
+      try {
+        const accountsData = await fetchPlaidAccounts(item.access_token);
+        const updatedAccounts = accountsData.accounts.map((a) => ({
+          id: a.account_id,
+          item_id: item.id,
+          name: a.name,
+          official_name: a.official_name || null,
+          mask: a.mask || null,
+          type: a.type,
+          subtype: a.subtype || null,
+          current_balance: a.balances.current ?? 0,
+          available_balance: a.balances.available ?? null,
+          limit_amount: a.balances.limit ?? null,
+          iso_currency_code: a.balances.iso_currency_code || "USD",
+          color_gradient: null,
+        }));
+        await db.saveAccounts(updatedAccounts);
+      } catch (err: any) {
+        console.error(`Error updating balances for item ${item.id}:`, err?.message);
+      }
+
+      // Sync transactions
+      try {
+        const syncResult = await syncPlaidTransactions(item.access_token, item.sync_cursor);
+
+        const allUpserts = [...syncResult.added, ...syncResult.modified];
+        if (allUpserts.length > 0) {
+          const transactionsToSave: Omit<Transaction, "created_at" | "updated_at">[] = allUpserts.map((tx) => ({
+            id: tx.transaction_id,
+            account_id: tx.account_id,
+            amount: tx.amount,
+            date: tx.date,
+            authorized_date: tx.authorized_date || null,
+            name: tx.name,
+            merchant_name: tx.merchant_name || null,
+            category: tx.personal_finance_category?.primary || tx.category?.[0] || "General",
+            category_detailed: tx.personal_finance_category?.detailed || tx.category?.join(", ") || null,
+            pending: Boolean(tx.pending),
+            payment_channel: tx.payment_channel || null,
+            iso_currency_code: tx.iso_currency_code || "USD",
+            notes: null,
+          }));
+          await db.upsertTransactions(transactionsToSave);
+        }
+
+        if (syncResult.removed.length > 0) {
+          await db.deleteTransactions(syncResult.removed.map((r) => r.transaction_id));
+        }
+
+        if (syncResult.nextCursor) {
+          await db.updatePlaidItemCursor(item.id, syncResult.nextCursor);
+        }
+
+        totalAdded += syncResult.added.length;
+        totalModified += syncResult.modified.length;
+        totalRemoved += syncResult.removed.length;
+      } catch (err: any) {
+        console.error(`Error syncing transactions for item ${item.id}:`, err?.message);
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      synced: {
+        added: totalAdded,
+        modified: totalModified,
+        removed: totalRemoved,
+      },
+    });
+  } catch (error: any) {
+    console.error("Sync failed:", error);
+    return NextResponse.json({ error: error.message || "Sync failed" }, { status: 500 });
+  }
+}

@@ -1,0 +1,112 @@
+export interface PlaidItem {
+  id: string;
+  access_token: string;
+  item_id: string;
+  institution_id: string | null;
+  institution_name: string | null;
+  sync_cursor: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Account {
+  id: string;
+  item_id: string;
+  name: string;
+  official_name: string | null;
+  mask: string | null;
+  type: string; // 'credit', 'depository', 'loan', 'investment', etc.
+  subtype: string | null; // 'credit card', 'checking', 'savings', etc.
+  current_balance: number;
+  available_balance: number | null;
+  limit_amount: number | null;
+  iso_currency_code: string | null;
+  color_gradient: string | null; // gradient preset for UI card
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Transaction {
+  id: string;
+  account_id: string;
+  account_name?: string;
+  account_mask?: string | null;
+  institution_name?: string | null;
+  amount: number; // Plaid standard: positive is money spent, negative is money received/credit
+  date: string; // YYYY-MM-DD
+  authorized_date: string | null;
+  name: string;
+  merchant_name: string | null;
+  category: string | null;
+  category_detailed: string | null;
+  pending: boolean;
+  payment_channel: string | null;
+  iso_currency_code: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TransactionFilters {
+  accountId?: string;
+  itemIds?: string[];
+  search?: string;
+  category?: string;
+  type?: 'all' | 'expense' | 'income';
+  startDate?: string;
+  endDate?: string;
+  sortBy?: 'date' | 'amount' | 'name';
+  sortOrder?: 'asc' | 'desc';
+  limit?: number;
+  offset?: number;
+}
+
+export interface CategorySummary {
+  category: string;
+  amount: number;
+  percentage: number;
+  count: number;
+}
+
+export interface AccountSummary {
+  accountId: string;
+  accountName: string;
+  mask: string | null;
+  currentBalance: number;
+  limitAmount: number | null;
+  totalSpend: number;
+  colorGradient: string;
+}
+
+export interface FinancialStats {
+  totalSpend: number;
+  totalIncome: number;
+  netCashflow: number;
+  totalCreditDebt: number;
+  totalLiquidAssets: number;
+  categories: CategorySummary[];
+  accounts: AccountSummary[];
+}
+
+export interface DatabaseAdapter {
+  init(): Promise<void>;
+  
+  // Plaid Items
+  getPlaidItems(): Promise<PlaidItem[]>;
+  getPlaidItem(id: string): Promise<PlaidItem | null>;
+  savePlaidItem(item: Omit<PlaidItem, 'created_at' | 'updated_at'>): Promise<PlaidItem>;
+  updatePlaidItemCursor(itemId: string, cursor: string): Promise<void>;
+  deletePlaidItem(id: string): Promise<void>;
+  
+  // Accounts
+  getAccounts(itemId?: string): Promise<Account[]>;
+  getAccount(id: string): Promise<Account | null>;
+  saveAccounts(accounts: Omit<Account, 'created_at' | 'updated_at'>[]): Promise<void>;
+  
+  // Transactions
+  getTransactions(filters?: TransactionFilters): Promise<{ transactions: Transaction[]; total: number }>;
+  getTransactionStats(filters?: { accountId?: string; startDate?: string; endDate?: string }): Promise<FinancialStats>;
+  upsertTransactions(transactions: Omit<Transaction, 'created_at' | 'updated_at'>[]): Promise<void>;
+  deleteTransactions(transactionIds: string[]): Promise<void>;
+}

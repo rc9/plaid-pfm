@@ -1,0 +1,101 @@
+"use client";
+
+import React, { useState } from "react";
+import { PlaidLinkButton } from "./PlaidLinkButton";
+import { RefreshCw, Database, Sparkles, CreditCard } from "lucide-react";
+
+interface HeaderProps {
+  onRefresh: () => void;
+  databaseType: string;
+}
+
+export function Header({ onRefresh, databaseType }: HeaderProps) {
+  const [syncing, setSyncing] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+
+  const handleSync = async () => {
+    try {
+      setSyncing(true);
+      const res = await fetch("/api/plaid/sync", { method: "POST" });
+      const data = await res.json();
+      if (res.ok) {
+        onRefresh();
+      } else {
+        console.error("Sync error:", data.error);
+      }
+    } catch (err) {
+      console.error("Sync failed", err);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleSeed = async () => {
+    try {
+      setSeeding(true);
+      const res = await fetch("/api/seed", { method: "POST" });
+      if (res.ok) {
+        onRefresh();
+      }
+    } catch (err) {
+      console.error("Seed failed", err);
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  return (
+    <header className="w-full flex flex-col md:flex-row md:items-center justify-between gap-4 py-6 border-b border-white/5">
+      <div className="flex items-center gap-3">
+        <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-cyan-400 via-indigo-500 to-pink-500 p-[2px] shadow-lg shadow-cyan-500/20">
+          <div className="w-full h-full bg-[#0D111F] rounded-[14px] flex items-center justify-center">
+            <CreditCard className="w-5 h-5 text-cyan-300" />
+          </div>
+        </div>
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-bold tracking-tight text-white">Aura PFM</h1>
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold tracking-wide uppercase bg-white/5 border border-white/10 text-white/70">
+              Personal
+            </span>
+          </div>
+          <div className="flex items-center gap-2 mt-0.5 text-xs text-white/50">
+            <div className="flex items-center gap-1.5 font-mono">
+              <Database className="w-3.5 h-3.5 text-cyan-400" />
+              <span>DB:</span>
+              <span className="text-cyan-300 font-medium uppercase">
+                {databaseType === "postgres" ? "PostgreSQL (Prod)" : "SQLite (Local)"}
+              </span>
+            </div>
+            <span>•</span>
+            <span>Real-time Financial Sync</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        <button
+          onClick={handleSeed}
+          disabled={seeding}
+          className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card text-white/80 hover:text-white text-xs font-medium hover:bg-white/10 active:scale-95 transition-all disabled:opacity-50"
+          title="Seed realistic sample credit card transactions"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+          <span>{seeding ? "Loading..." : "Seed Demo"}</span>
+        </button>
+
+        <button
+          onClick={handleSync}
+          disabled={syncing}
+          className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card text-white/80 hover:text-white text-xs font-medium hover:bg-white/10 active:scale-95 transition-all disabled:opacity-50"
+          title="Sync latest transactions from Plaid"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${syncing ? "animate-spin" : ""}`} />
+          <span>{syncing ? "Syncing..." : "Sync"}</span>
+        </button>
+
+        <PlaidLinkButton onSuccess={onRefresh} />
+      </div>
+    </header>
+  );
+}

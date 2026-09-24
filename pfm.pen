@@ -1,0 +1,664 @@
+{
+  "version": "2.17",
+  "children": [
+    {
+      "type": "frame",
+      "id": "inf6K",
+      "x": -1130,
+      "y": 227,
+      "name": "PFM Dashboard",
+      "clip": true,
+      "width": 390,
+      "height": 844,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 24,
+      "padding": 24,
+      "children": [
+        {
+          "type": "frame",
+          "id": "l7h2xI",
+          "name": "Header",
+          "width": "fill_container",
+          "gap": 16,
+          "justifyContent": "space_between",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "Q2Qs9",
+              "name": "Title",
+              "fill": "$text-primary",
+              "content": "Overview",
+              "fontFamily": "$font-main",
+              "fontSize": 24,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "icon",
+              "id": "vz0QI",
+              "name": "Profile",
+              "width": 24,
+              "height": 24,
+              "icon": "person",
+              "library": "Material Symbols Rounded",
+              "fill": "$text-secondary"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "uI6aC",
+          "name": "Balance Card",
+          "width": "fill_container",
+          "fill": {
+            "type": "gradient",
+            "gradientType": "linear",
+            "enabled": true,
+            "rotation": 45,
+            "size": {
+              "height": 1
+            },
+            "colors": [
+              {
+                "color": "$accent-cyan",
+                "position": 0
+              },
+              {
+                "color": "#00b259",
+                "position": 1
+              }
+            ]
+          },
+          "cornerRadius": 24,
+          "layout": "vertical",
+          "gap": 8,
+          "padding": 24,
+          "children": [
+            {
+              "type": "text",
+              "id": "UJLJV",
+              "name": "Label",
+              "opacity": 0.8,
+              "fill": "#ffffff",
+              "content": "Total Balance",
+              "fontFamily": "$font-main",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "n4rbn",
+              "name": "Amount",
+              "fill": "#ffffff",
+              "content": "$24,562.00",
+              "fontFamily": "$font-main",
+              "fontSize": 32,
+              "fontWeight": "bold"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "l5A42",
+          "name": "Switcher",
+          "width": "fill_container",
+          "fill": "$bg-nav",
+          "cornerRadius": 100,
+          "gap": 8,
+          "padding": 4,
+          "children": [
+            {
+              "type": "frame",
+              "id": "rdDLd",
+              "name": "Active",
+              "width": "fill_container",
+              "fill": "$bg-card",
+              "cornerRadius": 100,
+              "padding": [
+                8,
+                16
+              ],
+              "justifyContent": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "P0GdI",
+                  "name": "Text",
+                  "fill": "$text-primary",
+                  "content": "All Cards",
+                  "fontFamily": "$font-main",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "ZWhsX",
+              "name": "Inactive",
+              "width": "fill_container",
+              "cornerRadius": 100,
+              "padding": [
+                8,
+                16
+              ],
+              "justifyContent": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "adQ2h",
+                  "name": "Text",
+                  "fill": "$text-secondary",
+                  "content": "Checking",
+                  "fontFamily": "$font-main",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "ytA6c",
+          "name": "Search Bar",
+          "width": "fill_container",
+          "fill": "$bg-card",
+          "cornerRadius": 16,
+          "gap": 12,
+          "padding": [
+            12,
+            16
+          ],
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "VpF5o",
+              "name": "Search Icon",
+              "width": 20,
+              "height": 20,
+              "icon": "search",
+              "library": "Material Symbols Rounded",
+              "fill": "$text-secondary"
+            },
+            {
+              "type": "text",
+              "id": "lC0je",
+              "name": "Search Text",
+              "fill": "$text-secondary",
+              "content": "Search transactions...",
+              "fontFamily": "$font-main",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "Y2sre5",
+              "name": "Spacer",
+              "width": "fill_container",
+              "height": "fit_content(0)"
+            },
+            {
+              "type": "icon",
+              "id": "AgT9F",
+              "name": "Filter Icon",
+              "width": 20,
+              "height": 20,
+              "icon": "tune",
+              "library": "Material Symbols Rounded",
+              "fill": "$accent-orange"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "gaCff",
+          "name": "Transactions Header",
+          "width": "fill_container",
+          "gap": 16,
+          "padding": [
+            16,
+            0,
+            8,
+            0
+          ],
+          "justifyContent": "space_between",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "v89mgZ",
+              "name": "Title",
+              "fill": "$text-primary",
+              "content": "Recent Transactions",
+              "fontFamily": "$font-main",
+              "fontSize": 18,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "text",
+              "id": "EKZfR",
+              "name": "See All",
+              "fill": "$accent-cyan",
+              "content": "See All",
+              "fontFamily": "$font-main",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "c1SU4",
+          "name": "Transaction List",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 16,
+          "children": [
+            {
+              "type": "frame",
+              "id": "sIox4",
+              "name": "Tx Row",
+              "width": "fill_container",
+              "gap": 16,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "s2KYte",
+                  "name": "Icon Container",
+                  "fill": "$bg-card",
+                  "cornerRadius": 16,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "XVD4o",
+                      "name": "Icon",
+                      "width": 24,
+                      "height": 24,
+                      "icon": "shopping_bag",
+                      "library": "Material Symbols Rounded",
+                      "fill": "$accent-pink"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "zI7QO",
+                  "name": "Details",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Uyv9l",
+                      "name": "Name",
+                      "fill": "$text-primary",
+                      "content": "Apple Store",
+                      "fontFamily": "$font-main",
+                      "fontSize": 16,
+                      "fontWeight": "bold"
+                    },
+                    {
+                      "type": "text",
+                      "id": "D6NMpg",
+                      "name": "Category",
+                      "fill": "$text-secondary",
+                      "content": "Electronics",
+                      "fontFamily": "$font-main",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sstkd",
+                  "name": "Amount Container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "j4F9a7",
+                      "name": "Amount",
+                      "fill": "$text-primary",
+                      "content": "-$1,299.00",
+                      "fontFamily": "$font-main",
+                      "fontSize": 16,
+                      "fontWeight": "bold"
+                    },
+                    {
+                      "type": "text",
+                      "id": "JZLVy",
+                      "name": "Date",
+                      "fill": "$text-secondary",
+                      "content": "Today",
+                      "fontFamily": "$font-main",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "p8yNM",
+              "name": "Tx Row",
+              "width": "fill_container",
+              "gap": 16,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "b6tNa",
+                  "name": "Icon Container",
+                  "fill": "$bg-card",
+                  "cornerRadius": 16,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "tpArq",
+                      "name": "Icon",
+                      "width": 24,
+                      "height": 24,
+                      "icon": "local_dining",
+                      "library": "Material Symbols Rounded",
+                      "fill": "#00b259"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rDlUd",
+                  "name": "Details",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "VWLtm",
+                      "name": "Name",
+                      "fill": "$text-primary",
+                      "content": "Whole Foods",
+                      "fontFamily": "$font-main",
+                      "fontSize": 16,
+                      "fontWeight": "bold"
+                    },
+                    {
+                      "type": "text",
+                      "id": "tQMrH",
+                      "name": "Category",
+                      "fill": "$text-secondary",
+                      "content": "Groceries",
+                      "fontFamily": "$font-main",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "pA5my",
+                  "name": "Amount Container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "AxVQp",
+                      "name": "Amount",
+                      "fill": "$text-primary",
+                      "content": "-$142.50",
+                      "fontFamily": "$font-main",
+                      "fontSize": 16,
+                      "fontWeight": "bold"
+                    },
+                    {
+                      "type": "text",
+                      "id": "n8JDU",
+                      "name": "Date",
+                      "fill": "$text-secondary",
+                      "content": "Yesterday",
+                      "fontFamily": "$font-main",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "IPS49",
+              "name": "Tx Row",
+              "width": "fill_container",
+              "gap": 16,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "xtxPy",
+                  "name": "Icon Container",
+                  "fill": "$bg-card",
+                  "cornerRadius": 16,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "wzhMk",
+                      "name": "Icon",
+                      "width": 24,
+                      "height": 24,
+                      "icon": "payments",
+                      "library": "Material Symbols Rounded",
+                      "fill": "$accent-cyan"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "a3os7f",
+                  "name": "Details",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "WDcG3",
+                      "name": "Name",
+                      "fill": "$text-primary",
+                      "content": "Salary Deposit",
+                      "fontFamily": "$font-main",
+                      "fontSize": 16,
+                      "fontWeight": "bold"
+                    },
+                    {
+                      "type": "text",
+                      "id": "ecvO1",
+                      "name": "Category",
+                      "fill": "$text-secondary",
+                      "content": "Income",
+                      "fontFamily": "$font-main",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "G2vfTg",
+                  "name": "Amount Container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "JOx4Y",
+                      "name": "Amount",
+                      "fill": "#00b259",
+                      "content": "+$4,250.00",
+                      "fontFamily": "$font-main",
+                      "fontSize": 16,
+                      "fontWeight": "bold"
+                    },
+                    {
+                      "type": "text",
+                      "id": "p1h5H",
+                      "name": "Date",
+                      "fill": "$text-secondary",
+                      "content": "Oct 12",
+                      "fontFamily": "$font-main",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "JykD6",
+              "name": "Tx Row",
+              "width": "fill_container",
+              "gap": 16,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "gpEYp",
+                  "name": "Icon Container",
+                  "fill": "$bg-card",
+                  "cornerRadius": 16,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "T1CEli",
+                      "name": "Icon",
+                      "width": 24,
+                      "height": 24,
+                      "icon": "directions_car",
+                      "library": "Material Symbols Rounded",
+                      "fill": "$accent-orange"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "G9jNFL",
+                  "name": "Details",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "y8uw9",
+                      "name": "Name",
+                      "fill": "$text-primary",
+                      "content": "Uber Ride",
+                      "fontFamily": "$font-main",
+                      "fontSize": 16,
+                      "fontWeight": "bold"
+                    },
+                    {
+                      "type": "text",
+                      "id": "HLbFX",
+                      "name": "Category",
+                      "fill": "$text-secondary",
+                      "content": "Transportation",
+                      "fontFamily": "$font-main",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "u16lTQ",
+                  "name": "Amount Container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "DeMgR",
+                      "name": "Amount",
+                      "fill": "$text-primary",
+                      "content": "-$24.90",
+                      "fontFamily": "$font-main",
+                      "fontSize": 16,
+                      "fontWeight": "bold"
+                    },
+                    {
+                      "type": "text",
+                      "id": "vzJR3",
+                      "name": "Date",
+                      "fill": "$text-secondary",
+                      "content": "Oct 11",
+                      "fontFamily": "$font-main",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variables": {
+    "bg": {
+      "type": "color",
+      "value": "#1e213a"
+    },
+    "text-primary": {
+      "type": "color",
+      "value": "#ffffff"
+    },
+    "font-main": {
+      "type": "string",
+      "value": "Nunito"
+    },
+    "text-secondary": {
+      "type": "color",
+      "value": "#8b94b6"
+    },
+    "accent-cyan": {
+      "type": "color",
+      "value": "#00f2fe"
+    },
+    "bg-nav": {
+      "type": "color",
+      "value": "#15182b"
+    },
+    "bg-card": {
+      "type": "color",
+      "value": "#262b48"
+    },
+    "accent-orange": {
+      "type": "color",
+      "value": "#ff9a44"
+    },
+    "accent-pink": {
+      "type": "color",
+      "value": "#ff4b91"
+    }
+  },
+  "fileToken": "2d917e86-75a1-4f1c-8f62-20ed138a2fa5"
+}

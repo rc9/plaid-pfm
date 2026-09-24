@@ -1,0 +1,98 @@
+import { NextRequest, NextResponse } from "next/server";
+import { exchangePlaidPublicToken, fetchPlaidAccounts, syncPlaidTransactions } from "@/lib/plaid";
+import { db } from "@/lib/db";
+import { Account, Transaction } from "@/lib/db/types";
+
+export async function POST(req: NextRequest) {
+  try {
+    const { public_token, institution } = await req.json();
+
+    if (!public_token) {
+      return NextResponse.json({ error: "Missing public_token" }, { status: 400 });
+    }
+
+    // 1. Exchange public token for access token
+    const exchangeData = await exchangePlaidPublicToken(public_token);
+    const accessToken = exchangeData.access_token;
+    const itemId = exchangeData.item_id;
+
+    // 2. Save Plaid Item to DB
+    const plaidItem = await db.savePlaidItem({
+      id: `item_${itemId}`,
+      item_id: itemId,
+      access_token: accessToken,
+      institution_id: institution?.institution_id || null,
+      institution_name: institution?.name || "Connected Bank",
+      sync_cursor: null,
+      status: "good",
+    });
+
+    // 3. Fetch Accounts and save to DB
+    const accountsData = await fetchPlaidAccounts(accessToken);
+    const accountsToSave: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a, idx) => {
+      const gradientColors = [
+        "from-cyan-400 via-teal-500 to-emerald-500",
+        "from-amber-400 via-orange-500 to-rose-500",
+        "from-purple-500 via-indigo-500 to-blue-600",
+        "from-pink-500 via-rose-500 to-yellow-400",
+      ];
+      return {
+        id: a.account_id,
+        item_id: plaidItem.id,
+        name: a.name,
+        official_name: a.official_name || null,
+        mask: a.mask || null,
+        type: a.type,
+        subtype: a.subtype || null,
+        current_balance: a.balances.current ?? 0,
+        available_balance: a.balances.available ?? null,
+        limit_amount: a.balances.limit ?? null,
+        iso_currency_code: a.balances.iso_currency_code || "USD",
+        color_gradient: gradientColors[idx % gradientColors.length],
+      };
+    });
+
+    await db.saveAccounts(accountsToSave);
+
+    // 4. Initial Sync of Transactions
+    const syncRes = await syncPlaidTransactions(accessToken, null);
+
+    if (syncRes.added.length > 0 || syncRes.modified.length > 0) {
+      const allTx = [...syncRes.added, ...syncRes.modified];
+      const transactionsToSave: Omit<Transaction, "created_at" | "updated_at">[] = allTx.map((tx) => ({
+        id: tx.transaction_id,
+        account_id: tx.account_id,
+        amount: tx.amount,
+        date: tx.date,
+        authorized_date: tx.authorized_date || null,
+        name: tx.name,
+        merchant_name: tx.merchant_name || null,
+        category: tx.personal_finance_category?.primary || tx.category?.[0] || "General",
+        category_detailed: tx.personal_finance_category?.detailed || tx.category?.join(", ") || null,
+        pending: Boolean(tx.pending),
+        payment_channel: tx.payment_channel || null,
+        iso_currency_code: tx.iso_currency_code || "USD",
+        notes: null,
+      }));
+
+      await db.upsertTransactions(transactionsToSave);
+    }
+
+    if (syncRes.nextCursor) {
+      await db.updatePlaidItemCursor(plaidItem.id, syncRes.nextCursor);
+    }
+
+    return NextResponse.json({
+      success: true,
+      itemId: plaidItem.id,
+      accountsCount: accountsToSave.length,
+      syncedTransactions: syncRes.added.length,
+    });
+  } catch (error: any) {
+    console.error("Error exchanging token:", error?.response?.data || error.message);
+    return NextResponse.json(
+      { error: error?.response?.data?.error_message || error.message || "Failed to exchange token" },
+      { status: 500 }
+    );
+  }
+}
