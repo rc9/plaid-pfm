@@ -16,7 +16,21 @@ export async function POST(req: NextRequest) {
     const accessToken = exchangeData.access_token;
     const itemId = exchangeData.item_id;
 
-    // 2. Save Plaid Item to DB
+    // 2. Override existing item if same institution was already connected
+    const existingItems = await db.getPlaidItems();
+    const duplicateItem = existingItems.find(
+      (item) =>
+        item.id !== "item_demo_1" &&
+        ((institution?.institution_id && item.institution_id === institution.institution_id) ||
+         (institution?.name && item.institution_name === institution.name))
+    );
+
+    if (duplicateItem) {
+      console.log(`[Plaid Link] Reconnecting existing institution: ${institution?.name || duplicateItem.id}. Overriding previous connection.`);
+      await db.deletePlaidItem(duplicateItem.id);
+    }
+
+    // Save Plaid Item to DB
     const plaidItem = await db.savePlaidItem({
       id: `item_${itemId}`,
       item_id: itemId,
@@ -30,12 +44,30 @@ export async function POST(req: NextRequest) {
     // 3. Fetch Accounts and save to DB
     const accountsData = await fetchPlaidAccounts(accessToken);
     const accountsToSave: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a, idx) => {
-      const gradientColors = [
-        "from-cyan-400 via-teal-500 to-emerald-500",
-        "from-amber-400 via-orange-500 to-rose-500",
-        "from-purple-500 via-indigo-500 to-blue-600",
-        "from-pink-500 via-rose-500 to-yellow-400",
-      ];
+      const type = (a.type || "").toLowerCase();
+      const subtype = (a.subtype || "").toLowerCase();
+      let gradient = "from-cyan-400 via-teal-500 to-emerald-500";
+
+      if (type === "depository") {
+        gradient = "from-emerald-400 via-teal-500 to-cyan-600";
+      } else if (type === "investment") {
+        gradient = "from-blue-500 via-indigo-600 to-violet-700";
+      } else if (type === "loan") {
+        if (subtype.includes("mortgage") || a.name.toLowerCase().includes("mortgage")) {
+          gradient = "from-rose-600 via-red-600 to-orange-700";
+        } else {
+          gradient = "from-orange-500 via-amber-600 to-stone-700";
+        }
+      } else {
+        const creditGradients = [
+          "from-cyan-400 via-teal-500 to-emerald-500",
+          "from-amber-400 via-orange-500 to-rose-500",
+          "from-purple-500 via-indigo-500 to-blue-600",
+          "from-pink-500 via-rose-500 to-yellow-400",
+        ];
+        gradient = creditGradients[idx % creditGradients.length];
+      }
+
       return {
         id: a.account_id,
         item_id: plaidItem.id,
@@ -48,7 +80,7 @@ export async function POST(req: NextRequest) {
         available_balance: a.balances.available ?? null,
         limit_amount: a.balances.limit ?? null,
         iso_currency_code: a.balances.iso_currency_code || "USD",
-        color_gradient: gradientColors[idx % gradientColors.length],
+        color_gradient: gradient,
       };
     });
 

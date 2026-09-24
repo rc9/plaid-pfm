@@ -162,6 +162,17 @@ export class SqliteAdapter implements DatabaseAdapter {
   async deletePlaidItem(id: string): Promise<void> {
     await this.init();
     const db = this.getDb();
+    
+    // Find all account IDs belonging to this item
+    const accounts = db.prepare("SELECT id FROM accounts WHERE item_id = ? OR item_id IN (SELECT id FROM plaid_items WHERE item_id = ?)").all(id, id) as { id: string }[];
+    const accountIds = accounts.map((a) => a.id);
+
+    if (accountIds.length > 0) {
+      const placeholders = accountIds.map(() => "?").join(",");
+      db.prepare(`DELETE FROM transactions WHERE account_id IN (${placeholders})`).run(...accountIds);
+      db.prepare(`DELETE FROM accounts WHERE id IN (${placeholders})`).run(...accountIds);
+    }
+
     db.prepare("DELETE FROM plaid_items WHERE id = ? OR item_id = ?").run(id, id);
   }
 
@@ -191,6 +202,7 @@ export class SqliteAdapter implements DatabaseAdapter {
       INSERT INTO accounts (id, item_id, name, official_name, mask, type, subtype, current_balance, available_balance, limit_amount, iso_currency_code, color_gradient, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
+        item_id = excluded.item_id,
         name = excluded.name,
         official_name = excluded.official_name,
         mask = excluded.mask,
@@ -204,9 +216,28 @@ export class SqliteAdapter implements DatabaseAdapter {
         updated_at = excluded.updated_at
     `);
 
+    // Fetch existing accounts to detect duplicates by mask and name
+    const existingAccounts = db.prepare("SELECT * FROM accounts").all() as Account[];
+
     const insertMany = db.transaction((accts: Omit<Account, "created_at" | "updated_at">[]) => {
       for (let i = 0; i < accts.length; i++) {
-        const a = accts[i];
+        const a = { ...accts[i] };
+
+        // If an existing account matches mask, name, and type but has a different ID,
+        // reuse the existing ID so existing transactions remain linked and data is overridden in place
+        if (a.mask) {
+          const duplicate = existingAccounts.find(
+            (ea) =>
+              ea.id !== a.id &&
+              ea.mask === a.mask &&
+              ea.name.trim().toLowerCase() === a.name.trim().toLowerCase() &&
+              ea.type.toLowerCase() === a.type.toLowerCase()
+          );
+          if (duplicate) {
+            a.id = duplicate.id;
+          }
+        }
+
         const gradient = a.color_gradient || GRADIENT_PALETTES[i % GRADIENT_PALETTES.length];
         insertStmt.run(
           a.id,
@@ -242,6 +273,11 @@ export class SqliteAdapter implements DatabaseAdapter {
       params.push(filters.accountId);
     }
 
+    if (filters.accountType && filters.accountType !== "all") {
+      conditions.push("a.type = ?");
+      params.push(filters.accountType);
+    }
+
     if (filters.search && filters.search.trim()) {
       conditions.push("(t.name LIKE ? OR t.merchant_name LIKE ? OR t.category LIKE ?)");
       const term = `%${filters.search.trim()}%`;
@@ -272,7 +308,12 @@ export class SqliteAdapter implements DatabaseAdapter {
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
     // Count total matching
-    const countQuery = `SELECT COUNT(*) as count FROM transactions t ${whereClause}`;
+    const countQuery = `
+      SELECT COUNT(*) as count 
+      FROM transactions t 
+      JOIN accounts a ON t.account_id = a.id 
+      ${whereClause}
+    `;
     const countRow = db.prepare(countQuery).get(...params) as { count: number };
     const total = countRow.count;
 
@@ -309,7 +350,7 @@ export class SqliteAdapter implements DatabaseAdapter {
     return { transactions, total };
   }
 
-  async getTransactionStats(filters: { accountId?: string; startDate?: string; endDate?: string } = {}): Promise<FinancialStats> {
+  async getTransactionStats(filters: { accountId?: string; accountType?: string; startDate?: string; endDate?: string } = {}): Promise<FinancialStats> {
     await this.init();
     const db = this.getDb();
 
@@ -317,15 +358,19 @@ export class SqliteAdapter implements DatabaseAdapter {
     const params: any[] = [];
 
     if (filters.accountId && filters.accountId !== "all") {
-      conditions.push("account_id = ?");
+      conditions.push("t.account_id = ?");
       params.push(filters.accountId);
     }
+    if (filters.accountType && filters.accountType !== "all") {
+      conditions.push("a.type = ?");
+      params.push(filters.accountType);
+    }
     if (filters.startDate) {
-      conditions.push("date >= ?");
+      conditions.push("t.date >= ?");
       params.push(filters.startDate);
     }
     if (filters.endDate) {
-      conditions.push("date <= ?");
+      conditions.push("t.date <= ?");
       params.push(filters.endDate);
     }
 
@@ -334,9 +379,10 @@ export class SqliteAdapter implements DatabaseAdapter {
     // Total spend and income
     const totalsQuery = `
       SELECT 
-        COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0) as total_spend,
-        COALESCE(SUM(CASE WHEN amount < 0 THEN ABS(amount) ELSE 0 END), 0) as total_income
-      FROM transactions
+        COALESCE(SUM(CASE WHEN t.amount > 0 THEN t.amount ELSE 0 END), 0) as total_spend,
+        COALESCE(SUM(CASE WHEN t.amount < 0 THEN ABS(t.amount) ELSE 0 END), 0) as total_income
+      FROM transactions t
+      JOIN accounts a ON t.account_id = a.id
       ${whereClause}
     `;
     const totals = db.prepare(totalsQuery).get(...params) as { total_spend: number; total_income: number };
@@ -344,12 +390,13 @@ export class SqliteAdapter implements DatabaseAdapter {
     // Categories breakdown
     const categoryQuery = `
       SELECT 
-        COALESCE(category, 'Uncategorized') as category,
-        SUM(amount) as amount,
+        COALESCE(t.category, 'Uncategorized') as category,
+        SUM(t.amount) as amount,
         COUNT(*) as count
-      FROM transactions
-      ${whereClause ? whereClause + " AND amount > 0" : "WHERE amount > 0"}
-      GROUP BY category
+      FROM transactions t
+      JOIN accounts a ON t.account_id = a.id
+      ${whereClause ? whereClause + " AND t.amount > 0" : "WHERE t.amount > 0"}
+      GROUP BY t.category
       ORDER BY amount DESC
     `;
     const catRows = db.prepare(categoryQuery).all(...params) as { category: string; amount: number; count: number }[];
@@ -361,18 +408,32 @@ export class SqliteAdapter implements DatabaseAdapter {
       count: c.count,
     }));
 
-    // Accounts summary
+    // Accounts summary & Complete Balance Sheet
     const accounts = await this.getAccounts();
-    let totalCreditDebt = 0;
-    let totalLiquidAssets = 0;
+    let cashAssets = 0;
+    let investmentAssets = 0;
+    let creditDebt = 0;
+    let mortgageDebt = 0;
+    let otherDebt = 0;
 
     const accountSummaries: AccountSummary[] = [];
 
     for (const a of accounts) {
-      if (a.type === "credit") {
-        totalCreditDebt += a.current_balance;
-      } else if (a.type === "depository") {
-        totalLiquidAssets += a.current_balance;
+      const type = (a.type || "").toLowerCase();
+      const subtype = (a.subtype || "").toLowerCase();
+
+      if (type === "depository") {
+        cashAssets += a.current_balance;
+      } else if (type === "investment") {
+        investmentAssets += a.current_balance;
+      } else if (type === "credit") {
+        creditDebt += a.current_balance;
+      } else if (type === "loan") {
+        if (subtype.includes("mortgage") || a.name.toLowerCase().includes("mortgage")) {
+          mortgageDebt += a.current_balance;
+        } else {
+          otherDebt += a.current_balance;
+        }
       }
 
       const spendRow = db.prepare(`
@@ -384,6 +445,8 @@ export class SqliteAdapter implements DatabaseAdapter {
       accountSummaries.push({
         accountId: a.id,
         accountName: a.name,
+        type: a.type,
+        subtype: a.subtype,
         mask: a.mask,
         currentBalance: a.current_balance,
         limitAmount: a.limit_amount,
@@ -392,12 +455,24 @@ export class SqliteAdapter implements DatabaseAdapter {
       });
     }
 
+    const totalAssets = cashAssets + investmentAssets;
+    const totalLiabilities = creditDebt + mortgageDebt + otherDebt;
+    const netWorth = totalAssets - totalLiabilities;
+
     return {
+      netWorth,
+      totalAssets,
+      totalLiabilities,
+      cashAssets,
+      investmentAssets,
+      creditDebt,
+      mortgageDebt,
+      otherDebt,
       totalSpend: totals.total_spend,
       totalIncome: totals.total_income,
       netCashflow: totals.total_income - totals.total_spend,
-      totalCreditDebt,
-      totalLiquidAssets,
+      totalCreditDebt: creditDebt,
+      totalLiquidAssets: cashAssets,
       categories,
       accounts: accountSummaries,
     };

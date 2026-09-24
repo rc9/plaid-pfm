@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { Header } from "@/components/Header";
-import { AccountCards } from "@/components/AccountCards";
+import { NetWorthHero } from "@/components/NetWorthHero";
+import { AccountCards, AccountTypeFilter } from "@/components/AccountCards";
 import { OverviewMetrics } from "@/components/OverviewMetrics";
 import { TransactionsLedger } from "@/components/TransactionsLedger";
 import { Account, Transaction, FinancialStats } from "@/lib/db/types";
@@ -20,12 +21,32 @@ export default function Home() {
   const [databaseType, setDatabaseType] = useState<string>("sqlite");
 
   // Filter & Sort state
+  const [selectedAccountType, setSelectedAccountType] = useState<AccountTypeFilter>("all");
   const [selectedAccountId, setSelectedAccountId] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState<"all" | "expense" | "income">("all");
   const [sortBy, setSortBy] = useState<"date" | "amount" | "name">("date");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+
+  const handleSelectAccountType = useCallback((type: AccountTypeFilter) => {
+    setSelectedAccountType(type);
+    setSelectedAccountId("all");
+    setCategoryFilter("all");
+  }, []);
+
+  const handleSelectAccount = useCallback((accountId: string) => {
+    setSelectedAccountId(accountId);
+    setCategoryFilter("all");
+  }, []);
+
+  const handleResetAllFilters = useCallback(() => {
+    setSelectedAccountType("all");
+    setSelectedAccountId("all");
+    setCategoryFilter("all");
+    setTypeFilter("all");
+    setSearchQuery("");
+  }, []);
 
   // Fetch accounts
   const fetchAccounts = useCallback(async () => {
@@ -51,6 +72,9 @@ export default function Home() {
       if (selectedAccountId !== "all") {
         params.set("accountId", selectedAccountId);
       }
+      if (selectedAccountType !== "all") {
+        params.set("accountType", selectedAccountType);
+      }
       const res = await fetch(`/api/stats?${params.toString()}`);
       const data = await res.json();
       if (res.ok) {
@@ -61,7 +85,7 @@ export default function Home() {
     } finally {
       setLoadingStats(false);
     }
-  }, [selectedAccountId]);
+  }, [selectedAccountId, selectedAccountType]);
 
   // Fetch transactions
   const fetchTransactions = useCallback(async () => {
@@ -70,6 +94,9 @@ export default function Home() {
       const params = new URLSearchParams();
       if (selectedAccountId !== "all") {
         params.set("accountId", selectedAccountId);
+      }
+      if (selectedAccountType !== "all") {
+        params.set("accountType", selectedAccountType);
       }
       if (searchQuery.trim()) {
         params.set("search", searchQuery.trim());
@@ -95,7 +122,7 @@ export default function Home() {
     } finally {
       setLoadingTransactions(false);
     }
-  }, [selectedAccountId, searchQuery, categoryFilter, typeFilter, sortBy, sortOrder]);
+  }, [selectedAccountId, selectedAccountType, searchQuery, categoryFilter, typeFilter, sortBy, sortOrder]);
 
   // Initial load
   useEffect(() => {
@@ -136,19 +163,33 @@ export default function Home() {
         {/* Top Header */}
         <Header onRefresh={refreshAll} databaseType={databaseType} />
 
-        {/* Credit Cards Carousel Navigation */}
+        {/* 1. Global Balance Sheet & Total Net Worth (Unchanging top banner) */}
+        <section>
+          <NetWorthHero stats={stats} loading={loadingStats} />
+        </section>
+
+        {/* 2. Multi-Asset Accounts Navigation & Selection */}
         <section>
           <AccountCards
             accounts={accounts}
             selectedAccountId={selectedAccountId}
-            onSelectAccount={setSelectedAccountId}
+            onSelectAccount={handleSelectAccount}
+            selectedAccountType={selectedAccountType}
+            onSelectAccountType={handleSelectAccountType}
             loading={loadingAccounts}
           />
         </section>
 
-        {/* Financial Metrics & Cashflow (Money in vs Money spent) */}
+        {/* 3. Monthly Cashflow & Spend Activity (Contextual to selected account/type) */}
         <section>
-          <OverviewMetrics stats={stats} loading={loadingStats} />
+          <OverviewMetrics
+            stats={stats}
+            loading={loadingStats}
+            selectedAccountId={selectedAccountId}
+            selectedAccountType={selectedAccountType}
+            onClearAccountFilter={() => handleSelectAccount("all")}
+            onResetAllFilters={handleResetAllFilters}
+          />
         </section>
 
         {/* Interactive Transactions Ledger */}

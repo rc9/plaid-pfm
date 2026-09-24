@@ -139,6 +139,15 @@ export class PostgresAdapter implements DatabaseAdapter {
 
   async deletePlaidItem(id: string): Promise<void> {
     await this.init();
+    const accountsRes = await this.pool.query(
+      "SELECT id FROM accounts WHERE item_id = $1 OR item_id IN (SELECT id FROM plaid_items WHERE item_id = $1)",
+      [id]
+    );
+    const accountIds = accountsRes.rows.map((r: any) => r.id);
+    if (accountIds.length > 0) {
+      await this.pool.query("DELETE FROM transactions WHERE account_id = ANY($1)", [accountIds]);
+      await this.pool.query("DELETE FROM accounts WHERE id = ANY($1)", [accountIds]);
+    }
     await this.pool.query("DELETE FROM plaid_items WHERE id = $1 OR item_id = $1", [id]);
   }
 
@@ -167,13 +176,33 @@ export class PostgresAdapter implements DatabaseAdapter {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
+      const existingRes = await client.query("SELECT * FROM accounts");
+      const existingAccounts = existingRes.rows.map(this.mapAccount);
+
       for (let i = 0; i < accounts.length; i++) {
-        const a = accounts[i];
+        const a = { ...accounts[i] };
+
+        // If an existing account matches mask, name, and type but has a different ID,
+        // reuse the existing ID so existing transactions remain linked and data is overridden in place
+        if (a.mask) {
+          const duplicate = existingAccounts.find(
+            (ea) =>
+              ea.id !== a.id &&
+              ea.mask === a.mask &&
+              ea.name.trim().toLowerCase() === a.name.trim().toLowerCase() &&
+              ea.type.toLowerCase() === a.type.toLowerCase()
+          );
+          if (duplicate) {
+            a.id = duplicate.id;
+          }
+        }
+
         const gradient = a.color_gradient || GRADIENT_PALETTES[i % GRADIENT_PALETTES.length];
         const query = `
           INSERT INTO accounts (id, item_id, name, official_name, mask, type, subtype, current_balance, available_balance, limit_amount, iso_currency_code, color_gradient, created_at, updated_at)
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
           ON CONFLICT(id) DO UPDATE SET
+            item_id = EXCLUDED.item_id,
             name = EXCLUDED.name,
             official_name = EXCLUDED.official_name,
             mask = EXCLUDED.mask,
@@ -221,6 +250,11 @@ export class PostgresAdapter implements DatabaseAdapter {
       params.push(filters.accountId);
     }
 
+    if (filters.accountType && filters.accountType !== "all") {
+      conditions.push(`a.type = $${paramIndex++}`);
+      params.push(filters.accountType);
+    }
+
     if (filters.search && filters.search.trim()) {
       conditions.push(`(t.name ILIKE $${paramIndex} OR t.merchant_name ILIKE $${paramIndex} OR t.category ILIKE $${paramIndex})`);
       paramIndex++;
@@ -251,7 +285,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
     const countRes = await this.pool.query(
-      `SELECT COUNT(*) as count FROM transactions t ${whereClause}`,
+      `SELECT COUNT(*) as count FROM transactions t JOIN accounts a ON t.account_id = a.id ${whereClause}`,
       params
     );
     const total = parseInt(countRes.rows[0].count, 10);
@@ -285,22 +319,26 @@ export class PostgresAdapter implements DatabaseAdapter {
     return { transactions, total };
   }
 
-  async getTransactionStats(filters: { accountId?: string; startDate?: string; endDate?: string } = {}): Promise<FinancialStats> {
+  async getTransactionStats(filters: { accountId?: string; accountType?: string; startDate?: string; endDate?: string } = {}): Promise<FinancialStats> {
     await this.init();
     const conditions: string[] = [];
     const params: any[] = [];
     let pIdx = 1;
 
     if (filters.accountId && filters.accountId !== "all") {
-      conditions.push(`account_id = $${pIdx++}`);
+      conditions.push(`t.account_id = $${pIdx++}`);
       params.push(filters.accountId);
     }
+    if (filters.accountType && filters.accountType !== "all") {
+      conditions.push(`a.type = $${pIdx++}`);
+      params.push(filters.accountType);
+    }
     if (filters.startDate) {
-      conditions.push(`date >= $${pIdx++}`);
+      conditions.push(`t.date >= $${pIdx++}`);
       params.push(filters.startDate);
     }
     if (filters.endDate) {
-      conditions.push(`date <= $${pIdx++}`);
+      conditions.push(`t.date <= $${pIdx++}`);
       params.push(filters.endDate);
     }
 
@@ -308,9 +346,10 @@ export class PostgresAdapter implements DatabaseAdapter {
 
     const totalsQuery = `
       SELECT 
-        COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0) as total_spend,
-        COALESCE(SUM(CASE WHEN amount < 0 THEN ABS(amount) ELSE 0 END), 0) as total_income
-      FROM transactions
+        COALESCE(SUM(CASE WHEN t.amount > 0 THEN t.amount ELSE 0 END), 0) as total_spend,
+        COALESCE(SUM(CASE WHEN t.amount < 0 THEN ABS(t.amount) ELSE 0 END), 0) as total_income
+      FROM transactions t
+      JOIN accounts a ON t.account_id = a.id
       ${whereClause}
     `;
     const totalsRes = await this.pool.query(totalsQuery, params);
@@ -319,12 +358,13 @@ export class PostgresAdapter implements DatabaseAdapter {
 
     const categoryQuery = `
       SELECT 
-        COALESCE(category, 'Uncategorized') as category,
-        SUM(amount) as amount,
+        COALESCE(t.category, 'Uncategorized') as category,
+        SUM(t.amount) as amount,
         COUNT(*) as count
-      FROM transactions
-      ${whereClause ? whereClause + " AND amount > 0" : "WHERE amount > 0"}
-      GROUP BY category
+      FROM transactions t
+      JOIN accounts a ON t.account_id = a.id
+      ${whereClause ? whereClause + " AND t.amount > 0" : "WHERE t.amount > 0"}
+      GROUP BY t.category
       ORDER BY amount DESC
     `;
     const catRes = await this.pool.query(categoryQuery, params);
@@ -339,15 +379,29 @@ export class PostgresAdapter implements DatabaseAdapter {
     });
 
     const accounts = await this.getAccounts();
-    let totalCreditDebt = 0;
-    let totalLiquidAssets = 0;
+    let cashAssets = 0;
+    let investmentAssets = 0;
+    let creditDebt = 0;
+    let mortgageDebt = 0;
+    let otherDebt = 0;
     const accountSummaries: AccountSummary[] = [];
 
     for (const a of accounts) {
-      if (a.type === "credit") {
-        totalCreditDebt += a.current_balance;
-      } else if (a.type === "depository") {
-        totalLiquidAssets += a.current_balance;
+      const type = (a.type || "").toLowerCase();
+      const subtype = (a.subtype || "").toLowerCase();
+
+      if (type === "depository") {
+        cashAssets += a.current_balance;
+      } else if (type === "investment") {
+        investmentAssets += a.current_balance;
+      } else if (type === "credit") {
+        creditDebt += a.current_balance;
+      } else if (type === "loan") {
+        if (subtype.includes("mortgage") || a.name.toLowerCase().includes("mortgage")) {
+          mortgageDebt += a.current_balance;
+        } else {
+          otherDebt += a.current_balance;
+        }
       }
 
       const spendRes = await this.pool.query(
@@ -357,6 +411,8 @@ export class PostgresAdapter implements DatabaseAdapter {
       accountSummaries.push({
         accountId: a.id,
         accountName: a.name,
+        type: a.type,
+        subtype: a.subtype,
         mask: a.mask,
         currentBalance: a.current_balance,
         limitAmount: a.limit_amount,
@@ -365,12 +421,24 @@ export class PostgresAdapter implements DatabaseAdapter {
       });
     }
 
+    const totalAssets = cashAssets + investmentAssets;
+    const totalLiabilities = creditDebt + mortgageDebt + otherDebt;
+    const netWorth = totalAssets - totalLiabilities;
+
     return {
+      netWorth,
+      totalAssets,
+      totalLiabilities,
+      cashAssets,
+      investmentAssets,
+      creditDebt,
+      mortgageDebt,
+      otherDebt,
       totalSpend,
       totalIncome,
       netCashflow: totalIncome - totalSpend,
-      totalCreditDebt,
-      totalLiquidAssets,
+      totalCreditDebt: creditDebt,
+      totalLiquidAssets: cashAssets,
       categories,
       accounts: accountSummaries,
     };

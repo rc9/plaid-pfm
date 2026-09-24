@@ -22,7 +22,7 @@ export async function createPlaidLinkToken(userId: string = "user_default") {
       client_user_id: userId,
     },
     client_name: "Open Source PFM",
-    products: [Products.Transactions, Products.Assets, Products.Income, Products.Investments, Products.Liabilities],
+    products: [Products.Transactions],
     country_codes: [CountryCode.Us],
     language: "en",
   });

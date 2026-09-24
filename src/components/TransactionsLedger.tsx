@@ -17,6 +17,10 @@ import {
   CreditCard,
   Clock,
   X,
+  Home,
+  TrendingUp,
+  PiggyBank,
+  Landmark,
 } from "lucide-react";
 
 interface TransactionsLedgerProps {
@@ -120,6 +124,18 @@ export function TransactionsLedger({
     }
     if (cat.includes("fitness") || cat.includes("gym") || cat.includes("health")) {
       return { icon: Dumbbell, color: "text-emerald-400", bg: "bg-emerald-500/15" };
+    }
+    if (cat.includes("mortgage") || cat.includes("housing") || cat.includes("rent")) {
+      return { icon: Home, color: "text-rose-400", bg: "bg-rose-500/15" };
+    }
+    if (cat.includes("loan") || cat.includes("debt") || cat.includes("student") || cat.includes("auto")) {
+      return { icon: Landmark, color: "text-amber-400", bg: "bg-amber-500/15" };
+    }
+    if (cat.includes("invest") || cat.includes("dividend") || cat.includes("stock") || cat.includes("401k") || cat.includes("crypto") || cat.includes("retirement")) {
+      return { icon: TrendingUp, color: "text-violet-400", bg: "bg-violet-500/15" };
+    }
+    if (cat.includes("interest") || cat.includes("yield") || cat.includes("savings")) {
+      return { icon: PiggyBank, color: "text-emerald-400", bg: "bg-emerald-500/15" };
     }
     if (cat.includes("income") || cat.includes("salary") || cat.includes("deposit") || cat.includes("payroll")) {
       return { icon: DollarSign, color: "text-emerald-300", bg: "bg-emerald-400/20" };

@@ -8,6 +8,7 @@ export async function GET(req: NextRequest) {
 
     const filters: TransactionFilters = {
       accountId: searchParams.get("accountId") || undefined,
+      accountType: searchParams.get("accountType") || undefined,
       search: searchParams.get("search") || undefined,
       category: searchParams.get("category") || undefined,
       type: (searchParams.get("type") as "all" | "expense" | "income") || undefined,

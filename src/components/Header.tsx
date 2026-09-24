@@ -78,7 +78,7 @@ export function Header({ onRefresh, databaseType }: HeaderProps) {
           onClick={handleSeed}
           disabled={seeding}
           className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card text-white/80 hover:text-white text-xs font-medium hover:bg-white/10 active:scale-95 transition-all disabled:opacity-50"
-          title="Seed realistic sample credit card transactions"
+          title="Seed complete portfolio (assets, investments, mortgages, loans, cards)"
         >
           <Sparkles className="w-3.5 h-3.5 text-amber-400" />
           <span>{seeding ? "Loading..." : "Seed Demo"}</span>

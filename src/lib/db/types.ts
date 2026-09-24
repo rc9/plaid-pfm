@@ -17,7 +17,7 @@ export interface Account {
   official_name: string | null;
   mask: string | null;
   type: string; // 'credit', 'depository', 'loan', 'investment', etc.
-  subtype: string | null; // 'credit card', 'checking', 'savings', etc.
+  subtype: string | null; // 'credit card', 'checking', 'savings', 'mortgage', 'student', '401k', 'brokerage', etc.
   current_balance: number;
   available_balance: number | null;
   limit_amount: number | null;
@@ -50,6 +50,7 @@ export interface Transaction {
 
 export interface TransactionFilters {
   accountId?: string;
+  accountType?: string;
   itemIds?: string[];
   search?: string;
   category?: string;
@@ -72,6 +73,8 @@ export interface CategorySummary {
 export interface AccountSummary {
   accountId: string;
   accountName: string;
+  type: string;
+  subtype: string | null;
   mask: string | null;
   currentBalance: number;
   limitAmount: number | null;
@@ -80,11 +83,29 @@ export interface AccountSummary {
 }
 
 export interface FinancialStats {
+  // Complete Balance Sheet
+  netWorth: number;
+  totalAssets: number;
+  totalLiabilities: number;
+
+  // Asset Breakdown
+  cashAssets: number; // depository (checking, savings)
+  investmentAssets: number; // investment (brokerage, 401k, IRA, crypto)
+
+  // Debt & Liability Breakdown
+  creditDebt: number; // credit cards
+  mortgageDebt: number; // mortgage loans
+  otherDebt: number; // student loans, auto loans, personal loans
+
+  // Monthly Cash Flow
   totalSpend: number;
   totalIncome: number;
   netCashflow: number;
+
+  // Backward-compatible aliases
   totalCreditDebt: number;
   totalLiquidAssets: number;
+
   categories: CategorySummary[];
   accounts: AccountSummary[];
 }
@@ -106,7 +127,7 @@ export interface DatabaseAdapter {
   
   // Transactions
   getTransactions(filters?: TransactionFilters): Promise<{ transactions: Transaction[]; total: number }>;
-  getTransactionStats(filters?: { accountId?: string; startDate?: string; endDate?: string }): Promise<FinancialStats>;
+  getTransactionStats(filters?: { accountId?: string; accountType?: string; startDate?: string; endDate?: string }): Promise<FinancialStats>;
   upsertTransactions(transactions: Omit<Transaction, 'created_at' | 'updated_at'>[]): Promise<void>;
   deleteTransactions(transactionIds: string[]): Promise<void>;
 }

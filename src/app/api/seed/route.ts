@@ -1,9 +1,19 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { seedDemoData } from "@/lib/mock-data";
 
-export async function POST() {
+export async function POST(req: NextRequest) {
   try {
-    await seedDemoData();
+    let force = true;
+    try {
+      const body = await req.json();
+      if (typeof body?.force === "boolean") {
+        force = body.force;
+      }
+    } catch {
+      // Body is empty or not JSON, default to force = true
+    }
+
+    await seedDemoData(force);
     return NextResponse.json({ success: true, message: "Demo data seeded successfully!" });
   } catch (error: any) {
     console.error("Failed to seed demo data:", error);
