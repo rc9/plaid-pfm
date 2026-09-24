@@ -4,6 +4,8 @@ import React, { useState, useEffect, useCallback } from "react";
 import { usePlaidLink, PlaidLinkOnSuccess } from "react-plaid-link";
 import { Plus, RefreshCw, Settings, KeyRound } from "lucide-react";
 import { PlaidSetupDialog } from "./PlaidSetupDialog";
+import { isDownloadedOnPhone } from "@/lib/pwa";
+import { pwaStorage } from "@/lib/pwa-storage";
 
 interface PlaidLinkButtonProps {
   onSuccess: () => void;
@@ -15,6 +17,7 @@ export function PlaidLinkButton({ onSuccess, className = "" }: PlaidLinkButtonPr
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [hasLocalConfig, setHasLocalConfig] = useState(false);
 
   const fetchLinkToken = useCallback(async () => {
     try {
@@ -35,6 +38,13 @@ export function PlaidLinkButton({ onSuccess, className = "" }: PlaidLinkButtonPr
 
   useEffect(() => {
     fetchLinkToken();
+    if (isDownloadedOnPhone()) {
+      pwaStorage.getPlaidConfig().then((cfg) => {
+        if (cfg?.clientId && cfg?.secret) {
+          setHasLocalConfig(true);
+        }
+      });
+    }
   }, [fetchLinkToken]);
 
   const handlePlaidSuccess = useCallback<PlaidLinkOnSuccess>(
@@ -70,7 +80,11 @@ export function PlaidLinkButton({ onSuccess, className = "" }: PlaidLinkButtonPr
     onSuccess: handlePlaidSuccess,
   });
 
-  const handleConfigured = useCallback(() => {
+  const handleConfigured = useCallback(async () => {
+    if (isDownloadedOnPhone()) {
+      const cfg = await pwaStorage.getPlaidConfig();
+      setHasLocalConfig(Boolean(cfg?.clientId && cfg?.secret));
+    }
     fetchLinkToken();
     onSuccess();
   }, [fetchLinkToken, onSuccess]);
@@ -80,11 +94,28 @@ export function PlaidLinkButton({ onSuccess, className = "" }: PlaidLinkButtonPr
       <div className="flex items-center gap-1.5">
         <button
           onClick={() => setIsDialogOpen(true)}
-          className={`flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-sm font-medium hover:bg-amber-500/20 active:scale-95 transition-all ${className}`}
-          title="Click to configure Plaid API keys"
+          className={`flex items-center gap-2 px-4 py-2 rounded-2xl ${
+            hasLocalConfig
+              ? "bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/20"
+              : "bg-amber-500/10 border border-amber-500/30 text-amber-300 hover:bg-amber-500/20"
+          } text-sm font-medium active:scale-95 transition-all ${className}`}
+          title={
+            hasLocalConfig
+              ? "Plaid configured in IndexedDB - Click to manage"
+              : "Click to configure Plaid API keys"
+          }
         >
-          <KeyRound className="w-4 h-4 text-amber-400" />
-          <span>Setup Plaid</span>
+          {hasLocalConfig ? (
+            <>
+              <Settings className="w-4 h-4 text-cyan-400" />
+              <span>Plaid Settings</span>
+            </>
+          ) : (
+            <>
+              <KeyRound className="w-4 h-4 text-amber-400" />
+              <span>Setup Plaid</span>
+            </>
+          )}
         </button>
 
         <PlaidSetupDialog

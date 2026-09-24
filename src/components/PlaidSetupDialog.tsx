@@ -12,7 +12,10 @@ import {
   EyeOff,
   RefreshCw,
   Info,
+  Smartphone,
 } from "lucide-react";
+import { isDownloadedOnPhone } from "@/lib/pwa";
+import { pwaStorage } from "@/lib/pwa-storage";
 
 interface PlaidSetupDialogProps {
   isOpen: boolean;
@@ -29,6 +32,7 @@ export function PlaidSetupDialog({ isOpen, onClose, onConfigured }: PlaidSetupDi
   const [loadingConfig, setLoadingConfig] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [isConfigured, setIsConfigured] = useState(false);
+  const [isOnPhone, setIsOnPhone] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -37,19 +41,42 @@ export function PlaidSetupDialog({ isOpen, onClose, onConfigured }: PlaidSetupDi
     try {
       setLoadingConfig(true);
       setErrorMsg(null);
-      const res = await fetch("/api/plaid/config");
-      const data = await res.json();
-      if (res.ok) {
-        setIsConfigured(data.isConfigured);
-        if (data.clientId) setClientId(data.clientId);
-        if (data.environment) setEnvironment(data.environment);
+      const onPhone = isDownloadedOnPhone();
+      setIsOnPhone(onPhone);
+
+      // For PWAs downloaded on phone: check IndexedDB first (no remote server required)
+      if (onPhone) {
+        const localCfg = await pwaStorage.getPlaidConfig();
+        if (localCfg) {
+          setIsConfigured(Boolean(localCfg.clientId && localCfg.secret));
+          if (localCfg.clientId) setClientId(localCfg.clientId);
+          if (localCfg.secret) setSecret(localCfg.secret);
+          if (localCfg.environment) setEnvironment(localCfg.environment);
+        }
+      }
+
+      // Also attempt to fetch from server if reachable (e.g. local dev server)
+      try {
+        const res = await fetch("/api/plaid/config");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.isConfigured) {
+            setIsConfigured(true);
+            if (!onPhone || !clientId) {
+              if (data.clientId) setClientId(data.clientId);
+              if (data.environment) setEnvironment(data.environment);
+            }
+          }
+        }
+      } catch {
+        // If offline or no remote server, keep local IndexedDB config
       }
     } catch (err: any) {
       console.warn("Could not fetch current Plaid config:", err);
     } finally {
       setLoadingConfig(false);
     }
-  }, []);
+  }, [clientId]);
 
   useEffect(() => {
     if (isOpen) {
@@ -77,33 +104,64 @@ export function PlaidSetupDialog({ isOpen, onClose, onConfigured }: PlaidSetupDi
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    if (!clientId.trim()) {
+    const trimmedClientId = clientId.trim();
+    const trimmedSecret = secret.trim();
+
+    if (!trimmedClientId) {
       setErrorMsg("Please enter your Plaid Client ID.");
       return;
     }
-    if (!secret.trim()) {
+    if (!trimmedSecret) {
       setErrorMsg("Please enter your Plaid Secret.");
       return;
     }
 
     try {
       setSubmitting(true);
-      const res = await fetch("/api/plaid/config", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          clientId: clientId.trim(),
-          secret: secret.trim(),
-          environment,
-        }),
-      });
+      const onPhone = isDownloadedOnPhone();
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to verify Plaid credentials.");
+      // For PWAs downloaded on phone: persist directly in IndexedDB (no remote server required)
+      if (onPhone) {
+        await pwaStorage.savePlaidConfig({
+          clientId: trimmedClientId,
+          secret: trimmedSecret,
+          environment,
+        });
       }
 
-      setSuccessMsg(data.message || "Plaid credentials verified and saved successfully!");
+      // Also attempt to save to server / .env.local if local dev server is running
+      let serverSaved = false;
+      try {
+        const res = await fetch("/api/plaid/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            clientId: trimmedClientId,
+            secret: trimmedSecret,
+            environment,
+          }),
+        });
+
+        if (res.ok) {
+          serverSaved = true;
+        } else if (!onPhone) {
+          const data = await res.json();
+          throw new Error(data.error || "Failed to verify Plaid credentials.");
+        }
+      } catch (serverErr: any) {
+        if (!onPhone) {
+          throw serverErr;
+        }
+        // On phone PWA with no remote server, ignore network errors since keys are saved in IndexedDB
+      }
+
+      const msg = onPhone
+        ? serverSaved
+          ? "Credentials saved to local IndexedDB & .env.local!"
+          : "Credentials saved locally in IndexedDB on this device!"
+        : "Plaid credentials verified and saved to .env.local!";
+
+      setSuccessMsg(msg);
       setIsConfigured(true);
 
       if (onConfigured) {
@@ -155,9 +213,17 @@ export function PlaidSetupDialog({ isOpen, onClose, onConfigured }: PlaidSetupDi
                     Not Configured
                   </span>
                 )}
+                {isOnPhone && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
+                    <Smartphone className="w-3 h-3 text-cyan-400" />
+                    IndexedDB PWA
+                  </span>
+                )}
               </div>
               <p className="text-xs text-white/50 mt-1">
-                Configure your API keys to link live and sandbox financial accounts.
+                {isOnPhone
+                  ? "Stores your Plaid API credentials locally in IndexedDB on this device."
+                  : "Configure your API keys to link live and sandbox financial accounts."}
               </p>
             </div>
           </div>
@@ -195,6 +261,12 @@ export function PlaidSetupDialog({ isOpen, onClose, onConfigured }: PlaidSetupDi
             <code className="text-cyan-300 font-mono bg-white/5 px-1 py-0.5 rounded">user_good</code> and password{" "}
             <code className="text-cyan-300 font-mono bg-white/5 px-1 py-0.5 rounded">pass_good</code>.
           </p>
+          {isOnPhone && (
+            <p className="text-cyan-300/80 text-[11px] pt-1 border-t border-white/5 flex items-center gap-1.5">
+              <Smartphone className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span>Running in standalone phone mode: keys are securely persisted in local device IndexedDB.</span>
+            </p>
+          )}
         </div>
 
         {/* Error message */}
@@ -291,7 +363,7 @@ export function PlaidSetupDialog({ isOpen, onClose, onConfigured }: PlaidSetupDi
               {submitting ? (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Verifying with Plaid...</span>
+                  <span>Saving...</span>
                 </>
               ) : (
                 <>
