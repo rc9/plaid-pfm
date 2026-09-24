@@ -44,9 +44,12 @@ export class PostgresAdapter implements DatabaseAdapter {
         institution_name VARCHAR(255),
         sync_cursor TEXT,
         status VARCHAR(50) NOT NULL DEFAULT 'good',
+        client_id VARCHAR(255),
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+
+      ALTER TABLE plaid_items ADD COLUMN IF NOT EXISTS client_id VARCHAR(255);
 
       CREATE TABLE IF NOT EXISTS accounts (
         id VARCHAR(255) PRIMARY KEY,
@@ -106,14 +109,15 @@ export class PostgresAdapter implements DatabaseAdapter {
   async savePlaidItem(item: Omit<PlaidItem, "created_at" | "updated_at">): Promise<PlaidItem> {
     await this.init();
     const query = `
-      INSERT INTO plaid_items (id, access_token, item_id, institution_id, institution_name, sync_cursor, status, created_at, updated_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+      INSERT INTO plaid_items (id, access_token, item_id, institution_id, institution_name, sync_cursor, status, client_id, created_at, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
       ON CONFLICT(id) DO UPDATE SET
         access_token = EXCLUDED.access_token,
         institution_id = EXCLUDED.institution_id,
         institution_name = EXCLUDED.institution_name,
         sync_cursor = EXCLUDED.sync_cursor,
         status = EXCLUDED.status,
+        client_id = EXCLUDED.client_id,
         updated_at = NOW()
       RETURNING *
     `;
@@ -125,6 +129,7 @@ export class PostgresAdapter implements DatabaseAdapter {
       item.institution_name || null,
       item.sync_cursor || null,
       item.status || "good",
+      item.client_id || null,
     ]);
     return this.mapItem(res.rows[0]);
   }

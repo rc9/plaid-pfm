@@ -56,6 +56,7 @@ export class SqliteAdapter implements DatabaseAdapter {
         institution_name TEXT,
         sync_cursor TEXT,
         status TEXT NOT NULL DEFAULT 'good',
+        client_id TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
@@ -102,6 +103,17 @@ export class SqliteAdapter implements DatabaseAdapter {
       CREATE INDEX IF NOT EXISTS idx_tx_category ON transactions(category);
     `);
 
+    // Ensure client_id column exists for existing tables
+    try {
+      const pragma = db.prepare("PRAGMA table_info(plaid_items)").all() as any[];
+      const hasClientId = pragma.some((col) => col.name === "client_id");
+      if (!hasClientId) {
+        db.exec("ALTER TABLE plaid_items ADD COLUMN client_id TEXT;");
+      }
+    } catch {
+      // column already exists
+    }
+
     this.initialized = true;
   }
 
@@ -125,14 +137,15 @@ export class SqliteAdapter implements DatabaseAdapter {
     const now = new Date().toISOString();
 
     db.prepare(`
-      INSERT INTO plaid_items (id, access_token, item_id, institution_id, institution_name, sync_cursor, status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO plaid_items (id, access_token, item_id, institution_id, institution_name, sync_cursor, status, client_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         access_token = excluded.access_token,
         institution_id = excluded.institution_id,
         institution_name = excluded.institution_name,
         sync_cursor = excluded.sync_cursor,
         status = excluded.status,
+        client_id = excluded.client_id,
         updated_at = excluded.updated_at
     `).run(
       item.id,
@@ -142,6 +155,7 @@ export class SqliteAdapter implements DatabaseAdapter {
       item.institution_name || null,
       item.sync_cursor || null,
       item.status || "good",
+      item.client_id || null,
       now,
       now
     );

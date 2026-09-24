@@ -6,6 +6,7 @@ export interface PlaidItem {
   institution_name: string | null;
   sync_cursor: string | null;
   status: string;
+  client_id?: string | null;
   created_at: string;
   updated_at: string;
 }

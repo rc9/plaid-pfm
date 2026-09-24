@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { PlaidLinkButton } from "./PlaidLinkButton";
 import { PlaidSetupDialog } from "./PlaidSetupDialog";
 import { RefreshCw, Database, Sparkles, CreditCard, KeyRound } from "lucide-react";
+import { fetchWithPlaidAuth } from "@/lib/client-plaid";
 
 interface HeaderProps {
   onRefresh: () => void;
@@ -18,7 +19,7 @@ export function Header({ onRefresh, databaseType }: HeaderProps) {
   const handleSync = async () => {
     try {
       setSyncing(true);
-      const res = await fetch("/api/plaid/sync", { method: "POST" });
+      const res = await fetchWithPlaidAuth("/api/plaid/sync", { method: "POST" });
       const data = await res.json();
       if (res.ok) {
         onRefresh();

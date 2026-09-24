@@ -1,18 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
-import { exchangePlaidPublicToken, fetchPlaidAccounts, syncPlaidTransactions } from "@/lib/plaid";
+import {
+  exchangePlaidPublicToken,
+  fetchPlaidAccounts,
+  syncPlaidTransactions,
+  getPlaidCredentialsFromRequest,
+} from "@/lib/plaid";
 import { db } from "@/lib/db";
 import { Account, Transaction } from "@/lib/db/types";
 
 export async function POST(req: NextRequest) {
   try {
+    const credentials = getPlaidCredentialsFromRequest(req);
+    if (!credentials) {
+      return NextResponse.json(
+        { error: "Plaid credentials not configured. Please configure your Plaid keys in Plaid Setup." },
+        { status: 400 }
+      );
+    }
+
     const { public_token, institution } = await req.json();
 
     if (!public_token) {
       return NextResponse.json({ error: "Missing public_token" }, { status: 400 });
     }
 
-    // 1. Exchange public token for access token
-    const exchangeData = await exchangePlaidPublicToken(public_token);
+    // 1. Exchange public token for access token using client or server env credentials
+    const exchangeData = await exchangePlaidPublicToken(public_token, credentials);
     const accessToken = exchangeData.access_token;
     const itemId = exchangeData.item_id;
 
@@ -30,7 +43,7 @@ export async function POST(req: NextRequest) {
       await db.deletePlaidItem(duplicateItem.id);
     }
 
-    // Save Plaid Item to DB
+    // Save Plaid Item to DB with client_id
     const plaidItem = await db.savePlaidItem({
       id: `item_${itemId}`,
       item_id: itemId,
@@ -39,10 +52,11 @@ export async function POST(req: NextRequest) {
       institution_name: institution?.name || "Connected Bank",
       sync_cursor: null,
       status: "good",
+      client_id: credentials.clientId,
     });
 
     // 3. Fetch Accounts and save to DB
-    const accountsData = await fetchPlaidAccounts(accessToken);
+    const accountsData = await fetchPlaidAccounts(accessToken, credentials);
     const accountsToSave: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a, idx) => {
       const type = (a.type || "").toLowerCase();
       const subtype = (a.subtype || "").toLowerCase();
@@ -87,7 +101,7 @@ export async function POST(req: NextRequest) {
     await db.saveAccounts(accountsToSave);
 
     // 4. Initial Sync of Transactions
-    const syncRes = await syncPlaidTransactions(accessToken, null);
+    const syncRes = await syncPlaidTransactions(accessToken, null, credentials);
 
     if (syncRes.added.length > 0 || syncRes.modified.length > 0) {
       const allTx = [...syncRes.added, ...syncRes.modified];

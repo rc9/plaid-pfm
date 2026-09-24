@@ -4,8 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { usePlaidLink, PlaidLinkOnSuccess } from "react-plaid-link";
 import { Plus, RefreshCw, Settings, KeyRound } from "lucide-react";
 import { PlaidSetupDialog } from "./PlaidSetupDialog";
-import { isDownloadedOnPhone } from "@/lib/pwa";
-import { pwaStorage } from "@/lib/pwa-storage";
+import { fetchWithPlaidAuth, getClientPlaidConfig } from "@/lib/client-plaid";
 
 interface PlaidLinkButtonProps {
   onSuccess: () => void;
@@ -23,7 +22,7 @@ export function PlaidLinkButton({ onSuccess, className = "" }: PlaidLinkButtonPr
     try {
       setLoading(true);
       setErrorMsg(null);
-      const res = await fetch("/api/plaid/create-link-token", { method: "POST" });
+      const res = await fetchWithPlaidAuth("/api/plaid/create-link-token", { method: "POST" });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Failed to create link token");
@@ -38,20 +37,18 @@ export function PlaidLinkButton({ onSuccess, className = "" }: PlaidLinkButtonPr
 
   useEffect(() => {
     fetchLinkToken();
-    if (isDownloadedOnPhone()) {
-      pwaStorage.getPlaidConfig().then((cfg) => {
-        if (cfg?.clientId && cfg?.secret) {
-          setHasLocalConfig(true);
-        }
-      });
-    }
+    getClientPlaidConfig().then((cfg) => {
+      if (cfg?.clientId && cfg?.secret) {
+        setHasLocalConfig(true);
+      }
+    });
   }, [fetchLinkToken]);
 
   const handlePlaidSuccess = useCallback<PlaidLinkOnSuccess>(
     async (public_token, metadata) => {
       try {
         setLoading(true);
-        const res = await fetch("/api/plaid/exchange-public-token", {
+        const res = await fetchWithPlaidAuth("/api/plaid/exchange-public-token", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -81,10 +78,8 @@ export function PlaidLinkButton({ onSuccess, className = "" }: PlaidLinkButtonPr
   });
 
   const handleConfigured = useCallback(async () => {
-    if (isDownloadedOnPhone()) {
-      const cfg = await pwaStorage.getPlaidConfig();
-      setHasLocalConfig(Boolean(cfg?.clientId && cfg?.secret));
-    }
+    const cfg = await getClientPlaidConfig();
+    setHasLocalConfig(Boolean(cfg?.clientId && cfg?.secret));
     fetchLinkToken();
     onSuccess();
   }, [fetchLinkToken, onSuccess]);
@@ -101,7 +96,7 @@ export function PlaidLinkButton({ onSuccess, className = "" }: PlaidLinkButtonPr
           } text-sm font-medium active:scale-95 transition-all ${className}`}
           title={
             hasLocalConfig
-              ? "Plaid configured in IndexedDB - Click to manage"
+              ? "Plaid configured on this device - Click to manage"
               : "Click to configure Plaid API keys"
           }
         >

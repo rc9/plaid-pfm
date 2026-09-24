@@ -1,19 +1,20 @@
-import { NextResponse } from "next/server";
-import { createPlaidLinkToken } from "@/lib/plaid";
+import { NextRequest, NextResponse } from "next/server";
+import { createPlaidLinkToken, getPlaidCredentialsFromRequest } from "@/lib/plaid";
 
-export async function POST() {
+export async function POST(req: NextRequest) {
   try {
-    if (!process.env.PLAID_CLIENT_ID || !process.env.PLAID_SECRET) {
+    const credentials = getPlaidCredentialsFromRequest(req);
+    if (!credentials) {
       return NextResponse.json(
         {
-          error: "Plaid credentials not configured. Please set PLAID_CLIENT_ID and PLAID_SECRET in .env.local",
+          error: "Plaid credentials not configured. Please configure your Plaid keys in Plaid Setup.",
           isConfigured: false,
         },
         { status: 400 }
       );
     }
 
-    const data = await createPlaidLinkToken();
+    const data = await createPlaidLinkToken("user_default", credentials);
     return NextResponse.json({ link_token: data.link_token, isConfigured: true });
   } catch (error: any) {
     console.error("Error creating link token:", error?.response?.data || error.message);

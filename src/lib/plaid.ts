@@ -2,14 +2,30 @@ import fs from "fs";
 import path from "path";
 import { Configuration, CountryCode, PlaidApi, PlaidEnvironments, Products } from "plaid";
 
+export interface PlaidCredentials {
+  clientId: string;
+  secret: string;
+  env?: string;
+}
+
 let currentClientId = process.env.PLAID_CLIENT_ID || "";
 let currentSecret = process.env.PLAID_SECRET || "";
 let currentEnv = process.env.PLAID_ENV || "sandbox";
 
 /**
- * Returns current Plaid configuration.
+ * Returns whether server environment variables (e.g. .env.local) configure Plaid keys.
  */
-export function getPlaidConfig() {
+export function isServerPlaidConfigured(): boolean {
+  return Boolean(
+    (currentClientId || process.env.PLAID_CLIENT_ID) &&
+    (currentSecret || process.env.PLAID_SECRET)
+  );
+}
+
+/**
+ * Returns current Plaid configuration from server environment or runtime memory.
+ */
+export function getPlaidConfig(): PlaidCredentials {
   return {
     clientId: currentClientId || process.env.PLAID_CLIENT_ID || "",
     secret: currentSecret || process.env.PLAID_SECRET || "",
@@ -18,10 +34,41 @@ export function getPlaidConfig() {
 }
 
 /**
- * Creates or retrieves a PlaidApi client using active or custom credentials.
+ * Extracts Plaid credentials from request headers (BYOK), falling back to server environment variables.
  */
-export function getPlaidClient(overrideConfig?: { clientId?: string; secret?: string; env?: string }) {
-  const cfg = overrideConfig || getPlaidConfig();
+export function getPlaidCredentialsFromRequest(req?: Request | Headers): PlaidCredentials | null {
+  const headers = req instanceof Headers ? req : req ? req.headers : null;
+
+  const headerClientId = headers?.get("x-plaid-client-id");
+  const headerSecret = headers?.get("x-plaid-secret");
+  const headerEnv = headers?.get("x-plaid-env");
+
+  if (headerClientId && headerSecret) {
+    return {
+      clientId: headerClientId.trim(),
+      secret: headerSecret.trim(),
+      env: (headerEnv || "sandbox").trim().toLowerCase(),
+    };
+  }
+
+  // Fallback to server environment variables (e.g. local server development)
+  const envConfig = getPlaidConfig();
+  if (envConfig.clientId && envConfig.secret) {
+    return envConfig;
+  }
+
+  return null;
+}
+
+/**
+ * Creates a PlaidApi client using provided or extracted credentials.
+ */
+export function getPlaidClient(overrideConfig?: PlaidCredentials | null): PlaidApi {
+  const cfg = overrideConfig || getPlaidCredentialsFromRequest();
+  if (!cfg?.clientId || !cfg?.secret) {
+    throw new Error("Plaid credentials are not configured. Provide them via request headers or server environment.");
+  }
+
   const envKey = (cfg.env || "sandbox").toLowerCase();
   const basePath =
     envKey === "production"
@@ -44,7 +91,7 @@ export function getPlaidClient(overrideConfig?: { clientId?: string; secret?: st
 }
 
 /**
- * Updates Plaid credentials in runtime memory and process.env.
+ * Updates Plaid credentials in runtime memory and process.env (for tests or manual overrides).
  */
 export function setPlaidRuntimeCredentials(clientId: string, secret: string, env: string = "sandbox") {
   currentClientId = clientId;
@@ -56,7 +103,7 @@ export function setPlaidRuntimeCredentials(clientId: string, secret: string, env
 }
 
 /**
- * Persists Plaid credentials to .env.local file.
+ * Persists Plaid credentials to .env.local file (for local development tooling).
  */
 export function persistPlaidEnv(clientId: string, secret: string, env: string = "sandbox"): void {
   const envPath = path.resolve(process.cwd(), ".env.local");
@@ -115,8 +162,11 @@ export const plaidClient = new Proxy({} as PlaidApi, {
   },
 });
 
-export async function createPlaidLinkToken(userId: string = "user_default") {
-  const client = getPlaidClient();
+export async function createPlaidLinkToken(
+  userId: string = "user_default",
+  credentials?: PlaidCredentials | null
+) {
+  const client = getPlaidClient(credentials);
   const response = await client.linkTokenCreate({
     user: {
       client_user_id: userId,
@@ -130,8 +180,11 @@ export async function createPlaidLinkToken(userId: string = "user_default") {
   return response.data;
 }
 
-export async function exchangePlaidPublicToken(publicToken: string) {
-  const client = getPlaidClient();
+export async function exchangePlaidPublicToken(
+  publicToken: string,
+  credentials?: PlaidCredentials | null
+) {
+  const client = getPlaidClient(credentials);
   const response = await client.itemPublicTokenExchange({
     public_token: publicToken,
   });
@@ -139,8 +192,11 @@ export async function exchangePlaidPublicToken(publicToken: string) {
   return response.data;
 }
 
-export async function fetchPlaidAccounts(accessToken: string) {
-  const client = getPlaidClient();
+export async function fetchPlaidAccounts(
+  accessToken: string,
+  credentials?: PlaidCredentials | null
+) {
+  const client = getPlaidClient(credentials);
   const response = await client.accountsGet({
     access_token: accessToken,
   });
@@ -148,8 +204,12 @@ export async function fetchPlaidAccounts(accessToken: string) {
   return response.data;
 }
 
-export async function syncPlaidTransactions(accessToken: string, cursor?: string | null) {
-  const client = getPlaidClient();
+export async function syncPlaidTransactions(
+  accessToken: string,
+  cursor?: string | null,
+  credentials?: PlaidCredentials | null
+) {
+  const client = getPlaidClient(credentials);
   let hasMore = true;
   let nextCursor = cursor || undefined;
   const added: any[] = [];
