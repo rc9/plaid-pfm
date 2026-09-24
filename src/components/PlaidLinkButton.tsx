@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { usePlaidLink, PlaidLinkOnSuccess } from "react-plaid-link";
-import { Plus, RefreshCw, AlertCircle } from "lucide-react";
+import { Plus, RefreshCw, Settings, KeyRound } from "lucide-react";
+import { PlaidSetupDialog } from "./PlaidSetupDialog";
 
 interface PlaidLinkButtonProps {
   onSuccess: () => void;
@@ -13,6 +14,7 @@ export function PlaidLinkButton({ onSuccess, className = "" }: PlaidLinkButtonPr
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
 
   const fetchLinkToken = useCallback(async () => {
     try {
@@ -68,31 +70,62 @@ export function PlaidLinkButton({ onSuccess, className = "" }: PlaidLinkButtonPr
     onSuccess: handlePlaidSuccess,
   });
 
+  const handleConfigured = useCallback(() => {
+    fetchLinkToken();
+    onSuccess();
+  }, [fetchLinkToken, onSuccess]);
+
   if (errorMsg) {
     return (
-      <button
-        onClick={() => alert(`Plaid Setup Required:\n\n${errorMsg}\n\nAdd your PLAID_CLIENT_ID and PLAID_SECRET in .env.local to link live banks.`)}
-        className={`flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-sm font-medium hover:bg-amber-500/20 transition-all ${className}`}
-        title={errorMsg}
-      >
-        <AlertCircle className="w-4 h-4 text-amber-400" />
-        <span>Connect Plaid</span>
-      </button>
+      <div className="flex items-center gap-1.5">
+        <button
+          onClick={() => setIsDialogOpen(true)}
+          className={`flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-sm font-medium hover:bg-amber-500/20 active:scale-95 transition-all ${className}`}
+          title="Click to configure Plaid API keys"
+        >
+          <KeyRound className="w-4 h-4 text-amber-400" />
+          <span>Setup Plaid</span>
+        </button>
+
+        <PlaidSetupDialog
+          isOpen={isDialogOpen}
+          onClose={() => setIsDialogOpen(false)}
+          onConfigured={handleConfigured}
+        />
+      </div>
     );
   }
 
   return (
-    <button
-      onClick={() => open()}
-      disabled={!ready || loading}
-      className={`flex items-center gap-2 px-4 py-2 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-sm font-semibold shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40 hover:opacity-95 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
-    >
-      {loading ? (
-        <RefreshCw className="w-4 h-4 animate-spin" />
-      ) : (
-        <Plus className="w-4 h-4" />
-      )}
-      <span>Link Credit Card</span>
-    </button>
+    <div className="flex items-center gap-1.5">
+      <button
+        onClick={() => open()}
+        disabled={!ready || loading}
+        className={`flex items-center gap-2 px-4 py-2 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-sm font-semibold shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40 hover:opacity-95 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+      >
+        {loading ? (
+          <RefreshCw className="w-4 h-4 animate-spin" />
+        ) : (
+          <Plus className="w-4 h-4" />
+        )}
+        <span>Link Credit Card</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setIsDialogOpen(true)}
+        className="p-2 rounded-2xl glass-card text-white/60 hover:text-white hover:bg-white/10 active:scale-95 transition-all"
+        title="Plaid Settings"
+        aria-label="Plaid Settings"
+      >
+        <Settings className="w-4 h-4 text-cyan-400" />
+      </button>
+
+      <PlaidSetupDialog
+        isOpen={isDialogOpen}
+        onClose={() => setIsDialogOpen(false)}
+        onConfigured={handleConfigured}
+      />
+    </div>
   );
 }
