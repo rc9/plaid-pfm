@@ -4,6 +4,8 @@ const STATIC_PRECACHE = [
   '/',
   '/manifest.json',
   '/manifest.webmanifest',
+  '/favicon.ico',
+  '/icon.png',
   '/icon-192.png',
   '/icon-512.png',
   '/apple-icon.png',
