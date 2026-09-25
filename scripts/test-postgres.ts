@@ -14,16 +14,16 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
 
   await t.test("initializes connection successfully and resets clean test state", async () => {
     await adapter.init();
-    const existing = await adapter.getPlaidItems();
-    for (const item of existing) {
-      await adapter.deletePlaidItem(item.id);
+    const existing = await adapter.getPlaidLinks();
+    for (const link of existing) {
+      await adapter.deletePlaidLink(link.id);
     }
     assert.ok(true);
   });
 
-  await t.test("PlaidItem lifecycle: save, get, update cursor, and delete", async () => {
-    // 1. Save PlaidItem
-    const saved = await adapter.savePlaidItem({
+  await t.test("PlaidLink lifecycle: save, get, update cursor, and delete (including aliases)", async () => {
+    // 1. Save PlaidLink
+    const saved = await adapter.savePlaidLink({
       id: "item_test_pg_1",
       item_id: "plaid_id_pg_1",
       access_token: "access_token_pg_test_123",
@@ -39,19 +39,25 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.equal(saved.institution_name, "Test Bank PG");
     assert.equal(saved.client_id, "client_byok_test");
 
-    // 2. Retrieve PlaidItem by id and item_id
-    const byId = await adapter.getPlaidItem("item_test_pg_1");
+    // 2. Retrieve PlaidLink by id and item_id
+    const byId = await adapter.getPlaidLink("item_test_pg_1");
     assert.ok(byId);
     assert.equal(byId?.id, "item_test_pg_1");
 
-    const byItemId = await adapter.getPlaidItem("plaid_id_pg_1");
+    const byItemId = await adapter.getPlaidLink("plaid_id_pg_1");
     assert.ok(byItemId);
     assert.equal(byItemId?.id, "item_test_pg_1");
 
     // 3. Update cursor
-    await adapter.updatePlaidItemCursor("item_test_pg_1", "cursor_updated_456");
-    const updated = await adapter.getPlaidItem("item_test_pg_1");
+    await adapter.updatePlaidLinkCursor("item_test_pg_1", "cursor_updated_456");
+    const updated = await adapter.getPlaidLink("item_test_pg_1");
     assert.equal(updated?.sync_cursor, "cursor_updated_456");
+
+    // 4. Test backwards compatibility aliases
+    const viaAlias = await adapter.getPlaidItems!();
+    assert.equal(viaAlias.length, 1);
+    const itemViaAlias = await adapter.getPlaidItem!("item_test_pg_1");
+    assert.equal(itemViaAlias?.id, "item_test_pg_1");
   });
 
   await t.test("Account lifecycle: save, de-duplicate, retrieve", async () => {
@@ -221,10 +227,10 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.ok(stats.accounts.length >= 3);
   });
 
-  await t.test("Cascade delete on PlaidItem", async () => {
-    await adapter.deletePlaidItem("item_test_pg_1");
+  await t.test("Cascade delete on PlaidLink", async () => {
+    await adapter.deletePlaidLink("item_test_pg_1");
 
-    const item = await adapter.getPlaidItem("item_test_pg_1");
+    const item = await adapter.getPlaidLink("item_test_pg_1");
     assert.equal(item, null);
 
     const accounts = await adapter.getAccounts("item_test_pg_1");

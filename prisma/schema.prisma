@@ -10,7 +10,7 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model PlaidItem {
+model PlaidLink {
   id              String    @id
   accessToken     String    @map("access_token")
   itemId          String    @unique @map("item_id")
@@ -24,7 +24,7 @@ model PlaidItem {
 
   accounts        Account[]
 
-  @@map("plaid_items")
+  @@map("plaid_links")
 }
 
 model Account {
@@ -43,7 +43,7 @@ model Account {
   createdAt        DateTime      @default(now()) @map("created_at")
   updatedAt        DateTime      @updatedAt @map("updated_at")
 
-  item             PlaidItem     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  link             PlaidLink     @relation(fields: [itemId], references: [id], onDelete: Cascade)
   transactions     Transaction[]
 
   @@map("accounts")

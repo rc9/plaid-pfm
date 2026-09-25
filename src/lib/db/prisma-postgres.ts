@@ -2,7 +2,7 @@ import { PrismaClient, Prisma } from "@prisma/client";
 import { getPrismaClient } from "@/lib/prisma";
 import {
   DatabaseAdapter,
-  PlaidItem,
+  PlaidLink,
   Account,
   Transaction,
   TransactionFilters,
@@ -40,53 +40,53 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     }
   }
 
-  async getPlaidItems(): Promise<PlaidItem[]> {
+  async getPlaidLinks(): Promise<PlaidLink[]> {
     await this.init();
-    const rows = await this.prisma.plaidItem.findMany({
+    const rows = await this.prisma.plaidLink.findMany({
       orderBy: { createdAt: "desc" },
     });
-    return rows.map((r) => this.mapPlaidItem(r));
+    return rows.map((r) => this.mapPlaidLink(r));
   }
 
-  async getPlaidItem(id: string): Promise<PlaidItem | null> {
+  async getPlaidLink(id: string): Promise<PlaidLink | null> {
     await this.init();
-    const item = await this.prisma.plaidItem.findFirst({
+    const item = await this.prisma.plaidLink.findFirst({
       where: {
         OR: [{ id }, { itemId: id }],
       },
     });
-    return item ? this.mapPlaidItem(item) : null;
+    return item ? this.mapPlaidLink(item) : null;
   }
 
-  async savePlaidItem(item: Omit<PlaidItem, "created_at" | "updated_at">): Promise<PlaidItem> {
+  async savePlaidLink(link: Omit<PlaidLink, "created_at" | "updated_at">): Promise<PlaidLink> {
     await this.init();
-    const saved = await this.prisma.plaidItem.upsert({
-      where: { id: item.id },
+    const saved = await this.prisma.plaidLink.upsert({
+      where: { id: link.id },
       create: {
-        id: item.id,
-        accessToken: item.access_token,
-        itemId: item.item_id,
-        institutionId: item.institution_id || null,
-        institutionName: item.institution_name || null,
-        syncCursor: item.sync_cursor || null,
-        status: item.status || "good",
-        clientId: item.client_id || null,
+        id: link.id,
+        accessToken: link.access_token,
+        itemId: link.item_id,
+        institutionId: link.institution_id || null,
+        institutionName: link.institution_name || null,
+        syncCursor: link.sync_cursor || null,
+        status: link.status || "good",
+        clientId: link.client_id || null,
       },
       update: {
-        accessToken: item.access_token,
-        institutionId: item.institution_id || null,
-        institutionName: item.institution_name || null,
-        syncCursor: item.sync_cursor || null,
-        status: item.status || "good",
-        clientId: item.client_id || null,
+        accessToken: link.access_token,
+        institutionId: link.institution_id || null,
+        institutionName: link.institution_name || null,
+        syncCursor: link.sync_cursor || null,
+        status: link.status || "good",
+        clientId: link.client_id || null,
       },
     });
-    return this.mapPlaidItem(saved);
+    return this.mapPlaidLink(saved);
   }
 
-  async updatePlaidItemCursor(itemId: string, cursor: string): Promise<void> {
+  async updatePlaidLinkCursor(itemId: string, cursor: string): Promise<void> {
     await this.init();
-    await this.prisma.plaidItem.updateMany({
+    await this.prisma.plaidLink.updateMany({
       where: {
         OR: [{ id: itemId }, { itemId }],
       },
@@ -96,14 +96,35 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     });
   }
 
-  async deletePlaidItem(id: string): Promise<void> {
+  async deletePlaidLink(id: string): Promise<void> {
     await this.init();
     // Cascade delete on relations handles transactions & accounts
-    await this.prisma.plaidItem.deleteMany({
+    await this.prisma.plaidLink.deleteMany({
       where: {
         OR: [{ id }, { itemId: id }],
       },
     });
+  }
+
+  // Backwards compatibility aliases
+  async getPlaidItems(): Promise<PlaidLink[]> {
+    return this.getPlaidLinks();
+  }
+
+  async getPlaidItem(id: string): Promise<PlaidLink | null> {
+    return this.getPlaidLink(id);
+  }
+
+  async savePlaidItem(item: Omit<PlaidLink, "created_at" | "updated_at">): Promise<PlaidLink> {
+    return this.savePlaidLink(item);
+  }
+
+  async updatePlaidItemCursor(itemId: string, cursor: string): Promise<void> {
+    return this.updatePlaidLinkCursor(itemId, cursor);
+  }
+
+  async deletePlaidItem(id: string): Promise<void> {
+    return this.deletePlaidLink(id);
   }
 
   async getAccounts(itemId?: string): Promise<Account[]> {
@@ -243,7 +264,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       include: {
         account: {
           include: {
-            item: true,
+            link: true,
           },
         },
       },
@@ -446,7 +467,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     });
   }
 
-  private mapPlaidItem(raw: any): PlaidItem {
+  private mapPlaidLink(raw: any): PlaidLink {
     return {
       id: raw.id,
       access_token: raw.accessToken,
@@ -459,6 +480,10 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       created_at: raw.createdAt instanceof Date ? raw.createdAt.toISOString() : String(raw.createdAt),
       updated_at: raw.updatedAt instanceof Date ? raw.updatedAt.toISOString() : String(raw.updatedAt),
     };
+  }
+
+  private mapPlaidItem(raw: any): PlaidLink {
+    return this.mapPlaidLink(raw);
   }
 
   private mapAccount(raw: any): Account {
@@ -486,7 +511,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       account_id: raw.accountId,
       account_name: raw.account?.name,
       account_mask: raw.account?.mask ?? null,
-      institution_name: raw.account?.item?.institutionName ?? null,
+      institution_name: raw.account?.link?.institutionName ?? raw.account?.item?.institutionName ?? null,
       amount: Number(raw.amount),
       date: raw.date,
       authorized_date: raw.authorizedDate ?? null,

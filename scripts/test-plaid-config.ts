@@ -94,8 +94,8 @@ test("plaid runtime configuration & BYOK header parsing", async (t) => {
       assert.ok(updatedContent.includes("PLAID_CLIENT_ID=persisted_client_id"));
       assert.ok(updatedContent.includes("PLAID_SECRET=persisted_secret"));
       assert.ok(updatedContent.includes("PLAID_ENV=development"));
-      if (originalContent.includes("DATABASE_TYPE")) {
-        assert.ok(updatedContent.includes("DATABASE_TYPE="));
+      if (originalContent.includes("NEXT_PUBLIC_DATABASE_TYPE")) {
+        assert.ok(updatedContent.includes("NEXT_PUBLIC_DATABASE_TYPE="));
       }
     } finally {
       // Restore original file

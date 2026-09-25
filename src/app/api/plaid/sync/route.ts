@@ -13,13 +13,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const allItems = await db.getPlaidItems();
-    // Scope items to this client_id if tagged, or untagged legacy items
-    const items = allItems.filter(
-      (item) => !item.client_id || item.client_id === credentials.clientId
+    const allLinks = await db.getPlaidLinks();
+    // Scope links to this client_id if tagged, or untagged legacy links
+    const links = allLinks.filter(
+      (link) => !link.client_id || link.client_id === credentials.clientId
     );
 
-    if (items.length === 0) {
+    if (links.length === 0) {
       return NextResponse.json({ message: "No connected accounts to sync for this Plaid configuration." });
     }
 
@@ -27,18 +27,18 @@ export async function POST(req: NextRequest) {
     let totalModified = 0;
     let totalRemoved = 0;
 
-    for (const item of items) {
-      if (item.access_token === "access-demo-token") {
+    for (const link of links) {
+      if (link.access_token === "access-demo-token") {
         // Skip demo token from hitting real Plaid API
         continue;
       }
 
       // Update balances
       try {
-        const accountsData = await fetchPlaidAccounts(item.access_token, credentials);
+        const accountsData = await fetchPlaidAccounts(link.access_token, credentials);
         const updatedAccounts = accountsData.accounts.map((a) => ({
           id: a.account_id,
-          item_id: item.id,
+          item_id: link.id,
           name: a.name,
           official_name: a.official_name || null,
           mask: a.mask || null,
@@ -52,12 +52,12 @@ export async function POST(req: NextRequest) {
         }));
         await db.saveAccounts(updatedAccounts);
       } catch (err: any) {
-        console.error(`Error updating balances for item ${item.id}:`, err?.message);
+        console.error(`Error updating balances for link ${link.id}:`, err?.message);
       }
 
       // Sync transactions
       try {
-        const syncResult = await syncPlaidTransactions(item.access_token, item.sync_cursor, credentials);
+        const syncResult = await syncPlaidTransactions(link.access_token, link.sync_cursor, credentials);
 
         const allUpserts = [...syncResult.added, ...syncResult.modified];
         if (allUpserts.length > 0) {
@@ -84,14 +84,14 @@ export async function POST(req: NextRequest) {
         }
 
         if (syncResult.nextCursor) {
-          await db.updatePlaidItemCursor(item.id, syncResult.nextCursor);
+          await db.updatePlaidLinkCursor(link.id, syncResult.nextCursor);
         }
 
         totalAdded += syncResult.added.length;
         totalModified += syncResult.modified.length;
         totalRemoved += syncResult.removed.length;
       } catch (err: any) {
-        console.error(`Error syncing transactions for item ${item.id}:`, err?.message);
+        console.error(`Error syncing transactions for link ${link.id}:`, err?.message);
       }
     }
 

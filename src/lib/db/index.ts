@@ -14,7 +14,7 @@ export function getDatabase(): DatabaseAdapter {
 
   if (config.type === "postgres") {
     if (!config.postgresUrl) {
-      throw new Error("DATABASE_TYPE is 'postgres' but neither POSTGRES_URL nor DATABASE_URL is set");
+      throw new Error("Database type is 'postgres' but neither POSTGRES_URL nor DATABASE_URL is set");
     }
     console.log("[DB] Initializing PostgreSQL database adapter via Prisma");
     adapterInstance = new PrismaPostgresAdapter(config.postgresUrl);

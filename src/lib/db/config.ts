@@ -17,7 +17,11 @@ export function getDatabaseConfig(): DatabaseConfig {
       : undefined);
 
   const defaultType: DatabaseType = postgresUrl ? "postgres" : "sqlite";
-  const envType = (process.env.DATABASE_TYPE || defaultType).toLowerCase();
+  const envType = (
+    process.env.NEXT_PUBLIC_DATABASE_TYPE ||
+    process.env.DATABASE_TYPE ||
+    defaultType
+  ).toLowerCase();
   const type: DatabaseType =
     envType === "postgres" || envType === "postgresql" ? "postgres" : "sqlite";
 

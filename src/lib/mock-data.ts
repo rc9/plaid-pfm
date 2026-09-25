@@ -1,21 +1,21 @@
 import { db } from "./db";
-import { Account, Transaction, PlaidItem } from "./db/types";
+import { Account, Transaction, PlaidLink } from "./db/types";
 
 export async function seedDemoData(force: boolean = false): Promise<void> {
   await db.init();
 
-  const existingItems = await db.getPlaidItems();
+  const existingLinks = await db.getPlaidLinks();
   const existingAccounts = await db.getAccounts();
   const hasCompletePortfolio = existingAccounts.some(
     (a) => a.type === "investment" || a.type === "loan"
   );
 
   // If already seeded with full portfolio and not forced, skip
-  if (!force && existingItems.length > 0 && hasCompletePortfolio) {
+  if (!force && existingLinks.length > 0 && hasCompletePortfolio) {
     return;
   }
 
-  const demoItem: Omit<PlaidItem, "created_at" | "updated_at"> = {
+  const demoLink: Omit<PlaidLink, "created_at" | "updated_at"> = {
     id: "item_demo_1",
     item_id: "demo_item_financial_portfolio",
     access_token: "access-demo-token",
@@ -25,13 +25,13 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
     status: "good",
   };
 
-  await db.savePlaidItem(demoItem);
+  await db.savePlaidLink(demoLink);
 
   const demoAccounts: Omit<Account, "created_at" | "updated_at">[] = [
     // 1. CASH & DEPOSITORY ASSETS
     {
       id: "acc_checking",
-      item_id: demoItem.id,
+      item_id: demoLink.id,
       name: "Chase Total Checking",
       official_name: "JPMorgan Chase Premier Platinum Checking",
       mask: "6621",
@@ -45,7 +45,7 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
     },
     {
       id: "acc_marcus_hysa",
-      item_id: demoItem.id,
+      item_id: demoLink.id,
       name: "Marcus High-Yield Savings",
       official_name: "Goldman Sachs Marcus Online Savings (4.40% APY)",
       mask: "8832",
@@ -61,7 +61,7 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
     // 2. INVESTMENT & RETIREMENT ASSETS
     {
       id: "acc_vanguard_401k",
-      item_id: demoItem.id,
+      item_id: demoLink.id,
       name: "Vanguard 401(k) Plan",
       official_name: "Vanguard Target Retirement 2060 Trust Plus",
       mask: "1092",
@@ -75,7 +75,7 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
     },
     {
       id: "acc_fidelity_brokerage",
-      item_id: demoItem.id,
+      item_id: demoLink.id,
       name: "Fidelity Brokerage Account",
       official_name: "Fidelity Individual Taxable Brokerage (Stocks & ETFs)",
       mask: "5540",
@@ -89,7 +89,7 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
     },
     {
       id: "acc_crypto_vault",
-      item_id: demoItem.id,
+      item_id: demoLink.id,
       name: "Coinbase Crypto Portfolio",
       official_name: "Coinbase Prime Institutional Custody (BTC, ETH, SOL)",
       mask: "9021",
@@ -105,7 +105,7 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
     // 3. MORTGAGES & FIXED LOANS (LIABILITIES)
     {
       id: "acc_rocket_mortgage",
-      item_id: demoItem.id,
+      item_id: demoLink.id,
       name: "Rocket Mortgage 30-Yr Fixed",
       official_name: "Rocket Mortgage Conventional 30-Year Fixed (3.125%)",
       mask: "4110",
@@ -119,7 +119,7 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
     },
     {
       id: "acc_nelnet_student",
-      item_id: demoItem.id,
+      item_id: demoLink.id,
       name: "Nelnet Student Loan",
       official_name: "Federal Direct Graduate Unsubsidized Loan",
       mask: "7230",
@@ -133,7 +133,7 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
     },
     {
       id: "acc_tesla_auto",
-      item_id: demoItem.id,
+      item_id: demoLink.id,
       name: "Tesla Auto Financing",
       official_name: "Tesla Finance 60-Month Auto Loan (2.99%)",
       mask: "3904",
@@ -149,7 +149,7 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
     // 4. REVOLVING CREDIT CARDS (LIABILITIES)
     {
       id: "acc_sapphire_pref",
-      item_id: demoItem.id,
+      item_id: demoLink.id,
       name: "Chase Sapphire Preferred",
       official_name: "Chase Sapphire Preferred Visa Signature",
       mask: "4821",
@@ -163,7 +163,7 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
     },
     {
       id: "acc_amex_gold",
-      item_id: demoItem.id,
+      item_id: demoLink.id,
       name: "Amex Gold Card",
       official_name: "American Express Premier Rewards Gold",
       mask: "9104",
@@ -177,7 +177,7 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
     },
     {
       id: "acc_venture_x",
-      item_id: demoItem.id,
+      item_id: demoLink.id,
       name: "Capital One Venture X",
       official_name: "Capital One Venture X Rewards",
       mask: "3390",
