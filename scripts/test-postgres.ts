@@ -1,0 +1,236 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PrismaPostgresAdapter } from "../src/lib/db/prisma-postgres";
+import { Account, Transaction } from "../src/lib/db/types";
+import { seedDemoData } from "../src/lib/mock-data";
+
+const TEST_DATABASE_URL =
+  process.env.POSTGRES_URL ||
+  process.env.DATABASE_URL ||
+  "postgresql://postgres:postgres@localhost:5432/plaid_pfm?schema=public";
+
+test("PostgreSQL + Prisma Database Layer", async (t) => {
+  const adapter = new PrismaPostgresAdapter(TEST_DATABASE_URL);
+
+  await t.test("initializes connection successfully and resets clean test state", async () => {
+    await adapter.init();
+    const existing = await adapter.getPlaidItems();
+    for (const item of existing) {
+      await adapter.deletePlaidItem(item.id);
+    }
+    assert.ok(true);
+  });
+
+  await t.test("PlaidItem lifecycle: save, get, update cursor, and delete", async () => {
+    // 1. Save PlaidItem
+    const saved = await adapter.savePlaidItem({
+      id: "item_test_pg_1",
+      item_id: "plaid_id_pg_1",
+      access_token: "access_token_pg_test_123",
+      institution_id: "ins_123",
+      institution_name: "Test Bank PG",
+      sync_cursor: "cursor_initial",
+      status: "good",
+      client_id: "client_byok_test",
+    });
+
+    assert.equal(saved.id, "item_test_pg_1");
+    assert.equal(saved.item_id, "plaid_id_pg_1");
+    assert.equal(saved.institution_name, "Test Bank PG");
+    assert.equal(saved.client_id, "client_byok_test");
+
+    // 2. Retrieve PlaidItem by id and item_id
+    const byId = await adapter.getPlaidItem("item_test_pg_1");
+    assert.ok(byId);
+    assert.equal(byId?.id, "item_test_pg_1");
+
+    const byItemId = await adapter.getPlaidItem("plaid_id_pg_1");
+    assert.ok(byItemId);
+    assert.equal(byItemId?.id, "item_test_pg_1");
+
+    // 3. Update cursor
+    await adapter.updatePlaidItemCursor("item_test_pg_1", "cursor_updated_456");
+    const updated = await adapter.getPlaidItem("item_test_pg_1");
+    assert.equal(updated?.sync_cursor, "cursor_updated_456");
+  });
+
+  await t.test("Account lifecycle: save, de-duplicate, retrieve", async () => {
+    const acc1: Omit<Account, "created_at" | "updated_at"> = {
+      id: "acc_pg_depository",
+      item_id: "item_test_pg_1",
+      name: "Premier Checking",
+      official_name: "Chase Premier Checking",
+      mask: "9876",
+      type: "depository",
+      subtype: "checking",
+      current_balance: 15400.5,
+      available_balance: 15400.5,
+      limit_amount: null,
+      iso_currency_code: "USD",
+      color_gradient: null,
+    };
+
+    const acc2: Omit<Account, "created_at" | "updated_at"> = {
+      id: "acc_pg_credit",
+      item_id: "item_test_pg_1",
+      name: "Sapphire Card",
+      official_name: "Chase Sapphire Reserve",
+      mask: "5432",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 2400.75,
+      available_balance: 7599.25,
+      limit_amount: 10000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+    };
+
+    const acc3: Omit<Account, "created_at" | "updated_at"> = {
+      id: "acc_pg_investment",
+      item_id: "item_test_pg_1",
+      name: "Vanguard Total Market",
+      official_name: "Vanguard Brokerage Account",
+      mask: "1122",
+      type: "investment",
+      subtype: "brokerage",
+      current_balance: 55000,
+      available_balance: null,
+      limit_amount: null,
+      iso_currency_code: "USD",
+      color_gradient: null,
+    };
+
+    await adapter.saveAccounts([acc1, acc2, acc3]);
+
+    const accounts = await adapter.getAccounts();
+    assert.ok(accounts.length >= 3);
+
+    const depository = await adapter.getAccount("acc_pg_depository");
+    assert.ok(depository);
+    assert.equal(depository?.current_balance, 15400.5);
+
+    // Test de-duplication: saving with same mask & name reuses id
+    const duplicateInput: Omit<Account, "created_at" | "updated_at"> = {
+      id: "acc_different_id",
+      item_id: "item_test_pg_1",
+      name: "Premier Checking",
+      official_name: "Chase Premier Checking",
+      mask: "9876",
+      type: "depository",
+      subtype: "checking",
+      current_balance: 16000,
+      available_balance: 16000,
+      limit_amount: null,
+      iso_currency_code: "USD",
+      color_gradient: null,
+    };
+
+    await adapter.saveAccounts([duplicateInput]);
+    const updatedDepository = await adapter.getAccount("acc_pg_depository");
+    assert.equal(updatedDepository?.current_balance, 16000);
+  });
+
+  await t.test("Transaction lifecycle: upsert, filter, paginate, sort", async () => {
+    const txs: Omit<Transaction, "created_at" | "updated_at">[] = [
+      {
+        id: "tx_pg_1",
+        account_id: "acc_pg_credit",
+        amount: 85.5,
+        date: "2026-09-20",
+        authorized_date: "2026-09-19",
+        name: "Whole Foods Market",
+        merchant_name: "Whole Foods",
+        category: "Groceries",
+        category_detailed: "Supermarkets",
+        pending: false,
+        payment_channel: "in store",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+      {
+        id: "tx_pg_2",
+        account_id: "acc_pg_credit",
+        amount: 45.0,
+        date: "2026-09-22",
+        authorized_date: null,
+        name: "Blue Bottle Coffee",
+        merchant_name: "Blue Bottle",
+        category: "Dining",
+        category_detailed: "Coffee Shops",
+        pending: false,
+        payment_channel: "in store",
+        iso_currency_code: "USD",
+        notes: "Morning coffee",
+      },
+      {
+        id: "tx_pg_3",
+        account_id: "acc_pg_depository",
+        amount: -4500.0,
+        date: "2026-09-15",
+        authorized_date: null,
+        name: "Payroll Direct Deposit",
+        merchant_name: "Acme Corp",
+        category: "Income",
+        category_detailed: "Salary",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+    ];
+
+    await adapter.upsertTransactions(txs);
+
+    // All transactions
+    const all = await adapter.getTransactions({ accountId: "acc_pg_credit" });
+    assert.equal(all.total, 2);
+
+    // Filter by search
+    const searchResult = await adapter.getTransactions({ search: "coffee" });
+    assert.equal(searchResult.total, 1);
+    assert.equal(searchResult.transactions[0].name, "Blue Bottle Coffee");
+    assert.equal(searchResult.transactions[0].notes, "Morning coffee");
+
+    // Filter by expense
+    const expenses = await adapter.getTransactions({ type: "expense" });
+    assert.ok(expenses.total >= 2);
+
+    // Filter by income
+    const income = await adapter.getTransactions({ type: "income" });
+    assert.ok(income.total >= 1);
+    assert.equal(income.transactions[0].name, "Payroll Direct Deposit");
+  });
+
+  await t.test("Financial stats calculation", async () => {
+    const stats = await adapter.getTransactionStats();
+
+    assert.ok(stats.totalSpend >= 130.5);
+    assert.ok(stats.totalIncome >= 4500);
+    assert.ok(stats.netCashflow > 0);
+    assert.ok(stats.totalAssets >= 71000); // 16000 checking + 55000 investment
+    assert.ok(stats.totalLiabilities >= 2400.75); // 2400.75 credit debt
+    assert.ok(stats.netWorth > 60000);
+
+    // Categories
+    assert.ok(stats.categories.length >= 2);
+    const groceryCat = stats.categories.find((c) => c.category === "Groceries");
+    assert.ok(groceryCat);
+    assert.equal(groceryCat?.amount, 85.5);
+
+    // Account summaries
+    assert.ok(stats.accounts.length >= 3);
+  });
+
+  await t.test("Cascade delete on PlaidItem", async () => {
+    await adapter.deletePlaidItem("item_test_pg_1");
+
+    const item = await adapter.getPlaidItem("item_test_pg_1");
+    assert.equal(item, null);
+
+    const accounts = await adapter.getAccounts("item_test_pg_1");
+    assert.equal(accounts.length, 0);
+
+    const txs = await adapter.getTransactions({ accountId: "acc_pg_credit" });
+    assert.equal(txs.total, 0);
+  });
+});

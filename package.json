@@ -4,15 +4,24 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint",
+    "postinstall": "prisma generate",
+    "prisma:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "db:migrate": "prisma migrate dev",
+    "db:studio": "prisma studio",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
     "test:db": "npx tsx scripts/test-db.ts",
     "test:pwa": "npx tsx scripts/test-pwa.ts",
     "test:plaid": "npx tsx scripts/test-plaid-config.ts",
+    "test:postgres": "npx tsx scripts/test-postgres.ts",
     "test": "npx tsx scripts/test-pwa.ts && npx tsx scripts/test-plaid-config.ts"
   },
   "dependencies": {
+    "@prisma/client": "^6.19.3",
     "better-sqlite3": "^13.0.3",
     "clsx": "^2.1.1",
     "lucide-react": "^1.47.0",
@@ -33,6 +42,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.3.5",
+    "prisma": "^6.19.3",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

@@ -1,0 +1,75 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model PlaidItem {
+  id              String    @id
+  accessToken     String    @map("access_token")
+  itemId          String    @unique @map("item_id")
+  institutionId   String?   @map("institution_id")
+  institutionName String?   @map("institution_name")
+  syncCursor      String?   @map("sync_cursor")
+  status          String    @default("good")
+  clientId        String?   @map("client_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  accounts        Account[]
+
+  @@map("plaid_items")
+}
+
+model Account {
+  id               String        @id
+  itemId           String        @map("item_id")
+  name             String
+  officialName     String?       @map("official_name")
+  mask             String?
+  type             String
+  subtype          String?
+  currentBalance   Float         @default(0) @map("current_balance")
+  availableBalance Float?        @map("available_balance")
+  limitAmount      Float?        @map("limit_amount")
+  isoCurrencyCode  String?       @default("USD") @map("iso_currency_code")
+  colorGradient    String?       @map("color_gradient")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  item             PlaidItem     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  transactions     Transaction[]
+
+  @@map("accounts")
+}
+
+model Transaction {
+  id               String    @id
+  accountId        String    @map("account_id")
+  amount           Float
+  date             String
+  authorizedDate   String?   @map("authorized_date")
+  name             String
+  merchantName     String?   @map("merchant_name")
+  category         String?
+  categoryDetailed String?   @map("category_detailed")
+  pending          Boolean   @default(false)
+  paymentChannel   String?   @map("payment_channel")
+  isoCurrencyCode  String?   @default("USD") @map("iso_currency_code")
+  notes            String?
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  account          Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([date])
+  @@index([category])
+  @@map("transactions")
+}
