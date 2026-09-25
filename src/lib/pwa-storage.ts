@@ -192,6 +192,38 @@ export const pwaStorage = {
   },
 
   /**
+   * Save whether server environment variables configure Plaid in IndexedDB.
+   */
+  async saveServerPlaidStatus(isConfigured: boolean): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      await putItem(STORES.KEY_VALUE, {
+        key: "server_plaid_configured",
+        value: isConfigured,
+      });
+    } catch (err) {
+      console.warn("Failed to save server Plaid status to IndexedDB:", err);
+    }
+  },
+
+  /**
+   * Retrieve remembered server Plaid configuration status from IndexedDB.
+   */
+  async getServerPlaidStatus(): Promise<boolean | null> {
+    if (!isDownloadedOnPhone()) return null;
+    try {
+      const record = await getItem<{ key: string; value: boolean }>(
+        STORES.KEY_VALUE,
+        "server_plaid_configured"
+      );
+      return record !== null && record !== undefined ? record.value : null;
+    } catch (err) {
+      console.warn("Failed to get server Plaid status from IndexedDB:", err);
+      return null;
+    }
+  },
+
+  /**
    * Clears all local IndexedDB data for Aura PFM.
    */
   async clearAllLocalData(): Promise<void> {

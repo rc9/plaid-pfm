@@ -16,10 +16,9 @@ let currentEnv = process.env.PLAID_ENV || "sandbox";
  * Returns whether server environment variables (e.g. .env.local) configure Plaid keys.
  */
 export function isServerPlaidConfigured(): boolean {
-  return Boolean(
-    (currentClientId || process.env.PLAID_CLIENT_ID) &&
-    (currentSecret || process.env.PLAID_SECRET)
-  );
+  const cid = (currentClientId || process.env.PLAID_CLIENT_ID || "").trim();
+  const sec = (currentSecret || process.env.PLAID_SECRET || "").trim();
+  return Boolean(cid && sec);
 }
 
 /**

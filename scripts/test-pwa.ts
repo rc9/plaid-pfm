@@ -482,6 +482,16 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     assert.equal(updated?.environment, "development");
   });
 
+  await t.test("saves and retrieves server plaid configuration status", async () => {
+    await pwaStorage.saveServerPlaidStatus(true);
+    const status = await pwaStorage.getServerPlaidStatus();
+    assert.equal(status, true);
+
+    await pwaStorage.saveServerPlaidStatus(false);
+    const statusFalse = await pwaStorage.getServerPlaidStatus();
+    assert.equal(statusFalse, false);
+  });
+
   await t.test("clears all local data", async () => {
     await pwaStorage.clearAllLocalData();
     const accounts = await pwaStorage.getAccounts();

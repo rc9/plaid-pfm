@@ -180,6 +180,93 @@ test("/api/plaid/config endpoints", async (t) => {
     const cfg = getPlaidConfig();
     assert.equal(cfg.clientId, "existing_server_id");
   });
+  await t.test("GET returns serverConfigured: false when server env credentials are empty", async () => {
+    setPlaidRuntimeCredentials("", "", "sandbox");
+    delete process.env.PLAID_CLIENT_ID;
+    delete process.env.PLAID_SECRET;
+
+    const response = await GET();
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.isConfigured, false);
+    assert.equal(data.serverConfigured, false);
+    assert.equal(data.hasEnvVars, false);
+  });
+});
+
+test("client-plaid server env detection & remembering status", async (t) => {
+  // Set up mock window and localStorage
+  const storageMap = new Map<string, string>();
+  const mockLocalStorage = {
+    getItem: (key: string) => storageMap.get(key) || null,
+    setItem: (key: string, value: string) => storageMap.set(key, String(value)),
+    removeItem: (key: string) => storageMap.delete(key),
+    clear: () => storageMap.clear(),
+  };
+
+  (global as any).window = {
+    dispatchEvent: () => true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    localStorage: mockLocalStorage,
+  };
+  (global as any).localStorage = mockLocalStorage;
+
+  const {
+    getRememberedServerPlaidStatus,
+    checkServerPlaidConfig,
+    isPlaidConfiguredLocally,
+    SERVER_CONFIG_KEY,
+  } = await import("../src/lib/client-plaid");
+
+  await t.test("getRememberedServerPlaidStatus reads cached boolean or null", () => {
+    storageMap.clear();
+    assert.equal(getRememberedServerPlaidStatus(), null);
+
+    storageMap.set(SERVER_CONFIG_KEY, "true");
+    assert.equal(getRememberedServerPlaidStatus(), true);
+
+    storageMap.set(SERVER_CONFIG_KEY, "false");
+    assert.equal(getRememberedServerPlaidStatus(), false);
+  });
+
+  await t.test("checkServerPlaidConfig queries BE and remembers status in localStorage", async () => {
+    storageMap.clear();
+
+    // Mock global fetch to simulate /api/plaid/config returning serverConfigured: true
+    (global as any).fetch = async (url: string) => {
+      if (url.includes("/api/plaid/config")) {
+        return {
+          ok: true,
+          json: async () => ({ serverConfigured: true, hasEnvVars: true }),
+        };
+      }
+      return { ok: false };
+    };
+
+    const isServerConfigured = await checkServerPlaidConfig();
+    assert.equal(isServerConfigured, true);
+    assert.equal(storageMap.get(SERVER_CONFIG_KEY), "true");
+    assert.equal(getRememberedServerPlaidStatus(), true);
+    assert.equal(isPlaidConfiguredLocally(), true);
+  });
+
+  await t.test("isPlaidConfiguredLocally returns false when server is not configured and no local BYOK", () => {
+    storageMap.clear();
+    storageMap.set(SERVER_CONFIG_KEY, "false");
+    assert.equal(isPlaidConfiguredLocally(), false);
+  });
+
+  await t.test("isPlaidConfiguredLocally returns true when local BYOK exists even if server is false", () => {
+    storageMap.clear();
+    storageMap.set(SERVER_CONFIG_KEY, "false");
+    storageMap.set("aura_plaid_credentials", JSON.stringify({
+      clientId: "byok_client_id",
+      secret: "byok_secret",
+      environment: "sandbox",
+    }));
+    assert.equal(isPlaidConfiguredLocally(), true);
+  });
 });
 
 test("/api/plaid/create-link-token BYOK support", async (t) => {
