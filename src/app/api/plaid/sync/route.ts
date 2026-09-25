@@ -1,13 +1,26 @@
-import { NextResponse } from "next/server";
-import { syncPlaidTransactions, fetchPlaidAccounts } from "@/lib/plaid";
+import { NextRequest, NextResponse } from "next/server";
+import { syncPlaidTransactions, fetchPlaidAccounts, getPlaidCredentialsFromRequest } from "@/lib/plaid";
 import { db } from "@/lib/db";
 import { Transaction } from "@/lib/db/types";
 
-export async function POST() {
+export async function POST(req: NextRequest) {
   try {
-    const items = await db.getPlaidItems();
+    const credentials = getPlaidCredentialsFromRequest(req);
+    if (!credentials) {
+      return NextResponse.json(
+        { error: "Plaid credentials not configured. Please configure your Plaid keys in Plaid Setup." },
+        { status: 400 }
+      );
+    }
+
+    const allItems = await db.getPlaidItems();
+    // Scope items to this client_id if tagged, or untagged legacy items
+    const items = allItems.filter(
+      (item) => !item.client_id || item.client_id === credentials.clientId
+    );
+
     if (items.length === 0) {
-      return NextResponse.json({ message: "No connected accounts to sync." });
+      return NextResponse.json({ message: "No connected accounts to sync for this Plaid configuration." });
     }
 
     let totalAdded = 0;
@@ -22,7 +35,7 @@ export async function POST() {
 
       // Update balances
       try {
-        const accountsData = await fetchPlaidAccounts(item.access_token);
+        const accountsData = await fetchPlaidAccounts(item.access_token, credentials);
         const updatedAccounts = accountsData.accounts.map((a) => ({
           id: a.account_id,
           item_id: item.id,
@@ -44,7 +57,7 @@ export async function POST() {
 
       // Sync transactions
       try {
-        const syncResult = await syncPlaidTransactions(item.access_token, item.sync_cursor);
+        const syncResult = await syncPlaidTransactions(item.access_token, item.sync_cursor, credentials);
 
         const allUpserts = [...syncResult.added, ...syncResult.modified];
         if (allUpserts.length > 0) {

@@ -294,6 +294,16 @@ test("pwaStorage - when NOT downloaded on phone", async (t) => {
     assert.equal(res.total, 0);
     assert.deepEqual(res.transactions, []);
   });
+
+  await t.test("does NOT save or return plaid config to indexeddb", async () => {
+    await pwaStorage.savePlaidConfig({
+      clientId: "phone_client_id",
+      secret: "phone_secret",
+      environment: "sandbox",
+    });
+    const config = await pwaStorage.getPlaidConfig();
+    assert.equal(config, null);
+  });
 });
 
 test("pwaStorage - when downloaded on phone", async (t) => {
@@ -444,6 +454,32 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     const incomeTxs = await pwaStorage.getTransactions({ type: "income" });
     assert.equal(incomeTxs.total, 1);
     assert.equal(incomeTxs.transactions[0].name, "Payroll Direct Deposit");
+  });
+
+  await t.test("saves, updates, and retrieves plaid config", async () => {
+    await pwaStorage.savePlaidConfig({
+      clientId: "test_pwa_client_id",
+      secret: "test_pwa_secret",
+      environment: "sandbox",
+    });
+    const config = await pwaStorage.getPlaidConfig();
+    assert.ok(config);
+    assert.equal(config?.clientId, "test_pwa_client_id");
+    assert.equal(config?.secret, "test_pwa_secret");
+    assert.equal(config?.environment, "sandbox");
+    assert.ok(config?.updatedAt);
+
+    // Update config
+    await pwaStorage.savePlaidConfig({
+      clientId: "updated_client_id",
+      secret: "updated_secret",
+      environment: "development",
+    });
+    const updated = await pwaStorage.getPlaidConfig();
+    assert.ok(updated);
+    assert.equal(updated?.clientId, "updated_client_id");
+    assert.equal(updated?.secret, "updated_secret");
+    assert.equal(updated?.environment, "development");
   });
 
   await t.test("clears all local data", async () => {

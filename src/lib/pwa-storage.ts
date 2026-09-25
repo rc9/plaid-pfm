@@ -9,6 +9,13 @@ import {
   clearStore,
 } from "@/lib/indexed-db";
 
+export interface PlaidStoredConfig {
+  clientId: string;
+  secret: string;
+  environment: string;
+  updatedAt?: string;
+}
+
 /**
  * PWA local storage manager that uses IndexedDB to store financial data
  * ONLY when the application is downloaded / installed on a mobile phone.
@@ -146,6 +153,41 @@ export const pwaStorage = {
     } catch (err) {
       console.warn("Failed to get transactions from IndexedDB:", err);
       return { transactions: [], total: 0 };
+    }
+  },
+
+  /**
+   * Save Plaid credentials locally in IndexedDB when downloaded on the phone.
+   */
+  async savePlaidConfig(config: PlaidStoredConfig): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      await putItem(STORES.KEY_VALUE, {
+        key: "plaid_config",
+        value: {
+          ...config,
+          updatedAt: new Date().toISOString(),
+        },
+      });
+    } catch (err) {
+      console.warn("Failed to save Plaid config to IndexedDB:", err);
+    }
+  },
+
+  /**
+   * Retrieve Plaid credentials from IndexedDB when downloaded on the phone.
+   */
+  async getPlaidConfig(): Promise<PlaidStoredConfig | null> {
+    if (!isDownloadedOnPhone()) return null;
+    try {
+      const record = await getItem<{ key: string; value: PlaidStoredConfig }>(
+        STORES.KEY_VALUE,
+        "plaid_config"
+      );
+      return record ? record.value : null;
+    } catch (err) {
+      console.warn("Failed to get Plaid config from IndexedDB:", err);
+      return null;
     }
   },
 

@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test:db": "npx tsx scripts/test-db.ts",
     "test:pwa": "npx tsx scripts/test-pwa.ts",
-    "test": "npx tsx scripts/test-pwa.ts"
+    "test:plaid": "npx tsx scripts/test-plaid-config.ts",
+    "test": "npx tsx scripts/test-pwa.ts && npx tsx scripts/test-plaid-config.ts"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",

@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { usePlaidLink, PlaidLinkOnSuccess } from "react-plaid-link";
-import { Plus, RefreshCw, AlertCircle } from "lucide-react";
+import { Plus, RefreshCw, Settings, KeyRound } from "lucide-react";
+import { PlaidSetupDialog } from "./PlaidSetupDialog";
+import { fetchWithPlaidAuth, getClientPlaidConfig } from "@/lib/client-plaid";
 
 interface PlaidLinkButtonProps {
   onSuccess: () => void;
@@ -13,12 +15,14 @@ export function PlaidLinkButton({ onSuccess, className = "" }: PlaidLinkButtonPr
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [hasLocalConfig, setHasLocalConfig] = useState(false);
 
   const fetchLinkToken = useCallback(async () => {
     try {
       setLoading(true);
       setErrorMsg(null);
-      const res = await fetch("/api/plaid/create-link-token", { method: "POST" });
+      const res = await fetchWithPlaidAuth("/api/plaid/create-link-token", { method: "POST" });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Failed to create link token");
@@ -33,13 +37,18 @@ export function PlaidLinkButton({ onSuccess, className = "" }: PlaidLinkButtonPr
 
   useEffect(() => {
     fetchLinkToken();
+    getClientPlaidConfig().then((cfg) => {
+      if (cfg?.clientId && cfg?.secret) {
+        setHasLocalConfig(true);
+      }
+    });
   }, [fetchLinkToken]);
 
   const handlePlaidSuccess = useCallback<PlaidLinkOnSuccess>(
     async (public_token, metadata) => {
       try {
         setLoading(true);
-        const res = await fetch("/api/plaid/exchange-public-token", {
+        const res = await fetchWithPlaidAuth("/api/plaid/exchange-public-token", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -68,31 +77,81 @@ export function PlaidLinkButton({ onSuccess, className = "" }: PlaidLinkButtonPr
     onSuccess: handlePlaidSuccess,
   });
 
+  const handleConfigured = useCallback(async () => {
+    const cfg = await getClientPlaidConfig();
+    setHasLocalConfig(Boolean(cfg?.clientId && cfg?.secret));
+    fetchLinkToken();
+    onSuccess();
+  }, [fetchLinkToken, onSuccess]);
+
   if (errorMsg) {
     return (
-      <button
-        onClick={() => alert(`Plaid Setup Required:\n\n${errorMsg}\n\nAdd your PLAID_CLIENT_ID and PLAID_SECRET in .env.local to link live banks.`)}
-        className={`flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-sm font-medium hover:bg-amber-500/20 transition-all ${className}`}
-        title={errorMsg}
-      >
-        <AlertCircle className="w-4 h-4 text-amber-400" />
-        <span>Connect Plaid</span>
-      </button>
+      <div className="flex items-center gap-1.5">
+        <button
+          onClick={() => setIsDialogOpen(true)}
+          className={`flex items-center gap-2 px-4 py-2 rounded-2xl ${
+            hasLocalConfig
+              ? "bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/20"
+              : "bg-amber-500/10 border border-amber-500/30 text-amber-300 hover:bg-amber-500/20"
+          } text-sm font-medium active:scale-95 transition-all ${className}`}
+          title={
+            hasLocalConfig
+              ? "Plaid configured on this device - Click to manage"
+              : "Click to configure Plaid API keys"
+          }
+        >
+          {hasLocalConfig ? (
+            <>
+              <Settings className="w-4 h-4 text-cyan-400" />
+              <span>Plaid Settings</span>
+            </>
+          ) : (
+            <>
+              <KeyRound className="w-4 h-4 text-amber-400" />
+              <span>Setup Plaid</span>
+            </>
+          )}
+        </button>
+
+        <PlaidSetupDialog
+          isOpen={isDialogOpen}
+          onClose={() => setIsDialogOpen(false)}
+          onConfigured={handleConfigured}
+        />
+      </div>
     );
   }
 
   return (
-    <button
-      onClick={() => open()}
-      disabled={!ready || loading}
-      className={`flex items-center gap-2 px-4 py-2 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-sm font-semibold shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40 hover:opacity-95 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
-    >
-      {loading ? (
-        <RefreshCw className="w-4 h-4 animate-spin" />
-      ) : (
-        <Plus className="w-4 h-4" />
-      )}
-      <span>Link Credit Card</span>
-    </button>
+    <div className="flex items-center gap-1.5">
+      <button
+        onClick={() => open()}
+        disabled={!ready || loading}
+        className={`flex items-center gap-2 px-4 py-2 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-sm font-semibold shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40 hover:opacity-95 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+      >
+        {loading ? (
+          <RefreshCw className="w-4 h-4 animate-spin" />
+        ) : (
+          <Plus className="w-4 h-4" />
+        )}
+        <span>Link Credit Card</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setIsDialogOpen(true)}
+        className="p-2 rounded-2xl glass-card text-white/60 hover:text-white hover:bg-white/10 active:scale-95 transition-all"
+        title="Plaid Settings"
+        aria-label="Plaid Settings"
+      >
+        <Settings className="w-4 h-4 text-cyan-400" />
+      </button>
+
+      <PlaidSetupDialog
+        isOpen={isDialogOpen}
+        onClose={() => setIsDialogOpen(false)}
+        onConfigured={handleConfigured}
+      />
+    </div>
   );
 }
