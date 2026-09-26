@@ -7,6 +7,7 @@ export interface PlaidLink {
   sync_cursor: string | null;
   status: string;
   client_id?: string | null;
+  user_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -128,4 +129,54 @@ export interface DatabaseAdapter {
   getTransactionStats(filters?: { accountId?: string; accountType?: string; startDate?: string; endDate?: string }): Promise<FinancialStats>;
   upsertTransactions(transactions: Omit<Transaction, 'created_at' | 'updated_at'>[]): Promise<void>;
   deleteTransactions(transactionIds: string[]): Promise<void>;
+
+  // Users
+  getUserById(id: string): Promise<User | null>;
+  getUserByEmail(email: string): Promise<User | null>;
+  upsertUser(user: { id?: string; email: string; name?: string | null; image?: string | null }): Promise<User>;
+
+  // Passkeys
+  getPasskeysByUserId(userId: string): Promise<PasskeyCredential[]>;
+  getPasskeyById(id: string): Promise<PasskeyCredential | null>;
+  savePasskey(passkey: Omit<PasskeyCredential, 'created_at' | 'last_used_at'> & { created_at?: string; last_used_at?: string }): Promise<void>;
+  updatePasskeyCounter(id: string, counter: number): Promise<void>;
+  deletePasskey(id: string, userId: string): Promise<void>;
+
+  // Sessions
+  createSession(session: { id?: string; userId: string; token: string; expiresAt: Date | string; userAgent?: string | null }): Promise<Session>;
+  getSessionByToken(token: string): Promise<(Session & { user: User }) | null>;
+  deleteSession(token: string): Promise<void>;
+  deleteUserSessions(userId: string): Promise<void>;
+}
+
+export interface User {
+  id: string;
+  email: string;
+  name: string | null;
+  image: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PasskeyCredential {
+  id: string; // Base64URL string ID
+  user_id: string;
+  public_key: string; // Base64URL string
+  counter: number;
+  device_type?: string | null;
+  backed_up: boolean;
+  transports?: string | null; // JSON string of AuthenticatorTransportFuture[]
+  aaguid?: string | null;
+  name?: string | null;
+  created_at: string;
+  last_used_at: string;
+}
+
+export interface Session {
+  id: string;
+  user_id: string;
+  token: string;
+  expires_at: string;
+  created_at: string;
+  user_agent?: string | null;
 }

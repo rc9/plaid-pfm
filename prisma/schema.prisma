@@ -10,6 +10,54 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id            String              @id @default(cuid())
+  email         String              @unique
+  name          String?
+  image         String?
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+
+  passkeys      PasskeyCredential[]
+  sessions      Session[]
+  plaidLinks    PlaidLink[]
+
+  @@map("users")
+}
+
+model PasskeyCredential {
+  id          String    @id // Base64URL credential ID
+  userId      String    @map("user_id")
+  publicKey   String    @map("public_key") // Base64URL string of public key bytes
+  counter     BigInt    @default(0)
+  deviceType  String?   @map("device_type")
+  backedUp    Boolean   @default(false) @map("backed_up")
+  transports  String?   // JSON string of transports
+  aaguid      String?
+  name        String?   // Nickname e.g. "iPhone Face ID"
+  createdAt   DateTime  @default(now()) @map("created_at")
+  lastUsedAt  DateTime  @default(now()) @map("last_used_at")
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("passkey_credentials")
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  token     String    @unique
+  expiresAt DateTime  @map("expires_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  userAgent String?   @map("user_agent")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
 model PlaidLink {
   id              String    @id
   accessToken     String    @map("access_token")
@@ -19,9 +67,11 @@ model PlaidLink {
   syncCursor      String?   @map("sync_cursor")
   status          String    @default("good")
   clientId        String?   @map("client_id")
+  userId          String?   @map("user_id")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
+  user            User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
   accounts        Account[]
 
   @@map("plaid_links")

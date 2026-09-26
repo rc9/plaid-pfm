@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "fs";
 import path from "path";
+import crypto from "crypto";
 import {
   DatabaseAdapter,
   PlaidLink,
@@ -10,6 +11,9 @@ import {
   FinancialStats,
   CategorySummary,
   AccountSummary,
+  User,
+  PasskeyCredential,
+  Session,
 } from "./types";
 
 const GRADIENT_PALETTES = [
@@ -101,7 +105,49 @@ export class SqliteAdapter implements DatabaseAdapter {
       CREATE INDEX IF NOT EXISTS idx_tx_account ON transactions(account_id);
       CREATE INDEX IF NOT EXISTS idx_tx_date ON transactions(date DESC);
       CREATE INDEX IF NOT EXISTS idx_tx_category ON transactions(category);
+
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        name TEXT,
+        image TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS passkey_credentials (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        public_key TEXT NOT NULL,
+        counter INTEGER NOT NULL DEFAULT 0,
+        device_type TEXT,
+        backed_up INTEGER NOT NULL DEFAULT 0,
+        transports TEXT,
+        aaguid TEXT,
+        name TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        last_used_at TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_passkey_user ON passkey_credentials(user_id);
+
+      CREATE TABLE IF NOT EXISTS sessions (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        token TEXT NOT NULL UNIQUE,
+        expires_at TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        user_agent TEXT,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_session_user ON sessions(user_id);
     `);
+
+    try {
+      db.exec("ALTER TABLE plaid_links ADD COLUMN user_id TEXT;");
+    } catch {
+      // Column may already exist
+    }
 
 
     // Ensure client_id column exists for existing tables
@@ -138,8 +184,8 @@ export class SqliteAdapter implements DatabaseAdapter {
     const now = new Date().toISOString();
 
     db.prepare(`
-      INSERT INTO plaid_links (id, access_token, item_id, institution_id, institution_name, sync_cursor, status, client_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO plaid_links (id, access_token, item_id, institution_id, institution_name, sync_cursor, status, client_id, user_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         access_token = excluded.access_token,
         institution_id = excluded.institution_id,
@@ -147,6 +193,7 @@ export class SqliteAdapter implements DatabaseAdapter {
         sync_cursor = excluded.sync_cursor,
         status = excluded.status,
         client_id = excluded.client_id,
+        user_id = COALESCE(excluded.user_id, plaid_links.user_id),
         updated_at = excluded.updated_at
     `).run(
       link.id,
@@ -157,6 +204,7 @@ export class SqliteAdapter implements DatabaseAdapter {
       link.sync_cursor || null,
       link.status || "good",
       link.client_id || null,
+      link.user_id || null,
       now,
       now
     );
@@ -550,5 +598,190 @@ export class SqliteAdapter implements DatabaseAdapter {
     const db = this.getDb();
     const placeholders = transactionIds.map(() => "?").join(",");
     db.prepare(`DELETE FROM transactions WHERE id IN (${placeholders})`).run(...transactionIds);
+  }
+
+  // --- User Operations ---
+  async getUserById(id: string): Promise<User | null> {
+    await this.init();
+    const db = this.getDb();
+    const row = db.prepare("SELECT * FROM users WHERE id = ?").get(id) as any;
+    return row ? this.mapUser(row) : null;
+  }
+
+  async getUserByEmail(email: string): Promise<User | null> {
+    await this.init();
+    const db = this.getDb();
+    const row = db.prepare("SELECT * FROM users WHERE email = ?").get(email) as any;
+    return row ? this.mapUser(row) : null;
+  }
+
+  async upsertUser(user: { id?: string; email: string; name?: string | null; image?: string | null }): Promise<User> {
+    await this.init();
+    const db = this.getDb();
+    const id = user.id || crypto.randomUUID();
+    const now = new Date().toISOString();
+
+    db.prepare(`
+      INSERT INTO users (id, email, name, image, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(email) DO UPDATE SET
+        name = COALESCE(excluded.name, users.name),
+        image = COALESCE(excluded.image, users.image),
+        updated_at = excluded.updated_at
+    `).run(id, user.email, user.name ?? null, user.image ?? null, now, now);
+
+    return (await this.getUserByEmail(user.email))!;
+  }
+
+  // --- Passkey Operations ---
+  async getPasskeysByUserId(userId: string): Promise<PasskeyCredential[]> {
+    await this.init();
+    const db = this.getDb();
+    const rows = db.prepare("SELECT * FROM passkey_credentials WHERE user_id = ? ORDER BY created_at DESC").all(userId) as any[];
+    return rows.map((r) => this.mapPasskey(r));
+  }
+
+  async getPasskeyById(id: string): Promise<PasskeyCredential | null> {
+    await this.init();
+    const db = this.getDb();
+    const row = db.prepare("SELECT * FROM passkey_credentials WHERE id = ?").get(id) as any;
+    return row ? this.mapPasskey(row) : null;
+  }
+
+  async savePasskey(passkey: Omit<PasskeyCredential, "created_at" | "last_used_at"> & { created_at?: string; last_used_at?: string }): Promise<void> {
+    await this.init();
+    const db = this.getDb();
+    const now = new Date().toISOString();
+
+    db.prepare(`
+      INSERT INTO passkey_credentials (id, user_id, public_key, counter, device_type, backed_up, transports, aaguid, name, created_at, last_used_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        counter = excluded.counter,
+        device_type = excluded.device_type,
+        backed_up = excluded.backed_up,
+        transports = excluded.transports,
+        last_used_at = excluded.last_used_at
+    `).run(
+      passkey.id,
+      passkey.user_id,
+      passkey.public_key,
+      passkey.counter,
+      passkey.device_type ?? null,
+      passkey.backed_up ? 1 : 0,
+      passkey.transports ?? null,
+      passkey.aaguid ?? null,
+      passkey.name ?? null,
+      passkey.created_at || now,
+      passkey.last_used_at || now
+    );
+  }
+
+  async updatePasskeyCounter(id: string, counter: number): Promise<void> {
+    await this.init();
+    const db = this.getDb();
+    db.prepare("UPDATE passkey_credentials SET counter = ?, last_used_at = datetime('now') WHERE id = ?").run(counter, id);
+  }
+
+  async deletePasskey(id: string, userId: string): Promise<void> {
+    await this.init();
+    const db = this.getDb();
+    db.prepare("DELETE FROM passkey_credentials WHERE id = ? AND user_id = ?").run(id, userId);
+  }
+
+  // --- Session Operations ---
+  async createSession(session: { id?: string; userId: string; token: string; expiresAt: Date | string; userAgent?: string | null }): Promise<Session> {
+    await this.init();
+    const db = this.getDb();
+    const id = session.id || crypto.randomUUID();
+    const expiresAt = session.expiresAt instanceof Date ? session.expiresAt.toISOString() : session.expiresAt;
+    const now = new Date().toISOString();
+
+    db.prepare(`
+      INSERT INTO sessions (id, user_id, token, expires_at, created_at, user_agent)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(id, session.userId, session.token, expiresAt, now, session.userAgent ?? null);
+
+    return {
+      id,
+      user_id: session.userId,
+      token: session.token,
+      expires_at: expiresAt,
+      created_at: now,
+      user_agent: session.userAgent ?? null,
+    };
+  }
+
+  async getSessionByToken(token: string): Promise<(Session & { user: User }) | null> {
+    await this.init();
+    const db = this.getDb();
+    const row = db.prepare(`
+      SELECT 
+        s.id as s_id, s.user_id as s_user_id, s.token as s_token, s.expires_at as s_expires_at,
+        s.created_at as s_created_at, s.user_agent as s_user_agent,
+        u.id as u_id, u.email as u_email, u.name as u_name, u.image as u_image,
+        u.created_at as u_created_at, u.updated_at as u_updated_at
+      FROM sessions s
+      JOIN users u ON s.user_id = u.id
+      WHERE s.token = ?
+    `).get(token) as any;
+
+    if (!row) return null;
+
+    return {
+      id: row.s_id,
+      user_id: row.s_user_id,
+      token: row.s_token,
+      expires_at: row.s_expires_at,
+      created_at: row.s_created_at,
+      user_agent: row.s_user_agent,
+      user: {
+        id: row.u_id,
+        email: row.u_email,
+        name: row.u_name,
+        image: row.u_image,
+        created_at: row.u_created_at,
+        updated_at: row.u_updated_at,
+      },
+    };
+  }
+
+  async deleteSession(token: string): Promise<void> {
+    await this.init();
+    const db = this.getDb();
+    db.prepare("DELETE FROM sessions WHERE token = ?").run(token);
+  }
+
+  async deleteUserSessions(userId: string): Promise<void> {
+    await this.init();
+    const db = this.getDb();
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+  }
+
+  private mapUser(row: any): User {
+    return {
+      id: row.id,
+      email: row.email,
+      name: row.name ?? null,
+      image: row.image ?? null,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    };
+  }
+
+  private mapPasskey(row: any): PasskeyCredential {
+    return {
+      id: row.id,
+      user_id: row.user_id,
+      public_key: row.public_key,
+      counter: Number(row.counter),
+      device_type: row.device_type ?? null,
+      backed_up: Boolean(row.backed_up),
+      transports: row.transports ?? null,
+      aaguid: row.aaguid ?? null,
+      name: row.name ?? null,
+      created_at: row.created_at,
+      last_used_at: row.last_used_at,
+    };
   }
 }

@@ -9,6 +9,9 @@ import {
   FinancialStats,
   CategorySummary,
   AccountSummary,
+  User,
+  PasskeyCredential,
+  Session,
 } from "./types";
 
 const GRADIENT_PALETTES = [
@@ -71,6 +74,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         syncCursor: link.sync_cursor || null,
         status: link.status || "good",
         clientId: link.client_id || null,
+        userId: link.user_id || null,
       },
       update: {
         accessToken: link.access_token,
@@ -79,6 +83,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         syncCursor: link.sync_cursor || null,
         status: link.status || "good",
         clientId: link.client_id || null,
+        ...(link.user_id ? { userId: link.user_id } : {}),
       },
     });
     return this.mapPlaidLink(saved);
@@ -455,6 +460,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       sync_cursor: raw.syncCursor ?? null,
       status: raw.status,
       client_id: raw.clientId ?? null,
+      user_id: raw.userId ?? null,
       created_at: raw.createdAt instanceof Date ? raw.createdAt.toISOString() : String(raw.createdAt),
       updated_at: raw.updatedAt instanceof Date ? raw.updatedAt.toISOString() : String(raw.updatedAt),
     };
@@ -499,6 +505,179 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       notes: raw.notes ?? null,
       created_at: raw.createdAt instanceof Date ? raw.createdAt.toISOString() : String(raw.createdAt),
       updated_at: raw.updatedAt instanceof Date ? raw.updatedAt.toISOString() : String(raw.updatedAt),
+    };
+  }
+
+  // --- User Operations ---
+  async getUserById(id: string): Promise<User | null> {
+    await this.init();
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    return user ? this.mapUser(user) : null;
+  }
+
+  async getUserByEmail(email: string): Promise<User | null> {
+    await this.init();
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    return user ? this.mapUser(user) : null;
+  }
+
+  async upsertUser(user: { id?: string; email: string; name?: string | null; image?: string | null }): Promise<User> {
+    await this.init();
+    const saved = await this.prisma.user.upsert({
+      where: { email: user.email },
+      create: {
+        ...(user.id ? { id: user.id } : {}),
+        email: user.email,
+        name: user.name ?? null,
+        image: user.image ?? null,
+      },
+      update: {
+        name: user.name ?? undefined,
+        image: user.image ?? undefined,
+      },
+    });
+    return this.mapUser(saved);
+  }
+
+  // --- Passkey Operations ---
+  async getPasskeysByUserId(userId: string): Promise<PasskeyCredential[]> {
+    await this.init();
+    const rows = await this.prisma.passkeyCredential.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+    });
+    return rows.map((r) => this.mapPasskey(r));
+  }
+
+  async getPasskeyById(id: string): Promise<PasskeyCredential | null> {
+    await this.init();
+    const row = await this.prisma.passkeyCredential.findUnique({
+      where: { id },
+    });
+    return row ? this.mapPasskey(row) : null;
+  }
+
+  async savePasskey(passkey: Omit<PasskeyCredential, "created_at" | "last_used_at"> & { created_at?: string; last_used_at?: string }): Promise<void> {
+    await this.init();
+    await this.prisma.passkeyCredential.upsert({
+      where: { id: passkey.id },
+      create: {
+        id: passkey.id,
+        userId: passkey.user_id,
+        publicKey: passkey.public_key,
+        counter: BigInt(passkey.counter),
+        deviceType: passkey.device_type ?? null,
+        backedUp: passkey.backed_up,
+        transports: passkey.transports ?? null,
+        aaguid: passkey.aaguid ?? null,
+        name: passkey.name ?? null,
+      },
+      update: {
+        counter: BigInt(passkey.counter),
+        deviceType: passkey.device_type ?? undefined,
+        backedUp: passkey.backed_up,
+        transports: passkey.transports ?? undefined,
+        lastUsedAt: new Date(),
+      },
+    });
+  }
+
+  async updatePasskeyCounter(id: string, counter: number): Promise<void> {
+    await this.init();
+    await this.prisma.passkeyCredential.update({
+      where: { id },
+      data: {
+        counter: BigInt(counter),
+        lastUsedAt: new Date(),
+      },
+    });
+  }
+
+  async deletePasskey(id: string, userId: string): Promise<void> {
+    await this.init();
+    await this.prisma.passkeyCredential.deleteMany({
+      where: { id, userId },
+    });
+  }
+
+  // --- Session Operations ---
+  async createSession(session: { id?: string; userId: string; token: string; expiresAt: Date | string; userAgent?: string | null }): Promise<Session> {
+    await this.init();
+    const expiresDate = session.expiresAt instanceof Date ? session.expiresAt : new Date(session.expiresAt);
+    const saved = await this.prisma.session.create({
+      data: {
+        ...(session.id ? { id: session.id } : {}),
+        userId: session.userId,
+        token: session.token,
+        expiresAt: expiresDate,
+        userAgent: session.userAgent ?? null,
+      },
+    });
+    return this.mapSession(saved);
+  }
+
+  async getSessionByToken(token: string): Promise<(Session & { user: User }) | null> {
+    await this.init();
+    const row = await this.prisma.session.findUnique({
+      where: { token },
+      include: { user: true },
+    });
+    if (!row) return null;
+    return {
+      ...this.mapSession(row),
+      user: this.mapUser(row.user),
+    };
+  }
+
+  async deleteSession(token: string): Promise<void> {
+    await this.init();
+    await this.prisma.session.deleteMany({
+      where: { token },
+    });
+  }
+
+  async deleteUserSessions(userId: string): Promise<void> {
+    await this.init();
+    await this.prisma.session.deleteMany({
+      where: { userId },
+    });
+  }
+
+  private mapUser(raw: any): User {
+    return {
+      id: raw.id,
+      email: raw.email,
+      name: raw.name ?? null,
+      image: raw.image ?? null,
+      created_at: raw.createdAt instanceof Date ? raw.createdAt.toISOString() : String(raw.createdAt),
+      updated_at: raw.updatedAt instanceof Date ? raw.updatedAt.toISOString() : String(raw.updatedAt),
+    };
+  }
+
+  private mapPasskey(raw: any): PasskeyCredential {
+    return {
+      id: raw.id,
+      user_id: raw.userId,
+      public_key: raw.publicKey,
+      counter: Number(raw.counter),
+      device_type: raw.deviceType ?? null,
+      backed_up: Boolean(raw.backedUp),
+      transports: raw.transports ?? null,
+      aaguid: raw.aaguid ?? null,
+      name: raw.name ?? null,
+      created_at: raw.createdAt instanceof Date ? raw.createdAt.toISOString() : String(raw.createdAt),
+      last_used_at: raw.lastUsedAt instanceof Date ? raw.lastUsedAt.toISOString() : String(raw.lastUsedAt),
+    };
+  }
+
+  private mapSession(raw: any): Session {
+    return {
+      id: raw.id,
+      user_id: raw.userId,
+      token: raw.token,
+      expires_at: raw.expiresAt instanceof Date ? raw.expiresAt.toISOString() : String(raw.expiresAt),
+      created_at: raw.createdAt instanceof Date ? raw.createdAt.toISOString() : String(raw.createdAt),
+      user_agent: raw.userAgent ?? null,
     };
   }
 }
