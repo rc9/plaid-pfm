@@ -1,5 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 
+declare const __non_webpack_require__: any;
+
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
   prismaClientsByUrl: Map<string, PrismaClient> | undefined;
@@ -27,6 +29,31 @@ export function normalizePostgresUrl(rawUrl: string): string {
   }
 }
 
+function instantiatePrismaClient(url?: string): PrismaClient {
+  let ClientCtor: any = PrismaClient;
+
+  try {
+    const probe = new ClientCtor(url ? { datasourceUrl: url } : undefined);
+    // If static @prisma/client is missing the 'user' model due to bundler / dev server caching
+    if (!(probe as any).user) {
+      try {
+        const dynamicRequire =
+          typeof __non_webpack_require__ !== "undefined"
+            ? __non_webpack_require__
+            : eval("require");
+        const dynamicModule = dynamicRequire(".prisma/client");
+        if (dynamicModule && dynamicModule.PrismaClient) {
+          ClientCtor = dynamicModule.PrismaClient;
+        }
+      } catch {}
+    } else {
+      return probe;
+    }
+  } catch {}
+
+  return new ClientCtor(url ? { datasourceUrl: url } : undefined);
+}
+
 export function getPrismaClient(datasourceUrl?: string): PrismaClient {
   const rawUrl =
     datasourceUrl ||
@@ -41,16 +68,15 @@ export function getPrismaClient(datasourceUrl?: string): PrismaClient {
   }
 
   const existing = globalForPrisma.prismaClientsByUrl.get(cacheKey);
-  if (existing) {
+  // Verify cached instance has the 'user' model (evict if stale dev cache)
+  if (existing && (existing as any).user) {
     return existing;
   }
 
-  const client = new PrismaClient(
-    url ? { datasourceUrl: url } : undefined
-  );
+  const client = instantiatePrismaClient(url);
 
   globalForPrisma.prismaClientsByUrl.set(cacheKey, client);
-  if (!globalForPrisma.prisma) {
+  if (!globalForPrisma.prisma || !(globalForPrisma.prisma as any).user) {
     globalForPrisma.prisma = client;
   }
 

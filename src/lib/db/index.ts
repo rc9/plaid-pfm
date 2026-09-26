@@ -9,7 +9,14 @@ const globalForDb = globalThis as unknown as {
 
 export function getDatabase(): DatabaseAdapter {
   if (globalForDb.dbAdapter) {
-    return globalForDb.dbAdapter;
+    if (
+      (globalForDb.dbAdapter as any).prisma &&
+      !(globalForDb.dbAdapter as any).prisma.user
+    ) {
+      globalForDb.dbAdapter = undefined;
+    } else {
+      return globalForDb.dbAdapter;
+    }
   }
 
   const config = getDatabaseConfig();
