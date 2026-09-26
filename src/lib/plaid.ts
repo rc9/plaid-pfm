@@ -147,19 +147,6 @@ export async function verifyPlaidCredentials(clientId: string, secret: string, e
   return response.data;
 }
 
-/**
- * Backward-compatible proxy for legacy callers of plaidClient
- */
-export const plaidClient = new Proxy({} as PlaidApi, {
-  get(_target, prop: keyof PlaidApi) {
-    const client = getPlaidClient();
-    const value = client[prop];
-    if (typeof value === "function") {
-      return value.bind(client);
-    }
-    return value;
-  },
-});
 
 export async function createPlaidLinkToken(
   userId: string = "user_default",

@@ -103,15 +103,6 @@ export class SqliteAdapter implements DatabaseAdapter {
       CREATE INDEX IF NOT EXISTS idx_tx_category ON transactions(category);
     `);
 
-    // Migrate from legacy plaid_items table if it exists
-    try {
-      const hasOldTable = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='plaid_items'").get();
-      if (hasOldTable) {
-        db.exec("INSERT OR IGNORE INTO plaid_links SELECT * FROM plaid_items;");
-      }
-    } catch {
-      // ignore
-    }
 
     // Ensure client_id column exists for existing tables
     try {
@@ -200,26 +191,6 @@ export class SqliteAdapter implements DatabaseAdapter {
     db.prepare("DELETE FROM plaid_links WHERE id = ? OR item_id = ?").run(id, id);
   }
 
-  // Backwards compatibility aliases
-  async getPlaidItems(): Promise<PlaidLink[]> {
-    return this.getPlaidLinks();
-  }
-
-  async getPlaidItem(id: string): Promise<PlaidLink | null> {
-    return this.getPlaidLink(id);
-  }
-
-  async savePlaidItem(item: Omit<PlaidLink, "created_at" | "updated_at">): Promise<PlaidLink> {
-    return this.savePlaidLink(item);
-  }
-
-  async updatePlaidItemCursor(itemId: string, cursor: string): Promise<void> {
-    return this.updatePlaidLinkCursor(itemId, cursor);
-  }
-
-  async deletePlaidItem(id: string): Promise<void> {
-    return this.deletePlaidLink(id);
-  }
 
   async getAccounts(itemId?: string): Promise<Account[]> {
     await this.init();
@@ -516,8 +487,6 @@ export class SqliteAdapter implements DatabaseAdapter {
       totalSpend: totals.total_spend,
       totalIncome: totals.total_income,
       netCashflow: totals.total_income - totals.total_spend,
-      totalCreditDebt: creditDebt,
-      totalLiquidAssets: cashAssets,
       categories,
       accounts: accountSummaries,
     };

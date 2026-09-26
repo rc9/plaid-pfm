@@ -11,8 +11,6 @@ export interface PlaidLink {
   updated_at: string;
 }
 
-// Deprecated alias for backwards compatibility
-export type PlaidItem = PlaidLink;
 
 export interface Account {
   id: string;
@@ -55,7 +53,6 @@ export interface Transaction {
 export interface TransactionFilters {
   accountId?: string;
   accountType?: string;
-  itemIds?: string[];
   linkIds?: string[];
   search?: string;
   category?: string;
@@ -107,10 +104,6 @@ export interface FinancialStats {
   totalIncome: number;
   netCashflow: number;
 
-  // Backward-compatible aliases
-  totalCreditDebt: number;
-  totalLiquidAssets: number;
-
   categories: CategorySummary[];
   accounts: AccountSummary[];
 }
@@ -124,13 +117,6 @@ export interface DatabaseAdapter {
   savePlaidLink(link: Omit<PlaidLink, 'created_at' | 'updated_at'>): Promise<PlaidLink>;
   updatePlaidLinkCursor(linkId: string, cursor: string): Promise<void>;
   deletePlaidLink(id: string): Promise<void>;
-
-  // Backwards compatibility aliases for PlaidItem
-  getPlaidItems?(): Promise<PlaidLink[]>;
-  getPlaidItem?(id: string): Promise<PlaidLink | null>;
-  savePlaidItem?(item: Omit<PlaidLink, 'created_at' | 'updated_at'>): Promise<PlaidLink>;
-  updatePlaidItemCursor?(itemId: string, cursor: string): Promise<void>;
-  deletePlaidItem?(id: string): Promise<void>;
   
   // Accounts
   getAccounts(itemId?: string): Promise<Account[]>;

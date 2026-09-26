@@ -106,26 +106,6 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     });
   }
 
-  // Backwards compatibility aliases
-  async getPlaidItems(): Promise<PlaidLink[]> {
-    return this.getPlaidLinks();
-  }
-
-  async getPlaidItem(id: string): Promise<PlaidLink | null> {
-    return this.getPlaidLink(id);
-  }
-
-  async savePlaidItem(item: Omit<PlaidLink, "created_at" | "updated_at">): Promise<PlaidLink> {
-    return this.savePlaidLink(item);
-  }
-
-  async updatePlaidItemCursor(itemId: string, cursor: string): Promise<void> {
-    return this.updatePlaidLinkCursor(itemId, cursor);
-  }
-
-  async deletePlaidItem(id: string): Promise<void> {
-    return this.deletePlaidLink(id);
-  }
 
   async getAccounts(itemId?: string): Promise<Account[]> {
     await this.init();
@@ -406,8 +386,6 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       totalSpend,
       totalIncome,
       netCashflow: totalIncome - totalSpend,
-      totalCreditDebt: creditDebt,
-      totalLiquidAssets: cashAssets,
       categories,
       accounts: accountSummaries,
     };
@@ -482,10 +460,6 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     };
   }
 
-  private mapPlaidItem(raw: any): PlaidLink {
-    return this.mapPlaidLink(raw);
-  }
-
   private mapAccount(raw: any): Account {
     return {
       id: raw.id,
@@ -511,7 +485,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       account_id: raw.accountId,
       account_name: raw.account?.name,
       account_mask: raw.account?.mask ?? null,
-      institution_name: raw.account?.link?.institutionName ?? raw.account?.item?.institutionName ?? null,
+      institution_name: raw.account?.link?.institutionName ?? null,
       amount: Number(raw.amount),
       date: raw.date,
       authorized_date: raw.authorizedDate ?? null,

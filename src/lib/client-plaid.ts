@@ -97,7 +97,7 @@ export async function checkServerPlaidConfig(): Promise<boolean> {
     const res = await fetch("/api/plaid/config");
     if (res.ok) {
       const data = await res.json();
-      const serverConfigured = Boolean(data.serverConfigured || data.hasEnvVars);
+      const serverConfigured = Boolean(data.serverConfigured);
       const prev = getRememberedServerPlaidStatus();
 
       localStorage.setItem(SERVER_CONFIG_KEY, serverConfigured ? "true" : "false");

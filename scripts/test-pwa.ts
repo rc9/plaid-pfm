@@ -261,8 +261,6 @@ test("pwaStorage - when NOT downloaded on phone", async (t) => {
       totalSpend: 3200,
       totalIncome: 7500,
       netCashflow: 4300,
-      totalCreditDebt: 2000,
-      totalLiquidAssets: 20000,
       categories: [],
       accounts: [],
     };
@@ -364,8 +362,6 @@ test("pwaStorage - when downloaded on phone", async (t) => {
       totalSpend: 1200,
       totalIncome: 3500,
       netCashflow: 2300,
-      totalCreditDebt: 1200,
-      totalLiquidAssets: 5400,
       categories: [{ category: "Dining", amount: 200, percentage: 10, count: 4 }],
       accounts: [],
     };

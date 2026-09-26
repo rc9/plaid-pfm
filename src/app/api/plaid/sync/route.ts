@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
     }
 
     const allLinks = await db.getPlaidLinks();
-    // Scope links to this client_id if tagged, or untagged legacy links
+    // Scope links to this client_id if tagged, or all links if untagged
     const links = allLinks.filter(
       (link) => !link.client_id || link.client_id === credentials.clientId
     );

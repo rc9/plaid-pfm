@@ -114,7 +114,6 @@ test("/api/plaid/config endpoints", async (t) => {
     const response = await GET();
     assert.equal(response.status, 200);
     const data = await response.json();
-    assert.equal(data.isConfigured, true);
     assert.equal(data.serverConfigured, true);
     assert.equal(data.maskedClientId, "6ab4...8077");
     assert.equal(data.environment, "sandbox");
@@ -188,9 +187,7 @@ test("/api/plaid/config endpoints", async (t) => {
     const response = await GET();
     assert.equal(response.status, 200);
     const data = await response.json();
-    assert.equal(data.isConfigured, false);
     assert.equal(data.serverConfigured, false);
-    assert.equal(data.hasEnvVars, false);
   });
 });
 
