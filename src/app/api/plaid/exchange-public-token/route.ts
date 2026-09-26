@@ -29,22 +29,22 @@ export async function POST(req: NextRequest) {
     const accessToken = exchangeData.access_token;
     const itemId = exchangeData.item_id;
 
-    // 2. Override existing item if same institution was already connected
-    const existingItems = await db.getPlaidItems();
-    const duplicateItem = existingItems.find(
-      (item) =>
-        item.id !== "item_demo_1" &&
-        ((institution?.institution_id && item.institution_id === institution.institution_id) ||
-         (institution?.name && item.institution_name === institution.name))
+    // 2. Override existing link if same institution was already connected
+    const existingLinks = await db.getPlaidLinks();
+    const duplicateLink = existingLinks.find(
+      (link) =>
+        link.id !== "item_demo_1" &&
+        ((institution?.institution_id && link.institution_id === institution.institution_id) ||
+         (institution?.name && link.institution_name === institution.name))
     );
 
-    if (duplicateItem) {
-      console.log(`[Plaid Link] Reconnecting existing institution: ${institution?.name || duplicateItem.id}. Overriding previous connection.`);
-      await db.deletePlaidItem(duplicateItem.id);
+    if (duplicateLink) {
+      console.log(`[Plaid Link] Reconnecting existing institution: ${institution?.name || duplicateLink.id}. Overriding previous connection.`);
+      await db.deletePlaidLink(duplicateLink.id);
     }
 
-    // Save Plaid Item to DB with client_id
-    const plaidItem = await db.savePlaidItem({
+    // Save Plaid Link to DB with client_id
+    const plaidLink = await db.savePlaidLink({
       id: `item_${itemId}`,
       item_id: itemId,
       access_token: accessToken,
@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
 
       return {
         id: a.account_id,
-        item_id: plaidItem.id,
+        item_id: plaidLink.id,
         name: a.name,
         official_name: a.official_name || null,
         mask: a.mask || null,
@@ -125,12 +125,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (syncRes.nextCursor) {
-      await db.updatePlaidItemCursor(plaidItem.id, syncRes.nextCursor);
+      await db.updatePlaidLinkCursor(plaidLink.id, syncRes.nextCursor);
     }
 
     return NextResponse.json({
       success: true,
-      itemId: plaidItem.id,
+      linkId: plaidLink.id,
+      itemId: plaidLink.id,
       accountsCount: accountsToSave.length,
       syncedTransactions: syncRes.added.length,
     });

@@ -1,4 +1,4 @@
-export interface PlaidItem {
+export interface PlaidLink {
   id: string;
   access_token: string;
   item_id: string;
@@ -10,6 +10,7 @@ export interface PlaidItem {
   created_at: string;
   updated_at: string;
 }
+
 
 export interface Account {
   id: string;
@@ -52,7 +53,7 @@ export interface Transaction {
 export interface TransactionFilters {
   accountId?: string;
   accountType?: string;
-  itemIds?: string[];
+  linkIds?: string[];
   search?: string;
   category?: string;
   type?: 'all' | 'expense' | 'income';
@@ -103,10 +104,6 @@ export interface FinancialStats {
   totalIncome: number;
   netCashflow: number;
 
-  // Backward-compatible aliases
-  totalCreditDebt: number;
-  totalLiquidAssets: number;
-
   categories: CategorySummary[];
   accounts: AccountSummary[];
 }
@@ -114,12 +111,12 @@ export interface FinancialStats {
 export interface DatabaseAdapter {
   init(): Promise<void>;
   
-  // Plaid Items
-  getPlaidItems(): Promise<PlaidItem[]>;
-  getPlaidItem(id: string): Promise<PlaidItem | null>;
-  savePlaidItem(item: Omit<PlaidItem, 'created_at' | 'updated_at'>): Promise<PlaidItem>;
-  updatePlaidItemCursor(itemId: string, cursor: string): Promise<void>;
-  deletePlaidItem(id: string): Promise<void>;
+  // Plaid Links
+  getPlaidLinks(): Promise<PlaidLink[]>;
+  getPlaidLink(id: string): Promise<PlaidLink | null>;
+  savePlaidLink(link: Omit<PlaidLink, 'created_at' | 'updated_at'>): Promise<PlaidLink>;
+  updatePlaidLinkCursor(linkId: string, cursor: string): Promise<void>;
+  deletePlaidLink(id: string): Promise<void>;
   
   // Accounts
   getAccounts(itemId?: string): Promise<Account[]>;

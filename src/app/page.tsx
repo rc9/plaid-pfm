@@ -184,7 +184,7 @@ export default function Home() {
   // Initial load
   useEffect(() => {
     fetchAccounts();
-    const dbType = process.env.NEXT_PUBLIC_DB_TYPE || "sqlite";
+    const dbType = process.env.NEXT_PUBLIC_DATABASE_TYPE || "sqlite";
     setDatabaseType(dbType);
   }, [fetchAccounts]);
 

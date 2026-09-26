@@ -261,8 +261,6 @@ test("pwaStorage - when NOT downloaded on phone", async (t) => {
       totalSpend: 3200,
       totalIncome: 7500,
       netCashflow: 4300,
-      totalCreditDebt: 2000,
-      totalLiquidAssets: 20000,
       categories: [],
       accounts: [],
     };
@@ -364,8 +362,6 @@ test("pwaStorage - when downloaded on phone", async (t) => {
       totalSpend: 1200,
       totalIncome: 3500,
       netCashflow: 2300,
-      totalCreditDebt: 1200,
-      totalLiquidAssets: 5400,
       categories: [{ category: "Dining", amount: 200, percentage: 10, count: 4 }],
       accounts: [],
     };
@@ -480,6 +476,16 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     assert.equal(updated?.clientId, "updated_client_id");
     assert.equal(updated?.secret, "updated_secret");
     assert.equal(updated?.environment, "development");
+  });
+
+  await t.test("saves and retrieves server plaid configuration status", async () => {
+    await pwaStorage.saveServerPlaidStatus(true);
+    const status = await pwaStorage.getServerPlaidStatus();
+    assert.equal(status, true);
+
+    await pwaStorage.saveServerPlaidStatus(false);
+    const statusFalse = await pwaStorage.getServerPlaidStatus();
+    assert.equal(statusFalse, false);
   });
 
   await t.test("clears all local data", async () => {

@@ -25,8 +25,8 @@ async function main() {
   console.log(`Total Spent: $${stats.totalSpend.toFixed(2)}`);
   console.log(`Total Income: $${stats.totalIncome.toFixed(2)}`);
   console.log(`Net Cashflow: $${stats.netCashflow.toFixed(2)}`);
-  console.log(`Credit Debt: $${stats.totalCreditDebt.toFixed(2)}`);
-  console.log(`Liquid Assets: $${stats.totalLiquidAssets.toFixed(2)}`);
+  console.log(`Credit Debt: $${stats.creditDebt.toFixed(2)}`);
+  console.log(`Liquid Assets: $${stats.cashAssets.toFixed(2)}`);
   console.log("Top Categories:");
   for (const cat of stats.categories.slice(0, 4)) {
     console.log(`  * ${cat.category}: $${cat.amount.toFixed(2)} (${cat.percentage}%)`);

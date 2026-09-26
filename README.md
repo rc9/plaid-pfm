@@ -32,7 +32,7 @@ The database layer is abstracted behind a clean interface (`DatabaseAdapter` in 
 By default, the app uses **SQLite** stored locally at `./data/pfm.db`. No database servers, Docker, or external connections required!
 
 ```env
-DATABASE_TYPE=sqlite
+NEXT_PUBLIC_DATABASE_TYPE=sqlite
 SQLITE_PATH=./data/pfm.db
 ```
 
@@ -40,7 +40,7 @@ SQLITE_PATH=./data/pfm.db
 In production (or if using Supabase, Neon, AWS RDS, Vercel Postgres), simply set:
 
 ```env
-DATABASE_TYPE=postgres
+NEXT_PUBLIC_DATABASE_TYPE=postgres
 POSTGRES_URL=postgresql://user:password@host:5432/dbname?sslmode=require
 ```
 

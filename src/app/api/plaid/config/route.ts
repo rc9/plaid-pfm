@@ -24,7 +24,6 @@ export async function GET() {
     }
 
     return NextResponse.json({
-      isConfigured: isServerConfigured,
       serverConfigured: isServerConfigured,
       clientId: isServerConfigured ? config.clientId : "",
       maskedClientId: isServerConfigured ? maskedClientId : "",

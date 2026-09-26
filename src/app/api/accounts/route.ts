@@ -4,8 +4,8 @@ import { db } from "@/lib/db";
 export async function GET() {
   try {
     const accounts = await db.getAccounts();
-    const items = await db.getPlaidItems();
-    return NextResponse.json({ accounts, items });
+    const links = await db.getPlaidLinks();
+    return NextResponse.json({ accounts, links });
   } catch (error: any) {
     console.error("Failed to fetch accounts:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });

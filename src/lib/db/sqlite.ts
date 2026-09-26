@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import {
   DatabaseAdapter,
-  PlaidItem,
+  PlaidLink,
   Account,
   Transaction,
   TransactionFilters,
@@ -48,7 +48,7 @@ export class SqliteAdapter implements DatabaseAdapter {
     const db = this.getDb();
 
     db.exec(`
-      CREATE TABLE IF NOT EXISTS plaid_items (
+      CREATE TABLE IF NOT EXISTS plaid_links (
         id TEXT PRIMARY KEY,
         access_token TEXT NOT NULL,
         item_id TEXT NOT NULL UNIQUE,
@@ -76,7 +76,7 @@ export class SqliteAdapter implements DatabaseAdapter {
         color_gradient TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-        FOREIGN KEY (item_id) REFERENCES plaid_items(id) ON DELETE CASCADE
+        FOREIGN KEY (item_id) REFERENCES plaid_links(id) ON DELETE CASCADE
       );
 
       CREATE TABLE IF NOT EXISTS transactions (
@@ -103,12 +103,13 @@ export class SqliteAdapter implements DatabaseAdapter {
       CREATE INDEX IF NOT EXISTS idx_tx_category ON transactions(category);
     `);
 
+
     // Ensure client_id column exists for existing tables
     try {
-      const pragma = db.prepare("PRAGMA table_info(plaid_items)").all() as any[];
+      const pragma = db.prepare("PRAGMA table_info(plaid_links)").all() as any[];
       const hasClientId = pragma.some((col) => col.name === "client_id");
       if (!hasClientId) {
-        db.exec("ALTER TABLE plaid_items ADD COLUMN client_id TEXT;");
+        db.exec("ALTER TABLE plaid_links ADD COLUMN client_id TEXT;");
       }
     } catch {
       // column already exists
@@ -117,27 +118,27 @@ export class SqliteAdapter implements DatabaseAdapter {
     this.initialized = true;
   }
 
-  async getPlaidItems(): Promise<PlaidItem[]> {
+  async getPlaidLinks(): Promise<PlaidLink[]> {
     await this.init();
     const db = this.getDb();
-    const rows = db.prepare("SELECT * FROM plaid_items ORDER BY created_at DESC").all() as PlaidItem[];
+    const rows = db.prepare("SELECT * FROM plaid_links ORDER BY created_at DESC").all() as PlaidLink[];
     return rows;
   }
 
-  async getPlaidItem(id: string): Promise<PlaidItem | null> {
+  async getPlaidLink(id: string): Promise<PlaidLink | null> {
     await this.init();
     const db = this.getDb();
-    const row = db.prepare("SELECT * FROM plaid_items WHERE id = ? OR item_id = ?").get(id, id) as PlaidItem | undefined;
+    const row = db.prepare("SELECT * FROM plaid_links WHERE id = ? OR item_id = ?").get(id, id) as PlaidLink | undefined;
     return row || null;
   }
 
-  async savePlaidItem(item: Omit<PlaidItem, "created_at" | "updated_at">): Promise<PlaidItem> {
+  async savePlaidLink(link: Omit<PlaidLink, "created_at" | "updated_at">): Promise<PlaidLink> {
     await this.init();
     const db = this.getDb();
     const now = new Date().toISOString();
 
     db.prepare(`
-      INSERT INTO plaid_items (id, access_token, item_id, institution_id, institution_name, sync_cursor, status, client_id, created_at, updated_at)
+      INSERT INTO plaid_links (id, access_token, item_id, institution_id, institution_name, sync_cursor, status, client_id, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         access_token = excluded.access_token,
@@ -148,37 +149,37 @@ export class SqliteAdapter implements DatabaseAdapter {
         client_id = excluded.client_id,
         updated_at = excluded.updated_at
     `).run(
-      item.id,
-      item.access_token,
-      item.item_id,
-      item.institution_id || null,
-      item.institution_name || null,
-      item.sync_cursor || null,
-      item.status || "good",
-      item.client_id || null,
+      link.id,
+      link.access_token,
+      link.item_id,
+      link.institution_id || null,
+      link.institution_name || null,
+      link.sync_cursor || null,
+      link.status || "good",
+      link.client_id || null,
       now,
       now
     );
 
-    return (await this.getPlaidItem(item.id))!;
+    return (await this.getPlaidLink(link.id))!;
   }
 
-  async updatePlaidItemCursor(itemId: string, cursor: string): Promise<void> {
+  async updatePlaidLinkCursor(itemId: string, cursor: string): Promise<void> {
     await this.init();
     const db = this.getDb();
     db.prepare(`
-      UPDATE plaid_items 
+      UPDATE plaid_links 
       SET sync_cursor = ?, updated_at = datetime('now') 
       WHERE id = ? OR item_id = ?
     `).run(cursor, itemId, itemId);
   }
 
-  async deletePlaidItem(id: string): Promise<void> {
+  async deletePlaidLink(id: string): Promise<void> {
     await this.init();
     const db = this.getDb();
     
-    // Find all account IDs belonging to this item
-    const accounts = db.prepare("SELECT id FROM accounts WHERE item_id = ? OR item_id IN (SELECT id FROM plaid_items WHERE item_id = ?)").all(id, id) as { id: string }[];
+    // Find all account IDs belonging to this link
+    const accounts = db.prepare("SELECT id FROM accounts WHERE item_id = ? OR item_id IN (SELECT id FROM plaid_links WHERE item_id = ?)").all(id, id) as { id: string }[];
     const accountIds = accounts.map((a) => a.id);
 
     if (accountIds.length > 0) {
@@ -187,8 +188,9 @@ export class SqliteAdapter implements DatabaseAdapter {
       db.prepare(`DELETE FROM accounts WHERE id IN (${placeholders})`).run(...accountIds);
     }
 
-    db.prepare("DELETE FROM plaid_items WHERE id = ? OR item_id = ?").run(id, id);
+    db.prepare("DELETE FROM plaid_links WHERE id = ? OR item_id = ?").run(id, id);
   }
+
 
   async getAccounts(itemId?: string): Promise<Account[]> {
     await this.init();
@@ -348,7 +350,7 @@ export class SqliteAdapter implements DatabaseAdapter {
         p.institution_name as institution_name
       FROM transactions t
       JOIN accounts a ON t.account_id = a.id
-      JOIN plaid_items p ON a.item_id = p.id
+      JOIN plaid_links p ON a.item_id = p.id
       ${whereClause}
       ORDER BY ${sortColumn} ${sortOrder}, t.id DESC
       LIMIT ? OFFSET ?
@@ -485,8 +487,6 @@ export class SqliteAdapter implements DatabaseAdapter {
       totalSpend: totals.total_spend,
       totalIncome: totals.total_income,
       netCashflow: totals.total_income - totals.total_spend,
-      totalCreditDebt: creditDebt,
-      totalLiquidAssets: cashAssets,
       categories,
       accounts: accountSummaries,
     };

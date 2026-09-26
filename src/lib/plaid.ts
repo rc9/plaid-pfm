@@ -8,29 +8,61 @@ export interface PlaidCredentials {
   env?: string;
 }
 
-let currentClientId = process.env.PLAID_CLIENT_ID || "";
-let currentSecret = process.env.PLAID_SECRET || "";
-let currentEnv = process.env.PLAID_ENV || "sandbox";
+let runtimeOverrideClientId: string | null = null;
+let runtimeOverrideSecret: string | null = null;
+let runtimeOverrideEnv: string | null = null;
+
+/**
+ * Returns current Plaid configuration from runtime memory, process.env, or .env.local file.
+ */
+export function getPlaidConfig(): PlaidCredentials {
+  if (runtimeOverrideClientId !== null && runtimeOverrideSecret !== null) {
+    return {
+      clientId: runtimeOverrideClientId,
+      secret: runtimeOverrideSecret,
+      env: runtimeOverrideEnv || "sandbox",
+    };
+  }
+
+  let cid = (process.env.PLAID_CLIENT_ID || "").trim();
+  let sec = (process.env.PLAID_SECRET || "").trim();
+  let env = (process.env.PLAID_ENV || "sandbox").trim().toLowerCase();
+
+  // If process.env is empty, check .env.local file directly (handles live edits without server restarts)
+  if (!cid || !sec) {
+    try {
+      const envPath = path.resolve(process.cwd(), ".env.local");
+      if (fs.existsSync(envPath)) {
+        const content = fs.readFileSync(envPath, "utf-8");
+        const cidMatch = content.match(/^PLAID_CLIENT_ID=(.+)$/m);
+        const secMatch = content.match(/^PLAID_SECRET=(.+)$/m);
+        const envMatch = content.match(/^PLAID_ENV=(.+)$/m);
+        if (cidMatch && cidMatch[1].trim()) {
+          cid = cidMatch[1].trim();
+        }
+        if (secMatch && secMatch[1].trim()) {
+          sec = secMatch[1].trim();
+        }
+        if (envMatch && envMatch[1].trim()) {
+          env = envMatch[1].trim().toLowerCase();
+        }
+      }
+    } catch {}
+  }
+
+  return {
+    clientId: cid,
+    secret: sec,
+    env,
+  };
+}
 
 /**
  * Returns whether server environment variables (e.g. .env.local) configure Plaid keys.
  */
 export function isServerPlaidConfigured(): boolean {
-  return Boolean(
-    (currentClientId || process.env.PLAID_CLIENT_ID) &&
-    (currentSecret || process.env.PLAID_SECRET)
-  );
-}
-
-/**
- * Returns current Plaid configuration from server environment or runtime memory.
- */
-export function getPlaidConfig(): PlaidCredentials {
-  return {
-    clientId: currentClientId || process.env.PLAID_CLIENT_ID || "",
-    secret: currentSecret || process.env.PLAID_SECRET || "",
-    env: currentEnv || process.env.PLAID_ENV || "sandbox",
-  };
+  const cfg = getPlaidConfig();
+  return Boolean(cfg.clientId && cfg.secret);
 }
 
 /**
@@ -94,9 +126,9 @@ export function getPlaidClient(overrideConfig?: PlaidCredentials | null): PlaidA
  * Updates Plaid credentials in runtime memory and process.env (for tests or manual overrides).
  */
 export function setPlaidRuntimeCredentials(clientId: string, secret: string, env: string = "sandbox") {
-  currentClientId = clientId;
-  currentSecret = secret;
-  currentEnv = env;
+  runtimeOverrideClientId = clientId;
+  runtimeOverrideSecret = secret;
+  runtimeOverrideEnv = env;
   process.env.PLAID_CLIENT_ID = clientId;
   process.env.PLAID_SECRET = secret;
   process.env.PLAID_ENV = env;
@@ -148,19 +180,6 @@ export async function verifyPlaidCredentials(clientId: string, secret: string, e
   return response.data;
 }
 
-/**
- * Backward-compatible proxy for legacy callers of plaidClient
- */
-export const plaidClient = new Proxy({} as PlaidApi, {
-  get(_target, prop: keyof PlaidApi) {
-    const client = getPlaidClient();
-    const value = client[prop];
-    if (typeof value === "function") {
-      return value.bind(client);
-    }
-    return value;
-  },
-});
 
 export async function createPlaidLinkToken(
   userId: string = "user_default",

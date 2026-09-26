@@ -1,10 +1,16 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { PlaidLinkButton } from "./PlaidLinkButton";
 import { PlaidSetupDialog } from "./PlaidSetupDialog";
-import { RefreshCw, Database, Sparkles, CreditCard, KeyRound } from "lucide-react";
-import { fetchWithPlaidAuth } from "@/lib/client-plaid";
+import { RefreshCw, Database, Sparkles, CreditCard, KeyRound, Settings } from "lucide-react";
+import {
+  fetchWithPlaidAuth,
+  isPlaidConfiguredLocally,
+  checkServerPlaidConfig,
+  getClientPlaidConfig,
+  PLAID_CONFIG_EVENT,
+} from "@/lib/client-plaid";
 
 interface HeaderProps {
   onRefresh: () => void;
@@ -15,6 +21,22 @@ export function Header({ onRefresh, databaseType }: HeaderProps) {
   const [syncing, setSyncing] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [isPlaidDialogOpen, setIsPlaidDialogOpen] = useState(false);
+  const [isConfigured, setIsConfigured] = useState<boolean>(() => isPlaidConfiguredLocally());
+
+  useEffect(() => {
+    async function updateStatus() {
+      const local = await getClientPlaidConfig();
+      const hasLocal = Boolean(local?.clientId && local?.secret);
+      const serverConfigured = await checkServerPlaidConfig();
+      setIsConfigured(serverConfigured || hasLocal);
+    }
+
+    updateStatus();
+
+    const handleChange = () => updateStatus();
+    window.addEventListener(PLAID_CONFIG_EVENT, handleChange);
+    return () => window.removeEventListener(PLAID_CONFIG_EVENT, handleChange);
+  }, []);
 
   const handleSync = async () => {
     try {
@@ -80,11 +102,28 @@ export function Header({ onRefresh, databaseType }: HeaderProps) {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={() => setIsPlaidDialogOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card text-white/80 hover:text-white text-xs font-medium hover:bg-white/10 active:scale-95 transition-all"
-            title="Configure Plaid API credentials via dialog"
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card ${
+              isConfigured
+                ? "text-white/80 hover:text-white"
+                : "text-amber-300 bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20"
+            } text-xs font-medium active:scale-95 transition-all`}
+            title={
+              isConfigured
+                ? "Plaid credentials configured - Click to manage settings"
+                : "Configure Plaid API credentials via dialog"
+            }
           >
-            <KeyRound className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Plaid Setup</span>
+            {isConfigured ? (
+              <>
+                <Settings className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Plaid Settings</span>
+              </>
+            ) : (
+              <>
+                <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                <span>Plaid Setup</span>
+              </>
+            )}
           </button>
 
           <button
