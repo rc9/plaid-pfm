@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { usePlaidLink, PlaidLinkOnSuccess } from "react-plaid-link";
-import { Plus, RefreshCw, Settings, KeyRound } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { PlaidSetupDialog } from "./PlaidSetupDialog";
 import {
   fetchWithPlaidAuth,
@@ -21,7 +21,6 @@ interface PlaidLinkButtonProps {
 export function PlaidLinkButton({
   onSuccess,
   className = "",
-  hideWhenUnconfigured = true,
 }: PlaidLinkButtonProps) {
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -113,62 +112,36 @@ export function PlaidLinkButton({
     onSuccess();
   }, [refreshPlaidStatus, onSuccess]);
 
-  // If Plaid is not configured (neither from server env vars nor client BYOK)
-  if (!isConfigured) {
-    if (hideWhenUnconfigured) {
-      return null;
+  const handleClick = () => {
+    if (!isConfigured) {
+      setIsDialogOpen(true);
+      return;
     }
 
-    return (
-      <div className="flex items-center gap-1.5">
-        <button
-          onClick={() => setIsDialogOpen(true)}
-          className={`flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 hover:bg-amber-500/20 text-sm font-medium active:scale-95 transition-all ${className}`}
-          title="Click to configure Plaid API keys"
-        >
-          <KeyRound className="w-4 h-4 text-amber-400" />
-          <span>Setup Plaid</span>
-        </button>
+    if (ready) {
+      open();
+    } else if (errorMsg) {
+      setIsDialogOpen(true);
+    } else if (!token && !loading) {
+      fetchLinkToken();
+    }
+  };
 
-        <PlaidSetupDialog
-          isOpen={isDialogOpen}
-          onClose={() => setIsDialogOpen(false)}
-          onConfigured={handleConfigured}
-        />
-      </div>
-    );
-  }
-
-  // If an error occurred creating link token despite being marked configured
-  if (errorMsg) {
-    return (
-      <div className="flex items-center gap-1.5">
-        <button
-          onClick={() => setIsDialogOpen(true)}
-          className={`flex items-center gap-2 px-4 py-2 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-300 hover:bg-rose-500/20 text-sm font-medium active:scale-95 transition-all ${className}`}
-          title={`Plaid Error: ${errorMsg}. Click to check settings.`}
-        >
-          <Settings className="w-4 h-4 text-rose-400" />
-          <span>Plaid Error - Fix Settings</span>
-        </button>
-
-        <PlaidSetupDialog
-          isOpen={isDialogOpen}
-          onClose={() => setIsDialogOpen(false)}
-          onConfigured={handleConfigured}
-        />
-      </div>
-    );
-  }
-
-  // Plaid connection exists: accurately show the Plaid linking button!
   return (
     <div className="flex items-center gap-1.5">
       <button
-        onClick={() => open()}
-        disabled={!ready || loading}
+        onClick={handleClick}
+        disabled={loading}
         className={`flex items-center gap-2 px-4 py-2 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-sm font-semibold shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40 hover:opacity-95 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
-        title={ready ? "Link bank account or credit card via Plaid" : "Initializing Plaid link..."}
+        title={
+          isConfigured
+            ? ready
+              ? "Link bank account or credit card via Plaid"
+              : errorMsg
+              ? `Plaid configuration notice: ${errorMsg}. Click to check settings.`
+              : "Initializing Plaid link..."
+            : "Configure Plaid keys to link account"
+        }
       >
         {loading ? (
           <RefreshCw className="w-4 h-4 animate-spin" />
