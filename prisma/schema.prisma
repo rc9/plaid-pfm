@@ -12,112 +12,112 @@ datasource db {
 }
 
 model User {
-  id            String              @id @default(cuid())
-  email         String              @unique
-  name          String?
-  image         String?
-  createdAt     DateTime            @default(now()) @map("created_at")
-  updatedAt     DateTime            @updatedAt @map("updated_at")
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  image     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
-  passkeys      PasskeyCredential[]
-  sessions      Session[]
-  plaidLinks    PlaidLink[]
+  passkeys   PasskeyCredential[]
+  sessions   Session[]
+  plaidLinks PlaidLink[]
 
   @@map("users")
 }
 
 model PasskeyCredential {
-  id          String    @id // Base64URL credential ID
-  userId      String    @map("user_id")
-  publicKey   String    @map("public_key") // Base64URL string of public key bytes
-  counter     BigInt    @default(0)
-  deviceType  String?   @map("device_type")
-  backedUp    Boolean   @default(false) @map("backed_up")
-  transports  String?   // JSON string of transports
-  aaguid      String?
-  name        String?   // Nickname e.g. "iPhone Face ID"
-  createdAt   DateTime  @default(now()) @map("created_at")
-  lastUsedAt  DateTime  @default(now()) @map("last_used_at")
+  id         String   @id // Base64URL credential ID
+  userId     String   @map("user_id")
+  publicKey  String   @map("public_key") // Base64URL string of public key bytes
+  counter    BigInt   @default(0)
+  deviceType String?  @map("device_type")
+  backedUp   Boolean  @default(false) @map("backed_up")
+  transports String? // JSON string of transports
+  aaguid     String?
+  name       String? // Nickname e.g. "iPhone Face ID"
+  createdAt  DateTime @default(now()) @map("created_at")
+  lastUsedAt DateTime @default(now()) @map("last_used_at")
 
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@map("passkey_credentials")
 }
 
 model Session {
-  id        String    @id @default(cuid())
-  userId    String    @map("user_id")
-  token     String    @unique
-  expiresAt DateTime  @map("expires_at")
-  createdAt DateTime  @default(now()) @map("created_at")
-  userAgent String?   @map("user_agent")
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  userAgent String?  @map("user_agent")
 
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@map("sessions")
 }
 
 model PlaidLink {
-  id              String    @id
-  accessToken     String    @map("access_token")
-  itemId          String    @unique @map("item_id")
-  institutionId   String?   @map("institution_id")
-  institutionName String?   @map("institution_name")
-  syncCursor      String?   @map("sync_cursor")
-  status          String    @default("good")
-  clientId        String?   @map("client_id")
-  userId          String?   @map("user_id")
-  createdAt       DateTime  @default(now()) @map("created_at")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
+  id              String   @id
+  accessToken     String   @map("access_token")
+  itemId          String   @unique @map("item_id")
+  institutionId   String?  @map("institution_id")
+  institutionName String?  @map("institution_name")
+  syncCursor      String?  @map("sync_cursor")
+  status          String   @default("good")
+  clientId        String?  @map("client_id")
+  userId          String?  @map("user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
 
-  user            User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
-  accounts        Account[]
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  accounts Account[]
 
   @@map("plaid_links")
 }
 
 model Account {
-  id               String        @id
-  itemId           String        @map("item_id")
+  id               String   @id
+  itemId           String   @map("item_id")
   name             String
-  officialName     String?       @map("official_name")
+  officialName     String?  @map("official_name")
   mask             String?
   type             String
   subtype          String?
-  currentBalance   Float         @default(0) @map("current_balance")
-  availableBalance Float?        @map("available_balance")
-  limitAmount      Float?        @map("limit_amount")
-  isoCurrencyCode  String?       @default("USD") @map("iso_currency_code")
-  colorGradient    String?       @map("color_gradient")
-  createdAt        DateTime      @default(now()) @map("created_at")
-  updatedAt        DateTime      @updatedAt @map("updated_at")
+  currentBalance   Float    @default(0) @map("current_balance")
+  availableBalance Float?   @map("available_balance")
+  limitAmount      Float?   @map("limit_amount")
+  isoCurrencyCode  String?  @default("USD") @map("iso_currency_code")
+  colorGradient    String?  @map("color_gradient")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
-  link             PlaidLink     @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  transactions     Transaction[]
+  link         PlaidLink     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
 
   @@map("accounts")
 }
 
 model Transaction {
-  id               String    @id
-  accountId        String    @map("account_id")
+  id               String   @id
+  accountId        String   @map("account_id")
   amount           Float
   date             String
-  authorizedDate   String?   @map("authorized_date")
+  authorizedDate   String?  @map("authorized_date")
   name             String
-  merchantName     String?   @map("merchant_name")
+  merchantName     String?  @map("merchant_name")
   category         String?
-  categoryDetailed String?   @map("category_detailed")
-  pending          Boolean   @default(false)
-  paymentChannel   String?   @map("payment_channel")
-  isoCurrencyCode  String?   @default("USD") @map("iso_currency_code")
+  categoryDetailed String?  @map("category_detailed")
+  pending          Boolean  @default(false)
+  paymentChannel   String?  @map("payment_channel")
+  isoCurrencyCode  String?  @default("USD") @map("iso_currency_code")
   notes            String?
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
-  account          Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@index([accountId])
   @@index([date])

@@ -94,7 +94,7 @@ export function Header({ onRefresh, databaseType }: HeaderProps) {
                 <Database className="w-3.5 h-3.5 text-cyan-400" />
                 <span>DB:</span>
                 <span className="text-cyan-300 font-medium uppercase">
-                  {databaseType === "postgres" ? "PostgreSQL (Prod)" : "SQLite (Local)"}
+                  {databaseType === "postgres" ? "PostgreSQL" : "SQLite"}
                 </span>
               </div>
               <span>•</span>

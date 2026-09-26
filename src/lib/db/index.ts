@@ -3,14 +3,17 @@ import { DatabaseAdapter } from "./types";
 import { SqliteAdapter } from "./sqlite";
 import { PrismaPostgresAdapter } from "./prisma-postgres";
 
-let adapterInstance: DatabaseAdapter | null = null;
+const globalForDb = globalThis as unknown as {
+  dbAdapter: DatabaseAdapter | undefined;
+};
 
 export function getDatabase(): DatabaseAdapter {
-  if (adapterInstance) {
-    return adapterInstance;
+  if (globalForDb.dbAdapter) {
+    return globalForDb.dbAdapter;
   }
 
   const config = getDatabaseConfig();
+  let adapterInstance: DatabaseAdapter;
 
   if (config.type === "postgres") {
     if (!config.postgresUrl) {
@@ -23,6 +26,7 @@ export function getDatabase(): DatabaseAdapter {
     adapterInstance = new SqliteAdapter(config.sqlitePath);
   }
 
+  globalForDb.dbAdapter = adapterInstance;
   return adapterInstance;
 }
 

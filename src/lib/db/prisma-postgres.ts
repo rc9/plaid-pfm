@@ -523,20 +523,48 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
 
   async upsertUser(user: { id?: string; email: string; name?: string | null; image?: string | null }): Promise<User> {
     await this.init();
-    const saved = await this.prisma.user.upsert({
-      where: { email: user.email },
-      create: {
-        ...(user.id ? { id: user.id } : {}),
-        email: user.email,
-        name: user.name ?? null,
-        image: user.image ?? null,
-      },
-      update: {
-        name: user.name ?? undefined,
-        image: user.image ?? undefined,
-      },
-    });
-    return this.mapUser(saved);
+    try {
+      const saved = await this.prisma.user.upsert({
+        where: { email: user.email },
+        create: {
+          ...(user.id ? { id: user.id } : {}),
+          email: user.email,
+          name: user.name ?? null,
+          image: user.image ?? null,
+        },
+        update: {
+          name: user.name ?? undefined,
+          image: user.image ?? undefined,
+        },
+      });
+      return this.mapUser(saved);
+    } catch (err: any) {
+      if (err.message?.includes("42P05") || err.message?.includes("prepared statement")) {
+        console.warn("[PrismaPostgresAdapter] Prepared statement collision in upsertUser, falling back to findUnique + update/create...");
+        const existing = await this.prisma.user.findUnique({ where: { email: user.email } });
+        if (existing) {
+          const updated = await this.prisma.user.update({
+            where: { email: user.email },
+            data: {
+              name: user.name ?? undefined,
+              image: user.image ?? undefined,
+            },
+          });
+          return this.mapUser(updated);
+        } else {
+          const created = await this.prisma.user.create({
+            data: {
+              ...(user.id ? { id: user.id } : {}),
+              email: user.email,
+              name: user.name ?? null,
+              image: user.image ?? null,
+            },
+          });
+          return this.mapUser(created);
+        }
+      }
+      throw err;
+    }
   }
 
   // --- Passkey Operations ---
@@ -559,27 +587,62 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
 
   async savePasskey(passkey: Omit<PasskeyCredential, "created_at" | "last_used_at"> & { created_at?: string; last_used_at?: string }): Promise<void> {
     await this.init();
-    await this.prisma.passkeyCredential.upsert({
-      where: { id: passkey.id },
-      create: {
-        id: passkey.id,
-        userId: passkey.user_id,
-        publicKey: passkey.public_key,
-        counter: BigInt(passkey.counter),
-        deviceType: passkey.device_type ?? null,
-        backedUp: passkey.backed_up,
-        transports: passkey.transports ?? null,
-        aaguid: passkey.aaguid ?? null,
-        name: passkey.name ?? null,
-      },
-      update: {
-        counter: BigInt(passkey.counter),
-        deviceType: passkey.device_type ?? undefined,
-        backedUp: passkey.backed_up,
-        transports: passkey.transports ?? undefined,
-        lastUsedAt: new Date(),
-      },
-    });
+    try {
+      await this.prisma.passkeyCredential.upsert({
+        where: { id: passkey.id },
+        create: {
+          id: passkey.id,
+          userId: passkey.user_id,
+          publicKey: passkey.public_key,
+          counter: BigInt(passkey.counter),
+          deviceType: passkey.device_type ?? null,
+          backedUp: passkey.backed_up,
+          transports: passkey.transports ?? null,
+          aaguid: passkey.aaguid ?? null,
+          name: passkey.name ?? null,
+        },
+        update: {
+          counter: BigInt(passkey.counter),
+          deviceType: passkey.device_type ?? undefined,
+          backedUp: passkey.backed_up,
+          transports: passkey.transports ?? undefined,
+          lastUsedAt: new Date(),
+        },
+      });
+    } catch (err: any) {
+      if (err.message?.includes("42P05") || err.message?.includes("prepared statement")) {
+        console.warn("[PrismaPostgresAdapter] Prepared statement collision in savePasskey, retrying via update/create...");
+        const existing = await this.prisma.passkeyCredential.findUnique({ where: { id: passkey.id } });
+        if (existing) {
+          await this.prisma.passkeyCredential.update({
+            where: { id: passkey.id },
+            data: {
+              counter: BigInt(passkey.counter),
+              deviceType: passkey.device_type ?? undefined,
+              backedUp: passkey.backed_up,
+              transports: passkey.transports ?? undefined,
+              lastUsedAt: new Date(),
+            },
+          });
+        } else {
+          await this.prisma.passkeyCredential.create({
+            data: {
+              id: passkey.id,
+              userId: passkey.user_id,
+              publicKey: passkey.public_key,
+              counter: BigInt(passkey.counter),
+              deviceType: passkey.device_type ?? null,
+              backedUp: passkey.backed_up,
+              transports: passkey.transports ?? null,
+              aaguid: passkey.aaguid ?? null,
+              name: passkey.name ?? null,
+            },
+          });
+        }
+        return;
+      }
+      throw err;
+    }
   }
 
   async updatePasskeyCounter(id: string, counter: number): Promise<void> {
