@@ -150,17 +150,12 @@ export function TransactionsLedger({
     }).format(Math.abs(amount));
   };
 
-  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const formatDate = (dateStr: string) => {
     try {
       const parts = dateStr.split("-");
       if (parts.length === 3) {
-        const year = parts[0];
-        const monthIndex = parseInt(parts[1], 10) - 1;
-        const day = parseInt(parts[2], 10);
-        if (monthIndex >= 0 && monthIndex < 12 && !isNaN(day)) {
-          return `${MONTHS[monthIndex]} ${day}, ${year}`;
-        }
+        const d = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+        return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
       }
       return dateStr;
     } catch {
