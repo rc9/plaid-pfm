@@ -52,8 +52,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} dark`}>
-      <body className="min-h-screen bg-[#0A0D18] text-[#F3F4F6] selection:bg-cyan-500/30 selection:text-cyan-200 antialiased font-sans">
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} dark`} suppressHydrationWarning>
+      <body className="min-h-screen bg-[#0A0D18] text-[#F3F4F6] selection:bg-cyan-500/30 selection:text-cyan-200 antialiased font-sans" suppressHydrationWarning>
         <AuthProvider>
           {children}
           <PwaRegistration />

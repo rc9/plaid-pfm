@@ -26,7 +26,7 @@ export function PlaidLinkButton({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [isConfigured, setIsConfigured] = useState<boolean>(() => isPlaidConfiguredLocally());
+  const [isConfigured, setIsConfigured] = useState<boolean>(false);
 
   const fetchLinkToken = useCallback(async () => {
     try {
@@ -62,6 +62,7 @@ export function PlaidLinkButton({
   }, [fetchLinkToken]);
 
   useEffect(() => {
+    setIsConfigured(isPlaidConfiguredLocally());
     refreshPlaidStatus();
 
     const handleConfigChange = () => {
