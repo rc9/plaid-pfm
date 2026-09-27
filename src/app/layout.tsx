@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { PwaRegistration } from "@/components/PwaRegistration";
+import { AuthProvider } from "@/context/AuthContext";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -53,8 +54,10 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} dark`}>
       <body className="min-h-screen bg-[#0A0D18] text-[#F3F4F6] selection:bg-cyan-500/30 selection:text-cyan-200 antialiased font-sans">
-        {children}
-        <PwaRegistration />
+        <AuthProvider>
+          {children}
+          <PwaRegistration />
+        </AuthProvider>
       </body>
     </html>
   );

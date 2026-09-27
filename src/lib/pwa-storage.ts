@@ -224,6 +224,45 @@ export const pwaStorage = {
   },
 
   /**
+   * Save authenticated user profile in IndexedDB when downloaded on the phone.
+   */
+  async saveAuthUser(user: { id: string; email: string; name: string | null; image: string | null } | null): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      if (user) {
+        await putItem(STORES.KEY_VALUE, {
+          key: "auth_user",
+          value: user,
+        });
+      } else {
+        await putItem(STORES.KEY_VALUE, {
+          key: "auth_user",
+          value: null,
+        });
+      }
+    } catch (err) {
+      console.warn("Failed to save auth user to IndexedDB:", err);
+    }
+  },
+
+  /**
+   * Retrieve cached authenticated user profile from IndexedDB.
+   */
+  async getAuthUser(): Promise<{ id: string; email: string; name: string | null; image: string | null } | null> {
+    if (!isDownloadedOnPhone()) return null;
+    try {
+      const record = await getItem<{ key: string; value: { id: string; email: string; name: string | null; image: string | null } | null }>(
+        STORES.KEY_VALUE,
+        "auth_user"
+      );
+      return record?.value ?? null;
+    } catch (err) {
+      console.warn("Failed to get auth user from IndexedDB:", err);
+      return null;
+    }
+  },
+
+  /**
    * Clears all local IndexedDB data for Aura PFM.
    */
   async clearAllLocalData(): Promise<void> {

@@ -3,7 +3,9 @@
 import React, { useState, useEffect } from "react";
 import { PlaidLinkButton } from "./PlaidLinkButton";
 import { PlaidSetupDialog } from "./PlaidSetupDialog";
-import { RefreshCw, Database, Sparkles, CreditCard, KeyRound, Settings } from "lucide-react";
+import { AuthDialog } from "./AuthDialog";
+import { useAuth } from "@/context/AuthContext";
+import { RefreshCw, Database, Sparkles, CreditCard, KeyRound, Settings, Fingerprint } from "lucide-react";
 import {
   fetchWithPlaidAuth,
   isPlaidConfiguredLocally,
@@ -18,9 +20,11 @@ interface HeaderProps {
 }
 
 export function Header({ onRefresh, databaseType }: HeaderProps) {
+  const { user } = useAuth();
   const [syncing, setSyncing] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [isPlaidDialogOpen, setIsPlaidDialogOpen] = useState(false);
+  const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
   const [isConfigured, setIsConfigured] = useState<boolean>(() => isPlaidConfiguredLocally());
 
   useEffect(() => {
@@ -90,7 +94,7 @@ export function Header({ onRefresh, databaseType }: HeaderProps) {
                 <Database className="w-3.5 h-3.5 text-cyan-400" />
                 <span>DB:</span>
                 <span className="text-cyan-300 font-medium uppercase">
-                  {databaseType === "postgres" ? "PostgreSQL (Prod)" : "SQLite (Local)"}
+                  {databaseType === "postgres" ? "PostgreSQL" : "SQLite"}
                 </span>
               </div>
               <span>•</span>
@@ -147,6 +151,30 @@ export function Header({ onRefresh, databaseType }: HeaderProps) {
           </button>
 
           <PlaidLinkButton onSuccess={onRefresh} />
+
+          <button
+            onClick={() => setIsAuthDialogOpen(true)}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card ${
+              user
+                ? "bg-white/10 text-white border-white/20 hover:bg-white/15"
+                : "bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/20"
+            } text-xs font-medium active:scale-95 transition-all`}
+            title={user ? `Signed in as ${user.email} - Manage Passkeys` : "Sign in with Passkey / Face ID"}
+          >
+            {user ? (
+              <>
+                <div className="w-4 h-4 rounded-full bg-gradient-to-tr from-cyan-400 to-indigo-500 flex items-center justify-center text-[10px] text-white font-bold">
+                  {user.name ? user.name[0].toUpperCase() : "U"}
+                </div>
+                <span className="max-w-[110px] truncate">{user.name || user.email.split("@")[0]}</span>
+              </>
+            ) : (
+              <>
+                <Fingerprint className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Sign In</span>
+              </>
+            )}
+          </button>
         </div>
       </header>
 
@@ -154,6 +182,11 @@ export function Header({ onRefresh, databaseType }: HeaderProps) {
         isOpen={isPlaidDialogOpen}
         onClose={() => setIsPlaidDialogOpen(false)}
         onConfigured={onRefresh}
+      />
+
+      <AuthDialog
+        isOpen={isAuthDialogOpen}
+        onClose={() => setIsAuthDialogOpen(false)}
       />
     </>
   );
