@@ -1,9 +1,9 @@
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage, PlaidStoredConfig } from "@/lib/pwa-storage";
 
-const LOCAL_STORAGE_KEY = "aura_plaid_credentials";
-export const SERVER_CONFIG_KEY = "aura_plaid_server_configured";
-export const PLAID_CONFIG_EVENT = "aura_plaid_config_changed";
+const LOCAL_STORAGE_KEY = "ego_plaid_credentials";
+export const SERVER_CONFIG_KEY = "ego_plaid_server_configured";
+export const PLAID_CONFIG_EVENT = "ego_plaid_config_changed";
 
 /**
  * Saves Plaid BYOK credentials locally on the client.

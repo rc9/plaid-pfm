@@ -15,13 +15,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Aura PFM | Personal Finance & Credit Card Manager",
+  title: "Ego PFM | Personal Finance & Credit Card Manager",
   description: "Track all your credit cards, spending, and income in one sleek interface.",
-  applicationName: "Aura PFM",
+  applicationName: "Ego PFM",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Aura PFM",
+    title: "Ego PFM",
   },
   formatDetection: {
     telephone: false,

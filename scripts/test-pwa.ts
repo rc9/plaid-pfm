@@ -164,7 +164,7 @@ class MockIDBDatabase {
 }
 
 const mockIndexedDB = {
-  db: new MockIDBDatabase("aura-pfm-db", 1),
+  db: new MockIDBDatabase("ego-pfm-db", 1),
   open(name: string, version: number) {
     const req = new MockIDBRequest();
     setTimeout(() => {

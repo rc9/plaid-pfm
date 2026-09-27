@@ -8,7 +8,7 @@ import {
 } from "@simplewebauthn/server";
 import { User, PasskeyCredential } from "@/lib/db";
 
-export const RP_NAME = "Aura PFM";
+export const RP_NAME = "Ego PFM";
 
 export function getRPConfig(req?: Request): { rpID: string; origin: string } {
   let host = "localhost:3000";

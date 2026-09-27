@@ -1,4 +1,4 @@
-# Aura PFM - Personal Finance & Credit Card Manager
+# Ego PFM - Personal Finance & Credit Card Manager
 
 A sleek, modern Personal Financial Manager (PFM) integrating with **Plaid**, built with **Next.js (App Router)**, **TypeScript**, and **Tailwind CSS**.
 

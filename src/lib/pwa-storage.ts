@@ -263,7 +263,7 @@ export const pwaStorage = {
   },
 
   /**
-   * Clears all local IndexedDB data for Aura PFM.
+   * Clears all local IndexedDB data for Ego PFM.
    */
   async clearAllLocalData(): Promise<void> {
     if (!isDownloadedOnPhone()) return;

@@ -4,7 +4,7 @@ import { createAuthSession } from "@/lib/auth/session";
 
 export async function POST(req: NextRequest) {
   try {
-    let email = "demo@aurapfm.local";
+    let email = "demo@egopfm.local";
     let name = "Demo User";
 
     try {

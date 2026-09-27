@@ -6,11 +6,11 @@ import { db, User, Session } from "@/lib/db";
 const SESSION_SECRET =
   process.env.SESSION_SECRET ||
   process.env.NEXTAUTH_SECRET ||
-  "aura-pfm-session-secret-key-min-32-chars-long-development-placeholder";
+  "ego-pfm-session-secret-key-min-32-chars-long-development-placeholder";
 const encodedKey = new TextEncoder().encode(SESSION_SECRET);
 
-const SESSION_COOKIE_NAME = "aura_session";
-const CHALLENGE_COOKIE_NAME = "aura_webauthn_challenge";
+const SESSION_COOKIE_NAME = "ego_session";
+const CHALLENGE_COOKIE_NAME = "ego_webauthn_challenge";
 const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const CHALLENGE_MAX_AGE_SECONDS = 5 * 60; // 5 minutes
 

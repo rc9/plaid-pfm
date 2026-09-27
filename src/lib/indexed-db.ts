@@ -1,8 +1,8 @@
 /**
- * Low-level IndexedDB utility for Aura PFM client data persistence.
+ * Low-level IndexedDB utility for Ego PFM client data persistence.
  */
 
-export const DB_NAME = "aura-pfm-db";
+export const DB_NAME = "ego-pfm-db";
 export const DB_VERSION = 1;
 
 export const STORES = {
