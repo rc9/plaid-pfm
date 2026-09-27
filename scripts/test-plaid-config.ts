@@ -257,7 +257,7 @@ test("client-plaid server env detection & remembering status", async (t) => {
   await t.test("isPlaidConfiguredLocally returns true when local BYOK exists even if server is false", () => {
     storageMap.clear();
     storageMap.set(SERVER_CONFIG_KEY, "false");
-    storageMap.set("aura_plaid_credentials", JSON.stringify({
+    storageMap.set("ego_plaid_credentials", JSON.stringify({
       clientId: "byok_client_id",
       secret: "byok_secret",
       environment: "sandbox",

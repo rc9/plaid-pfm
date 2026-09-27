@@ -84,7 +84,7 @@ export function Header({ onRefresh, databaseType }: HeaderProps) {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-white">Aura PFM</h1>
+              <h1 className="text-xl font-bold tracking-tight text-white">Ego PFM</h1>
               <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold tracking-wide uppercase bg-white/5 border border-white/10 text-white/70">
                 Personal
               </span>

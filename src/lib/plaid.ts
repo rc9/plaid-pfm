@@ -172,7 +172,7 @@ export async function verifyPlaidCredentials(clientId: string, secret: string, e
     user: {
       client_user_id: "verify_test_user",
     },
-    client_name: "Aura PFM Verification",
+    client_name: "Ego PFM Verification",
     products: [Products.Transactions],
     country_codes: [CountryCode.Us],
     language: "en",
@@ -190,7 +190,7 @@ export async function createPlaidLinkToken(
     user: {
       client_user_id: userId,
     },
-    client_name: "Aura PFM",
+    client_name: "Ego PFM",
     products: [Products.Transactions],
     country_codes: [CountryCode.Us],
     language: "en",

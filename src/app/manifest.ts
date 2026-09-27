@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Aura PFM',
-    short_name: 'Aura',
+    name: 'Ego PFM',
+    short_name: 'Ego',
     description: 'Track all your credit cards, spending, and income in one sleek interface.',
     start_url: '/',
     display: 'standalone',

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aura-pfm-v1';
+const CACHE_NAME = 'ego-pfm-v1';
 
 const STATIC_PRECACHE = [
   '/',

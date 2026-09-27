@@ -107,7 +107,7 @@ export function AuthDialog({ isOpen, onClose }: AuthDialogProps) {
     try {
       setActionLoading(true);
       setError(null);
-      const res = await loginWithDev(emailInput || "demo@aurapfm.local", "Aura Demo User");
+      const res = await loginWithDev(emailInput || "demo@egopfm.local", "Ego Demo User");
       if (res.success) {
         setSuccess("Signed in with Demo account!");
       } else {
@@ -176,7 +176,7 @@ export function AuthDialog({ isOpen, onClose }: AuthDialogProps) {
             </div>
             <div>
               <h2 className="text-base font-semibold text-white tracking-tight">
-                {user ? "Account & Passkey Security" : "Sign In to Aura PFM"}
+                {user ? "Account & Passkey Security" : "Sign In to Ego PFM"}
               </h2>
               <p className="text-xs text-white/50">
                 {user ? "Manage biometric credentials" : "Face ID, Touch ID & Google OAuth"}
@@ -281,7 +281,7 @@ export function AuthDialog({ isOpen, onClose }: AuthDialogProps) {
                       type="email"
                       value={emailInput}
                       onChange={(e) => setEmailInput(e.target.value)}
-                      placeholder="demo@aurapfm.local or your email"
+                      placeholder="demo@egopfm.local or your email"
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm text-white placeholder-white/30 focus:outline-none focus:border-cyan-400"
                     />
                     <div className="flex gap-2">
@@ -323,7 +323,7 @@ export function AuthDialog({ isOpen, onClose }: AuthDialogProps) {
                   </div>
                   <div>
                     <h3 className="text-sm font-semibold text-white leading-tight">
-                      {user.name || "Aura User"}
+                      {user.name || "Ego User"}
                     </h3>
                     <p className="text-xs text-white/50">{user.email}</p>
                   </div>

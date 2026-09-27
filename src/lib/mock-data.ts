@@ -19,7 +19,7 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
     id: "item_demo_1",
     item_id: "demo_item_financial_portfolio",
     access_token: "access-demo-token",
-    institution_id: "ins_demo_aura",
+    institution_id: "ins_demo_ego",
     institution_name: "Premier Financial Portfolio (Demo)",
     sync_cursor: "cursor_demo_complete",
     status: "good",
