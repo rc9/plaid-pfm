@@ -88,7 +88,7 @@ export const pwaStorage = {
    * Retrieve and filter transactions from IndexedDB.
    */
   async getTransactions(
-    filters: TransactionFilters = {},
+    filters: Partial<TransactionFilters> = {},
   ): Promise<{ transactions: Transaction[]; total: number }> {
     if (!isDownloadedOnPhone()) {
       return { transactions: [], total: 0 };

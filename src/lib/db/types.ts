@@ -7,7 +7,7 @@ export interface PlaidLink {
   sync_cursor: string | null;
   status: string;
   client_id?: string | null;
-  user_id?: string | null;
+  user_id: string;
   created_at: string;
   updated_at: string;
 }
@@ -53,7 +53,7 @@ export interface Transaction {
 }
 
 export interface TransactionFilters {
-  userId?: string;
+  userId: string;
   accountId?: string;
   accountType?: string;
   linkIds?: string[];
@@ -115,20 +115,20 @@ export interface DatabaseAdapter {
   init(): Promise<void>;
   
   // Plaid Links
-  getPlaidLinks(userId?: string): Promise<PlaidLink[]>;
-  getPlaidLink(id: string, userId?: string): Promise<PlaidLink | null>;
+  getPlaidLinks(userId: string): Promise<PlaidLink[]>;
+  getPlaidLink(id: string, userId: string): Promise<PlaidLink | null>;
   savePlaidLink(link: Omit<PlaidLink, 'created_at' | 'updated_at'>): Promise<PlaidLink>;
   updatePlaidLinkCursor(linkId: string, cursor: string): Promise<void>;
-  deletePlaidLink(id: string, userId?: string): Promise<void>;
+  deletePlaidLink(id: string, userId: string): Promise<void>;
   
   // Accounts
-  getAccounts(filter?: string | { userId?: string; itemId?: string }): Promise<Account[]>;
-  getAccount(id: string, userId?: string): Promise<Account | null>;
+  getAccounts(filter: { userId: string; itemId?: string }): Promise<Account[]>;
+  getAccount(id: string, userId: string): Promise<Account | null>;
   saveAccounts(accounts: Omit<Account, 'created_at' | 'updated_at'>[]): Promise<void>;
   
   // Transactions
-  getTransactions(filters?: TransactionFilters): Promise<{ transactions: Transaction[]; total: number }>;
-  getTransactionStats(filters?: { userId?: string; accountId?: string; accountType?: string; startDate?: string; endDate?: string }): Promise<FinancialStats>;
+  getTransactions(filters: TransactionFilters): Promise<{ transactions: Transaction[]; total: number }>;
+  getTransactionStats(filters: { userId: string; accountId?: string; accountType?: string; startDate?: string; endDate?: string }): Promise<FinancialStats>;
   upsertTransactions(transactions: Omit<Transaction, 'created_at' | 'updated_at'>[]): Promise<void>;
   deleteTransactions(transactionIds: string[]): Promise<void>;
 

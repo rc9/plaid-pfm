@@ -49,23 +49,21 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     }
   }
 
-  async getPlaidLinks(userId?: string): Promise<PlaidLink[]> {
+  async getPlaidLinks(userId: string): Promise<PlaidLink[]> {
     await this.init();
     const rows = await this.prisma.plaidLink.findMany({
-      where: userId ? { userId } : undefined,
+      where: { userId },
       orderBy: { createdAt: "desc" },
     });
     return rows.map((r) => this.mapPlaidLink(r));
   }
 
-  async getPlaidLink(id: string, userId?: string): Promise<PlaidLink | null> {
+  async getPlaidLink(id: string, userId: string): Promise<PlaidLink | null> {
     await this.init();
     const item = await this.prisma.plaidLink.findFirst({
       where: {
-        AND: [
-          userId ? { userId } : {},
-          { OR: [{ id }, { itemId: id }] },
-        ],
+        userId,
+        OR: [{ id }, { itemId: id }],
       },
     });
     return item ? this.mapPlaidLink(item) : null;
@@ -84,7 +82,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         syncCursor: link.sync_cursor || null,
         status: link.status || "good",
         clientId: link.client_id || null,
-        userId: link.user_id || null,
+        userId: link.user_id,
       },
       update: {
         accessToken: link.access_token,
@@ -93,7 +91,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         syncCursor: link.sync_cursor || null,
         status: link.status || "good",
         clientId: link.client_id || null,
-        ...(link.user_id ? { userId: link.user_id } : {}),
+        userId: link.user_id,
       },
     });
     return this.mapPlaidLink(saved);
@@ -111,15 +109,13 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     });
   }
 
-  async deletePlaidLink(id: string, userId?: string): Promise<void> {
+  async deletePlaidLink(id: string, userId: string): Promise<void> {
     await this.init();
     
     const links = await this.prisma.plaidLink.findMany({
       where: {
-        AND: [
-          userId ? { userId } : {},
-          { OR: [{ id }, { itemId: id }] },
-        ],
+        userId,
+        OR: [{ id }, { itemId: id }],
       },
       select: { id: true, itemId: true },
     });
@@ -129,31 +125,24 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     await this.prisma.account.deleteMany({
       where: {
         itemId: { in: linkIds },
-        ...(userId ? { userId } : {}),
+        userId,
       },
     });
 
     await this.prisma.plaidLink.deleteMany({
       where: {
         id: { in: links.map((l) => l.id) },
+        userId,
       },
     });
   }
 
-  async getAccounts(filter?: string | { userId?: string; itemId?: string }): Promise<Account[]> {
+  async getAccounts(filter: { userId: string; itemId?: string }): Promise<Account[]> {
     await this.init();
-    if (typeof filter === "string") {
-      const rows = await this.prisma.account.findMany({
-        where: { itemId: filter },
-        orderBy: [{ type: "asc" }, { name: "asc" }],
-      });
-      return rows.map((r) => this.mapAccount(r));
-    }
-    const where: Prisma.AccountWhereInput = {};
-    if (filter?.userId) {
-      where.userId = filter.userId;
-    }
-    if (filter?.itemId) {
+    const where: Prisma.AccountWhereInput = {
+      userId: filter.userId,
+    };
+    if (filter.itemId) {
       where.itemId = filter.itemId;
     }
     const rows = await this.prisma.account.findMany({
@@ -163,12 +152,12 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     return rows.map((r) => this.mapAccount(r));
   }
 
-  async getAccount(id: string, userId?: string): Promise<Account | null> {
+  async getAccount(id: string, userId: string): Promise<Account | null> {
     await this.init();
     const account = await this.prisma.account.findFirst({
       where: {
         id,
-        ...(userId ? { userId } : {}),
+        userId,
       },
     });
     return account ? this.mapAccount(account) : null;
@@ -249,22 +238,19 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
   }
 
   async getTransactions(
-    filters: TransactionFilters = {}
+    filters: TransactionFilters
   ): Promise<{ transactions: Transaction[]; total: number }> {
     await this.init();
 
     const where: Prisma.TransactionWhereInput = {};
 
-    const accountWhere: Prisma.AccountWhereInput = {};
-    if (filters.userId) {
-      accountWhere.userId = filters.userId;
-    }
+    const accountWhere: Prisma.AccountWhereInput = {
+      userId: filters.userId,
+    };
     if (filters.accountType && filters.accountType !== "all") {
       accountWhere.type = filters.accountType;
     }
-    if (Object.keys(accountWhere).length > 0) {
-      where.account = accountWhere;
-    }
+    where.account = accountWhere;
 
     if (filters.accountId && filters.accountId !== "all") {
       where.accountId = filters.accountId;
@@ -330,22 +316,19 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
   }
 
   async getTransactionStats(
-    filters: { userId?: string; accountId?: string; accountType?: string; startDate?: string; endDate?: string } = {}
+    filters: { userId: string; accountId?: string; accountType?: string; startDate?: string; endDate?: string }
   ): Promise<FinancialStats> {
     await this.init();
 
     const where: Prisma.TransactionWhereInput = {};
 
-    const accountWhere: Prisma.AccountWhereInput = {};
-    if (filters.userId) {
-      accountWhere.userId = filters.userId;
-    }
+    const accountWhere: Prisma.AccountWhereInput = {
+      userId: filters.userId,
+    };
     if (filters.accountType && filters.accountType !== "all") {
       accountWhere.type = filters.accountType;
     }
-    if (Object.keys(accountWhere).length > 0) {
-      where.account = accountWhere;
-    }
+    where.account = accountWhere;
 
     if (filters.accountId && filters.accountId !== "all") {
       where.accountId = filters.accountId;

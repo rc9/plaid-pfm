@@ -47,17 +47,17 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.equal(saved.user_id, testUser.id);
 
     // 2. Retrieve PlaidLink by id and item_id
-    const byId = await adapter.getPlaidLink("item_test_pg_1");
+    const byId = await adapter.getPlaidLink("item_test_pg_1", testUser.id);
     assert.ok(byId);
     assert.equal(byId?.id, "item_test_pg_1");
 
-    const byItemId = await adapter.getPlaidLink("plaid_id_pg_1");
+    const byItemId = await adapter.getPlaidLink("plaid_id_pg_1", testUser.id);
     assert.ok(byItemId);
     assert.equal(byItemId?.id, "item_test_pg_1");
 
     // 3. Update cursor
     await adapter.updatePlaidLinkCursor("item_test_pg_1", "cursor_updated_456");
-    const updated = await adapter.getPlaidLink("item_test_pg_1");
+    const updated = await adapter.getPlaidLink("item_test_pg_1", testUser.id);
     assert.equal(updated?.sync_cursor, "cursor_updated_456");
   });
 

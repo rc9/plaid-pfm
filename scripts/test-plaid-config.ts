@@ -130,7 +130,7 @@ test("plaid runtime configuration & BYOK header parsing", async (t) => {
 
 test("/api/plaid/config endpoints", async (t) => {
   await t.test("rejects unauthenticated requests with 401", async () => {
-    const unauthGet = await GET();
+    const unauthGet = await GET(new NextRequest("http://localhost:3000/api/plaid/config"));
     assert.equal(unauthGet.status, 401);
 
     const unauthPost = await POST(

@@ -3,28 +3,17 @@ import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
-import { SqliteAdapter } from "../src/lib/db/sqlite";
-import { PrismaPostgresAdapter } from "../src/lib/db/prisma-postgres";
+import {SqliteAdapter} from "../src/lib/db/sqlite";
+import {PrismaPostgresAdapter} from "../src/lib/db/prisma-postgres";
 import {
-  getRPConfig,
-  createPasskeyRegistrationOptions,
   createPasskeyAuthenticationOptions,
+  createPasskeyRegistrationOptions,
+  getRPConfig,
 } from "../src/lib/auth/passkey";
-import {
-  signSessionJwt,
-  verifySessionJwt,
-  getAuthenticatedUser,
-  requireAuth,
-  UnauthorizedError,
-} from "../src/lib/auth/session";
-import {
-  isUnauthorizedError,
-  toUnauthorizedResponse,
-  handleAuthError,
-} from "../src/lib/auth/http";
-import { setDownloadedOnPhoneOverride } from "../src/lib/pwa";
-import { pwaStorage } from "../src/lib/pwa-storage";
-import { NextResponse } from "next/server";
+import {requireAuth, signSessionJwt, UnauthorizedError, verifySessionJwt,} from "../src/lib/auth/session";
+import {isUnauthorizedError, toUnauthorizedResponse,} from "../src/lib/auth/http";
+import {setDownloadedOnPhoneOverride} from "../src/lib/pwa";
+import {pwaStorage} from "../src/lib/pwa-storage";
 
 // Setup browser globals for test environment
 class MockIDBRequest {

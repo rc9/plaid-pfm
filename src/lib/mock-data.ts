@@ -1,17 +1,21 @@
 import { db } from "./db";
-import { Account, Transaction, PlaidLink } from "./db/types";
+import { Account, Transaction, PlaidLink, User } from "./db/types";
 
-export async function seedDemoData(force: boolean = false, userId?: string): Promise<void> {
+export async function seedDemoData(force: boolean = false, userId?: string): Promise<User> {
   await db.init();
 
-  let targetUserId = userId;
-  if (!targetUserId) {
-    const demoUser = await db.upsertUser({
+  let user: User;
+  if (userId) {
+    const existing = await db.getUserById(userId);
+    if (!existing) throw new Error(`User not found: ${userId}`);
+    user = existing;
+  } else {
+    user = await db.upsertUser({
       email: "demo@egopfm.local",
       name: "Demo Investor",
     });
-    targetUserId = demoUser.id;
   }
+  const targetUserId = user.id;
 
   const existingLinks = await db.getPlaidLinks(targetUserId);
   const existingAccounts = await db.getAccounts({ userId: targetUserId });
@@ -21,7 +25,7 @@ export async function seedDemoData(force: boolean = false, userId?: string): Pro
 
   // If already seeded with full portfolio and not forced, skip
   if (!force && existingLinks.length > 0 && hasCompletePortfolio) {
-    return;
+    return user;
   }
 
   const demoLink: Omit<PlaidLink, "created_at" | "updated_at"> = {
@@ -504,4 +508,5 @@ export async function seedDemoData(force: boolean = false, userId?: string): Pro
   }));
 
   await db.upsertTransactions(demoTransactions);
+  return user;
 }

@@ -69,13 +69,14 @@ model PlaidLink {
   syncCursor      String?  @map("sync_cursor")
   status          String   @default("good")
   clientId        String?  @map("client_id")
-  userId          String?  @map("user_id")
+  userId          String   @map("user_id")
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
 
-  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   accounts Account[]
 
+  @@index([userId])
   @@map("plaid_links")
 }
 
