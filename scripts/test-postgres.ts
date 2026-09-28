@@ -11,12 +11,17 @@ const TEST_DATABASE_URL =
 
 test("PostgreSQL + Prisma Database Layer", async (t) => {
   const adapter = new PrismaPostgresAdapter(TEST_DATABASE_URL);
+  let testUser: any;
 
   await t.test("initializes connection successfully and resets clean test state", async () => {
     await adapter.init();
-    const existing = await adapter.getPlaidLinks();
+    testUser = await adapter.upsertUser({
+      email: "test_pg_suite@egopfm.local",
+      name: "PG Suite Tester",
+    });
+    const existing = await adapter.getPlaidLinks(testUser.id);
     for (const link of existing) {
-      await adapter.deletePlaidLink(link.id);
+      await adapter.deletePlaidLink(link.id, testUser.id);
     }
     assert.ok(true);
   });
@@ -32,12 +37,14 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       sync_cursor: "cursor_initial",
       status: "good",
       client_id: "client_byok_test",
+      user_id: testUser.id,
     });
 
     assert.equal(saved.id, "item_test_pg_1");
     assert.equal(saved.item_id, "plaid_id_pg_1");
     assert.equal(saved.institution_name, "Test Bank PG");
     assert.equal(saved.client_id, "client_byok_test");
+    assert.equal(saved.user_id, testUser.id);
 
     // 2. Retrieve PlaidLink by id and item_id
     const byId = await adapter.getPlaidLink("item_test_pg_1");
@@ -57,6 +64,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
   await t.test("Account lifecycle: save, de-duplicate, retrieve", async () => {
     const acc1: Omit<Account, "created_at" | "updated_at"> = {
       id: "acc_pg_depository",
+      user_id: testUser.id,
       item_id: "item_test_pg_1",
       name: "Premier Checking",
       official_name: "Chase Premier Checking",
@@ -72,6 +80,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
 
     const acc2: Omit<Account, "created_at" | "updated_at"> = {
       id: "acc_pg_credit",
+      user_id: testUser.id,
       item_id: "item_test_pg_1",
       name: "Sapphire Card",
       official_name: "Chase Sapphire Reserve",
@@ -87,6 +96,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
 
     const acc3: Omit<Account, "created_at" | "updated_at"> = {
       id: "acc_pg_investment",
+      user_id: testUser.id,
       item_id: "item_test_pg_1",
       name: "Vanguard Total Market",
       official_name: "Vanguard Brokerage Account",
@@ -102,16 +112,17 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
 
     await adapter.saveAccounts([acc1, acc2, acc3]);
 
-    const accounts = await adapter.getAccounts();
+    const accounts = await adapter.getAccounts({ userId: testUser.id });
     assert.ok(accounts.length >= 3);
 
-    const depository = await adapter.getAccount("acc_pg_depository");
+    const depository = await adapter.getAccount("acc_pg_depository", testUser.id);
     assert.ok(depository);
     assert.equal(depository?.current_balance, 15400.5);
 
     // Test de-duplication: saving with same mask & name reuses id
     const duplicateInput: Omit<Account, "created_at" | "updated_at"> = {
       id: "acc_different_id",
+      user_id: testUser.id,
       item_id: "item_test_pg_1",
       name: "Premier Checking",
       official_name: "Chase Premier Checking",
@@ -126,7 +137,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     };
 
     await adapter.saveAccounts([duplicateInput]);
-    const updatedDepository = await adapter.getAccount("acc_pg_depository");
+    const updatedDepository = await adapter.getAccount("acc_pg_depository", testUser.id);
     assert.equal(updatedDepository?.current_balance, 16000);
   });
 
@@ -182,27 +193,27 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     await adapter.upsertTransactions(txs);
 
     // All transactions
-    const all = await adapter.getTransactions({ accountId: "acc_pg_credit" });
+    const all = await adapter.getTransactions({ accountId: "acc_pg_credit", userId: testUser.id });
     assert.equal(all.total, 2);
 
     // Filter by search
-    const searchResult = await adapter.getTransactions({ search: "coffee" });
+    const searchResult = await adapter.getTransactions({ search: "coffee", userId: testUser.id });
     assert.equal(searchResult.total, 1);
     assert.equal(searchResult.transactions[0].name, "Blue Bottle Coffee");
     assert.equal(searchResult.transactions[0].notes, "Morning coffee");
 
     // Filter by expense
-    const expenses = await adapter.getTransactions({ type: "expense" });
+    const expenses = await adapter.getTransactions({ type: "expense", userId: testUser.id });
     assert.ok(expenses.total >= 2);
 
     // Filter by income
-    const income = await adapter.getTransactions({ type: "income" });
+    const income = await adapter.getTransactions({ type: "income", userId: testUser.id });
     assert.ok(income.total >= 1);
     assert.equal(income.transactions[0].name, "Payroll Direct Deposit");
   });
 
   await t.test("Financial stats calculation", async () => {
-    const stats = await adapter.getTransactionStats();
+    const stats = await adapter.getTransactionStats({ userId: testUser.id });
 
     assert.ok(stats.totalSpend >= 130.5);
     assert.ok(stats.totalIncome >= 4500);
@@ -222,15 +233,15 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
   });
 
   await t.test("Cascade delete on PlaidLink", async () => {
-    await adapter.deletePlaidLink("item_test_pg_1");
+    await adapter.deletePlaidLink("item_test_pg_1", testUser.id);
 
-    const item = await adapter.getPlaidLink("item_test_pg_1");
+    const item = await adapter.getPlaidLink("item_test_pg_1", testUser.id);
     assert.equal(item, null);
 
-    const accounts = await adapter.getAccounts("item_test_pg_1");
+    const accounts = await adapter.getAccounts({ userId: testUser.id, itemId: "item_test_pg_1" });
     assert.equal(accounts.length, 0);
 
-    const txs = await adapter.getTransactions({ accountId: "acc_pg_credit" });
+    const txs = await adapter.getTransactions({ accountId: "acc_pg_credit", userId: testUser.id });
     assert.equal(txs.total, 0);
   });
 });

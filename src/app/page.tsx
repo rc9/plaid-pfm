@@ -9,8 +9,13 @@ import { TransactionsLedger } from "@/components/TransactionsLedger";
 import { Account, Transaction, FinancialStats } from "@/lib/db/types";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
+import { useAuth } from "@/context/AuthContext";
+import { AuthDialog } from "@/components/AuthDialog";
+import { Fingerprint } from "lucide-react";
 
 export default function Home() {
+  const { user, loading: authLoading } = useAuth();
+  const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [totalTransactions, setTotalTransactions] = useState(0);
@@ -69,6 +74,7 @@ export default function Home() {
 
   // Fetch accounts (caching in IndexedDB when downloaded on phone)
   const fetchAccounts = useCallback(async () => {
+    if (!user) return;
     try {
       setLoadingAccounts(true);
       const res = await fetch("/api/accounts");
@@ -91,10 +97,11 @@ export default function Home() {
     } finally {
       setLoadingAccounts(false);
     }
-  }, []);
+  }, [user]);
 
   // Fetch stats (caching in IndexedDB when downloaded on phone)
   const fetchStats = useCallback(async () => {
+    if (!user) return;
     const cacheKey = `stats_${selectedAccountId}_${selectedAccountType}`;
     try {
       setLoadingStats(true);
@@ -124,10 +131,11 @@ export default function Home() {
     } finally {
       setLoadingStats(false);
     }
-  }, [selectedAccountId, selectedAccountType]);
+  }, [user, selectedAccountId, selectedAccountType]);
 
   // Fetch transactions (caching in IndexedDB when downloaded on phone)
   const fetchTransactions = useCallback(async () => {
+    if (!user) return;
     try {
       setLoadingTransactions(true);
       const params = new URLSearchParams();
@@ -181,26 +189,41 @@ export default function Home() {
     } finally {
       setLoadingTransactions(false);
     }
-  }, [selectedAccountId, selectedAccountType, searchQuery, categoryFilter, typeFilter, sortBy, sortOrder]);
+  }, [user, selectedAccountId, selectedAccountType, searchQuery, categoryFilter, typeFilter, sortBy, sortOrder]);
 
-  // Initial load
+  // Initial load / auth state changes
   useEffect(() => {
-    fetchAccounts();
+    if (authLoading) return;
+    if (user) {
+      fetchAccounts();
+    } else {
+      setAccounts([]);
+      setTransactions([]);
+      setTotalTransactions(0);
+      setStats(null);
+      setLoadingAccounts(false);
+      setLoadingTransactions(false);
+      setLoadingStats(false);
+    }
     const dbType = process.env.NEXT_PUBLIC_DATABASE_TYPE || "sqlite";
     setDatabaseType(dbType);
-  }, [fetchAccounts]);
+  }, [user, authLoading, fetchAccounts]);
 
-  // Update stats & transactions whenever account filter changes
+  // Update stats & transactions whenever account filter or user changes
   useEffect(() => {
-    fetchStats();
-    fetchTransactions();
-  }, [fetchStats, fetchTransactions]);
+    if (user) {
+      fetchStats();
+      fetchTransactions();
+    }
+  }, [user, fetchStats, fetchTransactions]);
 
   const refreshAll = useCallback(() => {
-    fetchAccounts();
-    fetchStats();
-    fetchTransactions();
-  }, [fetchAccounts, fetchStats, fetchTransactions]);
+    if (user) {
+      fetchAccounts();
+      fetchStats();
+      fetchTransactions();
+    }
+  }, [user, fetchAccounts, fetchStats, fetchTransactions]);
 
   // Extract all unique categories
   const categories = React.useMemo(() => {
@@ -232,56 +255,82 @@ export default function Home() {
         {/* Top Header */}
         <Header onRefresh={refreshAll} databaseType={databaseType} />
 
-        {/* 1. Global Balance Sheet & Total Net Worth (Unchanging top banner) */}
-        <section>
-          <NetWorthHero stats={stats} loading={loadingStats} />
-        </section>
+        {!user && !authLoading ? (
+          <div className="relative overflow-hidden rounded-3xl glass-card p-8 sm:p-12 border border-white/10 text-center max-w-2xl mx-auto my-12 shadow-2xl">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-cyan-400 via-indigo-500 to-pink-500 p-[2px] mx-auto mb-6 shadow-lg shadow-cyan-500/20">
+              <div className="w-full h-full bg-[#0D111F] rounded-[14px] flex items-center justify-center">
+                <Fingerprint className="w-8 h-8 text-cyan-300" />
+              </div>
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white mb-3">
+              Personal Wealth Management
+            </h2>
+            <p className="text-white/60 text-sm sm:text-base leading-relaxed mb-8 max-w-lg mx-auto">
+              Securely track your multi-asset accounts, net worth, cash flow, and transactions across credit cards, investments, and loans.
+            </p>
+            <button
+              onClick={() => setIsAuthDialogOpen(true)}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 via-indigo-500 to-pink-500 text-white font-medium text-sm shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40 hover:opacity-95 active:scale-95 transition-all"
+            >
+              <Fingerprint className="w-4 h-4" />
+              <span>Sign In with Passkey / Google</span>
+            </button>
+            <AuthDialog isOpen={isAuthDialogOpen} onClose={() => setIsAuthDialogOpen(false)} />
+          </div>
+        ) : (
+          <>
+            {/* 1. Global Balance Sheet & Total Net Worth (Unchanging top banner) */}
+            <section>
+              <NetWorthHero stats={stats} loading={loadingStats || authLoading} />
+            </section>
 
-        {/* 2. Multi-Asset Accounts Navigation & Selection */}
-        <section>
-          <AccountCards
-            accounts={accounts}
-            selectedAccountId={selectedAccountId}
-            onSelectAccount={handleSelectAccount}
-            selectedAccountType={selectedAccountType}
-            onSelectAccountType={handleSelectAccountType}
-            loading={loadingAccounts}
-          />
-        </section>
+            {/* 2. Multi-Asset Accounts Navigation & Selection */}
+            <section>
+              <AccountCards
+                accounts={accounts}
+                selectedAccountId={selectedAccountId}
+                onSelectAccount={handleSelectAccount}
+                selectedAccountType={selectedAccountType}
+                onSelectAccountType={handleSelectAccountType}
+                loading={loadingAccounts || authLoading}
+              />
+            </section>
 
-        {/* 3. Monthly Cashflow & Spend Activity (Contextual to selected account/type) */}
-        <section>
-          <OverviewMetrics
-            stats={stats}
-            loading={loadingStats}
-            selectedAccountId={selectedAccountId}
-            selectedAccountType={selectedAccountType}
-            onClearAccountFilter={() => handleSelectAccount("all")}
-            onResetAllFilters={handleResetAllFilters}
-          />
-        </section>
+            {/* 3. Monthly Cashflow & Spend Activity (Contextual to selected account/type) */}
+            <section>
+              <OverviewMetrics
+                stats={stats}
+                loading={loadingStats || authLoading}
+                selectedAccountId={selectedAccountId}
+                selectedAccountType={selectedAccountType}
+                onClearAccountFilter={() => handleSelectAccount("all")}
+                onResetAllFilters={handleResetAllFilters}
+              />
+            </section>
 
-        {/* Interactive Transactions Ledger */}
-        <section>
-          <TransactionsLedger
-            transactions={transactions}
-            total={totalTransactions}
-            loading={loadingTransactions}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            categoryFilter={categoryFilter}
-            onCategoryChange={setCategoryFilter}
-            typeFilter={typeFilter}
-            onTypeFilterChange={setTypeFilter}
-            sortBy={sortBy}
-            sortOrder={sortOrder}
-            onSortChange={(by, order) => {
-              setSortBy(by);
-              setSortOrder(order);
-            }}
-            categories={categories}
-          />
-        </section>
+            {/* Interactive Transactions Ledger */}
+            <section>
+              <TransactionsLedger
+                transactions={transactions}
+                total={totalTransactions}
+                loading={loadingTransactions || authLoading}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                categoryFilter={categoryFilter}
+                onCategoryChange={setCategoryFilter}
+                typeFilter={typeFilter}
+                onTypeFilterChange={setTypeFilter}
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onSortChange={(by, order) => {
+                  setSortBy(by);
+                  setSortOrder(order);
+                }}
+                categories={categories}
+              />
+            </section>
+          </>
+        )}
       </main>
     </div>
   );

@@ -119,10 +119,90 @@ export async function getCurrentUser(): Promise<{ user: User; session: Session }
       user: sessionWithUser.user,
       session: sessionWithUser,
     };
-  } catch (err) {
+  } catch (err: any) {
+    if (err?.message?.includes("request scope") || err?.digest?.includes("DYNAMIC_SERVER_USAGE")) {
+      return null;
+    }
     console.error("[Session] Error checking current user:", err);
     return null;
   }
+}
+
+export async function getAuthenticatedUser(
+  req?: Request
+): Promise<{ user: User; session: Session } | null> {
+  try {
+    let tokenStr: string | null = null;
+
+    if (req) {
+      const authHeader = req.headers.get("authorization");
+      if (authHeader && authHeader.toLowerCase().startsWith("bearer ")) {
+        tokenStr = authHeader.slice(7).trim();
+      } else if (req.headers.get("x-auth-token")) {
+        tokenStr = req.headers.get("x-auth-token")!.trim();
+      } else {
+        const cookieHeader = req.headers.get("cookie");
+        if (cookieHeader) {
+          const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE_NAME}=([^;]+)`));
+          if (match) {
+            tokenStr = decodeURIComponent(match[1].trim());
+          }
+        }
+      }
+    }
+
+    if (tokenStr) {
+      // 1. Try to verify as JWT
+      const jwtPayload = await verifySessionJwt(tokenStr);
+      if (jwtPayload?.userId) {
+        if (jwtPayload.token) {
+          const sessionWithUser = await db.getSessionByToken(jwtPayload.token);
+          if (sessionWithUser) {
+            return { user: sessionWithUser.user, session: sessionWithUser };
+          }
+        }
+        const user = await db.getUserById(jwtPayload.userId);
+        if (user) {
+          return {
+            user,
+            session: {
+              id: jwtPayload.sessionId || "sess_token",
+              user_id: user.id,
+              token: jwtPayload.token || tokenStr,
+              expires_at: new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000).toISOString(),
+              created_at: new Date().toISOString(),
+            },
+          };
+        }
+      }
+
+      // 2. Try to verify as direct DB session token
+      const sessionWithUser = await db.getSessionByToken(tokenStr);
+      if (sessionWithUser) {
+        return { user: sessionWithUser.user, session: sessionWithUser };
+      }
+    }
+
+    // 3. Fall back to cookie-based session
+    return await getCurrentUser();
+  } catch (err) {
+    console.error("[Session] Error resolving authenticated user:", err);
+    return null;
+  }
+}
+
+export async function authenticateRequest(
+  req?: Request
+): Promise<{ user: User; session: Session } | import("next/server").NextResponse> {
+  const auth = await getAuthenticatedUser(req);
+  if (!auth?.user) {
+    const { NextResponse } = await import("next/server");
+    return NextResponse.json(
+      { error: "Unauthorized: Valid authentication token is required" },
+      { status: 401 }
+    );
+  }
+  return auth;
 }
 
 export async function destroyAuthSession(): Promise<void> {

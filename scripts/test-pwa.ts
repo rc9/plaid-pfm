@@ -227,6 +227,7 @@ test("pwaStorage - when NOT downloaded on phone", async (t) => {
 
   const mockAccount: Account = {
     id: "acc_1",
+    user_id: "usr_mock",
     item_id: "item_1",
     name: "Sapphire Reserve",
     official_name: "Chase Sapphire Reserve",
@@ -310,6 +311,7 @@ test("pwaStorage - when downloaded on phone", async (t) => {
 
   const mockAccount1: Account = {
     id: "acc_1",
+    user_id: "usr_mock",
     item_id: "item_1",
     name: "Chase Sapphire",
     official_name: null,
@@ -327,6 +329,7 @@ test("pwaStorage - when downloaded on phone", async (t) => {
 
   const mockAccount2: Account = {
     id: "acc_2",
+    user_id: "usr_mock",
     item_id: "item_2",
     name: "Checking",
     official_name: null,

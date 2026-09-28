@@ -7,9 +7,14 @@ import {
 } from "@/lib/plaid";
 import { db } from "@/lib/db";
 import { Account, Transaction } from "@/lib/db/types";
+import { authenticateRequest } from "@/lib/auth/session";
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await authenticateRequest(req);
+    if (auth instanceof NextResponse) return auth;
+    const { user } = auth;
+
     const credentials = getPlaidCredentialsFromRequest(req);
     if (!credentials) {
       return NextResponse.json(
@@ -30,7 +35,7 @@ export async function POST(req: NextRequest) {
     const itemId = exchangeData.item_id;
 
     // 2. Override existing link if same institution was already connected
-    const existingLinks = await db.getPlaidLinks();
+    const existingLinks = await db.getPlaidLinks(user.id);
     const duplicateLink = existingLinks.find(
       (link) =>
         link.id !== "item_demo_1" &&
@@ -40,10 +45,10 @@ export async function POST(req: NextRequest) {
 
     if (duplicateLink) {
       console.log(`[Plaid Link] Reconnecting existing institution: ${institution?.name || duplicateLink.id}. Overriding previous connection.`);
-      await db.deletePlaidLink(duplicateLink.id);
+      await db.deletePlaidLink(duplicateLink.id, user.id);
     }
 
-    // Save Plaid Link to DB with client_id
+    // Save Plaid Link to DB with client_id and user_id
     const plaidLink = await db.savePlaidLink({
       id: `item_${itemId}`,
       item_id: itemId,
@@ -53,6 +58,7 @@ export async function POST(req: NextRequest) {
       sync_cursor: null,
       status: "good",
       client_id: credentials.clientId,
+      user_id: user.id,
     });
 
     // 3. Fetch Accounts and save to DB
@@ -84,6 +90,7 @@ export async function POST(req: NextRequest) {
 
       return {
         id: a.account_id,
+        user_id: user.id,
         item_id: plaidLink.id,
         name: a.name,
         official_name: a.official_name || null,

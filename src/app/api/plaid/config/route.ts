@@ -6,9 +6,13 @@ import {
   persistPlaidEnv,
   setPlaidRuntimeCredentials,
 } from "@/lib/plaid";
+import { authenticateRequest } from "@/lib/auth/session";
 
-export async function GET() {
+export async function GET(req?: NextRequest) {
   try {
+    const auth = await authenticateRequest(req);
+    if (auth instanceof NextResponse) return auth;
+
     const isServerConfigured = isServerPlaidConfigured();
     const config = getPlaidConfig();
     const hasSecret = Boolean(config.secret && config.secret.trim());
@@ -40,6 +44,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await authenticateRequest(req);
+    if (auth instanceof NextResponse) return auth;
+
     const body = await req.json();
     const clientId = (body.clientId || "").trim();
     const secret = (body.secret || "").trim();

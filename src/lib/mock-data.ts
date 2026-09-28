@@ -1,11 +1,20 @@
 import { db } from "./db";
 import { Account, Transaction, PlaidLink } from "./db/types";
 
-export async function seedDemoData(force: boolean = false): Promise<void> {
+export async function seedDemoData(force: boolean = false, userId?: string): Promise<void> {
   await db.init();
 
-  const existingLinks = await db.getPlaidLinks();
-  const existingAccounts = await db.getAccounts();
+  let targetUserId = userId;
+  if (!targetUserId) {
+    const demoUser = await db.upsertUser({
+      email: "demo@egopfm.local",
+      name: "Demo Investor",
+    });
+    targetUserId = demoUser.id;
+  }
+
+  const existingLinks = await db.getPlaidLinks(targetUserId);
+  const existingAccounts = await db.getAccounts({ userId: targetUserId });
   const hasCompletePortfolio = existingAccounts.some(
     (a) => a.type === "investment" || a.type === "loan"
   );
@@ -16,18 +25,19 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
   }
 
   const demoLink: Omit<PlaidLink, "created_at" | "updated_at"> = {
-    id: "item_demo_1",
-    item_id: "demo_item_financial_portfolio",
+    id: `item_demo_${targetUserId}`,
+    item_id: `demo_item_${targetUserId}`,
     access_token: "access-demo-token",
     institution_id: "ins_demo_ego",
     institution_name: "Premier Financial Portfolio (Demo)",
     sync_cursor: "cursor_demo_complete",
     status: "good",
+    user_id: targetUserId,
   };
 
   await db.savePlaidLink(demoLink);
 
-  const demoAccounts: Omit<Account, "created_at" | "updated_at">[] = [
+  const rawDemoAccounts = [
     // 1. CASH & DEPOSITORY ASSETS
     {
       id: "acc_checking",
@@ -191,6 +201,12 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
     },
   ];
 
+  const demoAccounts: Omit<Account, "created_at" | "updated_at">[] = rawDemoAccounts.map((a) => ({
+    ...a,
+    id: `${a.id}_${targetUserId}`,
+    user_id: targetUserId,
+  }));
+
   await db.saveAccounts(demoAccounts);
 
   // Generate realistic transactions over recent days
@@ -201,7 +217,7 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
     return d.toISOString().split("T")[0];
   };
 
-  const demoTransactions: Omit<Transaction, "created_at" | "updated_at">[] = [
+  const rawDemoTransactions: Omit<Transaction, "created_at" | "updated_at">[] = [
     // Income / Paychecks
     {
       id: "tx_income_1",
@@ -480,6 +496,12 @@ export async function seedDemoData(force: boolean = false): Promise<void> {
       notes: "ETH validator staking yield",
     },
   ];
+
+  const demoTransactions: Omit<Transaction, "created_at" | "updated_at">[] = rawDemoTransactions.map((tx) => ({
+    ...tx,
+    id: `${tx.id}_${targetUserId}`,
+    account_id: `${tx.account_id}_${targetUserId}`,
+  }));
 
   await db.upsertTransactions(demoTransactions);
 }

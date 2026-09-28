@@ -12,6 +12,27 @@ import {
 import { GET, POST } from "../src/app/api/plaid/config/route";
 import { POST as createLinkTokenPost } from "../src/app/api/plaid/create-link-token/route";
 import { NextRequest } from "next/server";
+import { db } from "../src/lib/db";
+import { signSessionJwt } from "../src/lib/auth/session";
+
+async function getTestAuthHeaders(): Promise<Record<string, string>> {
+  await db.init();
+  const user = await db.upsertUser({
+    email: "plaid_test_runner@egopfm.local",
+    name: "Plaid Test Runner",
+  });
+  const jwt = await signSessionJwt({
+    userId: user.id,
+    email: user.email,
+    name: user.name,
+    image: null,
+    sessionId: "sess_plaid_test",
+    token: "tok_plaid_test",
+  });
+  return {
+    authorization: `Bearer ${jwt}`,
+  };
+}
 
 test("plaid runtime configuration & BYOK header parsing", async (t) => {
   const originalClientId = process.env.PLAID_CLIENT_ID;
@@ -108,10 +129,28 @@ test("plaid runtime configuration & BYOK header parsing", async (t) => {
 });
 
 test("/api/plaid/config endpoints", async (t) => {
+  await t.test("rejects unauthenticated requests with 401", async () => {
+    const unauthGet = await GET();
+    assert.equal(unauthGet.status, 401);
+
+    const unauthPost = await POST(
+      new NextRequest("http://localhost:3000/api/plaid/config", {
+        method: "POST",
+        body: JSON.stringify({ clientId: "id", secret: "sec", environment: "sandbox" }),
+      })
+    );
+    assert.equal(unauthPost.status, 401);
+  });
+
+  const authHeaders = await getTestAuthHeaders();
+
   await t.test("GET returns current configuration status and masked client ID", async () => {
     setPlaidRuntimeCredentials("6ab46ef6c23a71000cb88077", "dfe81cf778699d733234eb6398631b", "sandbox");
 
-    const response = await GET();
+    const req = new NextRequest("http://localhost:3000/api/plaid/config", {
+      headers: authHeaders,
+    });
+    const response = await GET(req);
     assert.equal(response.status, 200);
     const data = await response.json();
     assert.equal(data.serverConfigured, true);
@@ -123,6 +162,7 @@ test("/api/plaid/config endpoints", async (t) => {
   await t.test("POST rejects missing clientId", async () => {
     const req = new NextRequest("http://localhost:3000/api/plaid/config", {
       method: "POST",
+      headers: { ...authHeaders, "Content-Type": "application/json" },
       body: JSON.stringify({ clientId: "", secret: "sec", environment: "sandbox" }),
     });
 
@@ -135,6 +175,7 @@ test("/api/plaid/config endpoints", async (t) => {
   await t.test("POST rejects missing secret", async () => {
     const req = new NextRequest("http://localhost:3000/api/plaid/config", {
       method: "POST",
+      headers: { ...authHeaders, "Content-Type": "application/json" },
       body: JSON.stringify({ clientId: "id", secret: "", environment: "sandbox" }),
     });
 
@@ -147,6 +188,7 @@ test("/api/plaid/config endpoints", async (t) => {
   await t.test("POST rejects invalid environment", async () => {
     const req = new NextRequest("http://localhost:3000/api/plaid/config", {
       method: "POST",
+      headers: { ...authHeaders, "Content-Type": "application/json" },
       body: JSON.stringify({ clientId: "id", secret: "sec", environment: "invalid_env" }),
     });
 
@@ -161,6 +203,7 @@ test("/api/plaid/config endpoints", async (t) => {
 
     const req = new NextRequest("http://localhost:3000/api/plaid/config", {
       method: "POST",
+      headers: { ...authHeaders, "Content-Type": "application/json" },
       body: JSON.stringify({
         clientId: "byok_verification_test_id",
         secret: "byok_verification_test_secret",
@@ -184,7 +227,10 @@ test("/api/plaid/config endpoints", async (t) => {
     delete process.env.PLAID_CLIENT_ID;
     delete process.env.PLAID_SECRET;
 
-    const response = await GET();
+    const req = new NextRequest("http://localhost:3000/api/plaid/config", {
+      headers: authHeaders,
+    });
+    const response = await GET(req);
     assert.equal(response.status, 200);
     const data = await response.json();
     assert.equal(data.serverConfigured, false);
@@ -267,13 +313,23 @@ test("client-plaid server env detection & remembering status", async (t) => {
 });
 
 test("/api/plaid/create-link-token BYOK support", async (t) => {
-  await t.test("returns 400 when no headers and no server env configured", async () => {
+  await t.test("rejects unauthenticated request with 401", async () => {
+    const req = new NextRequest("http://localhost:3000/api/plaid/create-link-token", {
+      method: "POST",
+    });
+    const response = await createLinkTokenPost(req);
+    assert.equal(response.status, 401);
+  });
+
+  await t.test("returns 400 when authenticated but no headers and no server env configured", async () => {
     setPlaidRuntimeCredentials("", "", "sandbox");
     delete process.env.PLAID_CLIENT_ID;
     delete process.env.PLAID_SECRET;
 
+    const authHeaders = await getTestAuthHeaders();
     const req = new NextRequest("http://localhost:3000/api/plaid/create-link-token", {
       method: "POST",
+      headers: authHeaders,
     });
 
     const response = await createLinkTokenPost(req);

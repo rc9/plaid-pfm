@@ -10,9 +10,15 @@ import {
   createPasskeyRegistrationOptions,
   createPasskeyAuthenticationOptions,
 } from "../src/lib/auth/passkey";
-import { signSessionJwt, verifySessionJwt } from "../src/lib/auth/session";
+import {
+  signSessionJwt,
+  verifySessionJwt,
+  getAuthenticatedUser,
+  authenticateRequest,
+} from "../src/lib/auth/session";
 import { setDownloadedOnPhoneOverride } from "../src/lib/pwa";
 import { pwaStorage } from "../src/lib/pwa-storage";
+import { NextResponse } from "next/server";
 
 // Setup browser globals for test environment
 class MockIDBRequest {
@@ -265,6 +271,69 @@ test("SQLite Adapter - Auth, Users & Passkeys", async (t) => {
     const deletedSession = await adapter.getSessionByToken(token);
     assert.equal(deletedSession, null);
   });
+
+  await t.test("Account scoping and data isolation by user (SQLite)", async () => {
+    const userA = await adapter.upsertUser({ email: "user_a@egopfm.local", name: "User A" });
+    const userB = await adapter.upsertUser({ email: "user_b@egopfm.local", name: "User B" });
+
+    // Save accounts for user A
+    await adapter.saveAccounts([
+      {
+        id: "acc_sqlite_a_1",
+        user_id: userA.id,
+        item_id: null,
+        name: "User A Checking",
+        official_name: "User A Checking Account",
+        mask: "1111",
+        type: "depository",
+        subtype: "checking",
+        current_balance: 5000,
+        available_balance: 5000,
+        limit_amount: null,
+        iso_currency_code: "USD",
+        color_gradient: null,
+      },
+    ]);
+
+    // Save accounts for user B
+    await adapter.saveAccounts([
+      {
+        id: "acc_sqlite_b_1",
+        user_id: userB.id,
+        item_id: null,
+        name: "User B Savings",
+        official_name: "User B Savings Account",
+        mask: "2222",
+        type: "depository",
+        subtype: "savings",
+        current_balance: 12000,
+        available_balance: 12000,
+        limit_amount: null,
+        iso_currency_code: "USD",
+        color_gradient: null,
+      },
+    ]);
+
+    // User A can only get User A accounts
+    const aAccounts = await adapter.getAccounts({ userId: userA.id });
+    assert.equal(aAccounts.length, 1);
+    assert.equal(aAccounts[0].id, "acc_sqlite_a_1");
+    assert.equal(aAccounts[0].user_id, userA.id);
+
+    // User B can only get User B accounts
+    const bAccounts = await adapter.getAccounts({ userId: userB.id });
+    assert.equal(bAccounts.length, 1);
+    assert.equal(bAccounts[0].id, "acc_sqlite_b_1");
+    assert.equal(bAccounts[0].user_id, userB.id);
+
+    // getAccount with userId check
+    const aSingle = await adapter.getAccount("acc_sqlite_a_1", userA.id);
+    assert.ok(aSingle);
+    assert.equal(aSingle?.id, "acc_sqlite_a_1");
+
+    const aSingleByB = await adapter.getAccount("acc_sqlite_a_1", userB.id);
+    assert.equal(aSingleByB, null); // User B cannot access User A's account
+  });
 });
 
 test("PostgreSQL Adapter - Auth, Users & Passkeys", async (t) => {
@@ -364,6 +433,144 @@ test("PostgreSQL Adapter - Auth, Users & Passkeys", async (t) => {
     await adapter.deleteSession(token);
     const deleted = await adapter.getSessionByToken(token);
     assert.equal(deleted, null);
+  });
+
+  await t.test("Account scoping and data isolation by user (PostgreSQL)", async () => {
+    const userA = await adapter.upsertUser({ email: "pg_user_a@egopfm.local", name: "PG User A" });
+    const userB = await adapter.upsertUser({ email: "pg_user_b@egopfm.local", name: "PG User B" });
+
+    // Save accounts for user A
+    await adapter.saveAccounts([
+      {
+        id: "acc_pg_a_1",
+        user_id: userA.id,
+        item_id: null,
+        name: "PG User A Checking",
+        official_name: "PG User A Checking Account",
+        mask: "3333",
+        type: "depository",
+        subtype: "checking",
+        current_balance: 7500,
+        available_balance: 7500,
+        limit_amount: null,
+        iso_currency_code: "USD",
+        color_gradient: null,
+      },
+    ]);
+
+    // Save accounts for user B
+    await adapter.saveAccounts([
+      {
+        id: "acc_pg_b_1",
+        user_id: userB.id,
+        item_id: null,
+        name: "PG User B Savings",
+        official_name: "PG User B Savings Account",
+        mask: "4444",
+        type: "depository",
+        subtype: "savings",
+        current_balance: 15000,
+        available_balance: 15000,
+        limit_amount: null,
+        iso_currency_code: "USD",
+        color_gradient: null,
+      },
+    ]);
+
+    // User A can only get User A accounts
+    const aAccounts = await adapter.getAccounts({ userId: userA.id });
+    assert.equal(aAccounts.length, 1);
+    assert.equal(aAccounts[0].id, "acc_pg_a_1");
+    assert.equal(aAccounts[0].user_id, userA.id);
+
+    // User B can only get User B accounts
+    const bAccounts = await adapter.getAccounts({ userId: userB.id });
+    assert.equal(bAccounts.length, 1);
+    assert.equal(bAccounts[0].id, "acc_pg_b_1");
+    assert.equal(bAccounts[0].user_id, userB.id);
+
+    // getAccount with userId check
+    const aSingle = await adapter.getAccount("acc_pg_a_1", userA.id);
+    assert.ok(aSingle);
+    assert.equal(aSingle?.id, "acc_pg_a_1");
+
+    const aSingleByB = await adapter.getAccount("acc_pg_a_1", userB.id);
+    assert.equal(aSingleByB, null); // User B cannot access User A's account
+  });
+});
+
+test("Backend Request Authentication & Token Verification (authenticateRequest)", async (t) => {
+  const TEST_DATABASE_URL =
+    process.env.POSTGRES_URL ||
+    process.env.DATABASE_URL ||
+    "postgresql://postgres:postgres@localhost:5432/plaid_pfm?schema=public";
+  const adapter = new PrismaPostgresAdapter(TEST_DATABASE_URL);
+  await adapter.init();
+
+  const user = await adapter.upsertUser({
+    email: "auth_guard_tester@egopfm.local",
+    name: "Auth Guard Tester",
+  });
+
+  const validJwt = await signSessionJwt({
+    userId: user.id,
+    email: user.email,
+    name: user.name,
+    image: null,
+    sessionId: "sess_guard_test",
+    token: "tok_guard_test",
+  });
+
+  await t.test("rejects request without authentication with 401", async () => {
+    const req = new Request("http://localhost:3000/api/accounts");
+    const result = await authenticateRequest(req);
+    assert.ok(result instanceof NextResponse);
+    assert.equal(result.status, 401);
+  });
+
+  await t.test("authenticates request with valid Bearer JWT header", async () => {
+    const req = new Request("http://localhost:3000/api/accounts", {
+      headers: {
+        authorization: `Bearer ${validJwt}`,
+      },
+    });
+    const result = await authenticateRequest(req);
+    assert.ok(!(result instanceof NextResponse));
+    assert.equal(result.user.id, user.id);
+    assert.equal(result.user.email, user.email);
+  });
+
+  await t.test("authenticates request with x-auth-token header", async () => {
+    const req = new Request("http://localhost:3000/api/accounts", {
+      headers: {
+        "x-auth-token": validJwt,
+      },
+    });
+    const result = await authenticateRequest(req);
+    assert.ok(!(result instanceof NextResponse));
+    assert.equal(result.user.id, user.id);
+  });
+
+  await t.test("authenticates request with cookie header", async () => {
+    const req = new Request("http://localhost:3000/api/accounts", {
+      headers: {
+        cookie: `ego_session=${validJwt}`,
+      },
+    });
+    const result = await authenticateRequest(req);
+    assert.ok(!(result instanceof NextResponse));
+    assert.equal(result.user.id, user.id);
+  });
+
+  await t.test("rejects tampered or invalid JWT with 401", async () => {
+    const req = new Request("http://localhost:3000/api/accounts", {
+      headers: {
+        authorization: `Bearer ${validJwt}invalid`,
+      },
+    });
+    const result = await authenticateRequest(req);
+    assert.ok(result instanceof NextResponse);
+    assert.equal(result.status, 401);
   });
 });
 

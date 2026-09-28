@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { TransactionFilters } from "@/lib/db/types";
+import { authenticateRequest } from "@/lib/auth/session";
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await authenticateRequest(req);
+    if (auth instanceof NextResponse) return auth;
+    const { user } = auth;
+
     const { searchParams } = new URL(req.url);
 
     const filters: TransactionFilters = {
+      userId: user.id,
       accountId: searchParams.get("accountId") || undefined,
       accountType: searchParams.get("accountType") || undefined,
       search: searchParams.get("search") || undefined,
