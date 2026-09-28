@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticateRequest } from "@/lib/auth/session";
+import { requireAuth } from "@/lib/auth/session";
+import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 import { db } from "@/lib/db";
 
 export async function GET(req: NextRequest) {
   try {
-    const auth = await authenticateRequest(req);
-    if (auth instanceof NextResponse) return auth;
-    const { user } = auth;
+    const { user } = await requireAuth(req);
 
     const passkeys = await db.getPasskeysByUserId(user.id);
     const sanitized = passkeys.map((p) => ({
@@ -20,6 +19,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ passkeys: sanitized });
   } catch (err: any) {
+    if (isUnauthorizedError(err)) return toUnauthorizedResponse(err);
     console.error("[API] GET /api/auth/passkey/credentials error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
@@ -27,9 +27,7 @@ export async function GET(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const auth = await authenticateRequest(req);
-    if (auth instanceof NextResponse) return auth;
-    const { user } = auth;
+    const { user } = await requireAuth(req);
 
     const { searchParams } = new URL(req.url);
     let id = searchParams.get("id");
@@ -50,6 +48,7 @@ export async function DELETE(req: NextRequest) {
     await db.deletePasskey(id, user.id);
     return NextResponse.json({ success: true });
   } catch (err: any) {
+    if (isUnauthorizedError(err)) return toUnauthorizedResponse(err);
     console.error("[API] DELETE /api/auth/passkey/credentials error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

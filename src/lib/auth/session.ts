@@ -191,16 +191,19 @@ export async function getAuthenticatedUser(
   }
 }
 
-export async function authenticateRequest(
+export class UnauthorizedError extends Error {
+  constructor(message = "Unauthorized: Valid authentication token is required") {
+    super(message);
+    this.name = "UnauthorizedError";
+  }
+}
+
+export async function requireAuth(
   req?: Request
-): Promise<{ user: User; session: Session } | import("next/server").NextResponse> {
+): Promise<{ user: User; session: Session }> {
   const auth = await getAuthenticatedUser(req);
   if (!auth?.user) {
-    const { NextResponse } = await import("next/server");
-    return NextResponse.json(
-      { error: "Unauthorized: Valid authentication token is required" },
-      { status: 401 }
-    );
+    throw new UnauthorizedError();
   }
   return auth;
 }

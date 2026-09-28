@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { seedDemoData } from "@/lib/mock-data";
-import { authenticateRequest } from "@/lib/auth/session";
+import { requireAuth } from "@/lib/auth/session";
+import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await authenticateRequest(req);
-    if (auth instanceof NextResponse) return auth;
-    const { user } = auth;
+    const { user } = await requireAuth(req);
 
     let force = true;
     try {
@@ -21,6 +20,7 @@ export async function POST(req: NextRequest) {
     await seedDemoData(force, user.id);
     return NextResponse.json({ success: true, message: "Demo data seeded successfully!" });
   } catch (error: any) {
+    if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
     console.error("Failed to seed demo data:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

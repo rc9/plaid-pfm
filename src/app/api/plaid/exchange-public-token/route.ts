@@ -7,13 +7,12 @@ import {
 } from "@/lib/plaid";
 import { db } from "@/lib/db";
 import { Account, Transaction } from "@/lib/db/types";
-import { authenticateRequest } from "@/lib/auth/session";
+import { requireAuth } from "@/lib/auth/session";
+import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await authenticateRequest(req);
-    if (auth instanceof NextResponse) return auth;
-    const { user } = auth;
+    const { user } = await requireAuth(req);
 
     const credentials = getPlaidCredentialsFromRequest(req);
     if (!credentials) {
@@ -143,6 +142,7 @@ export async function POST(req: NextRequest) {
       syncedTransactions: syncRes.added.length,
     });
   } catch (error: any) {
+    if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
     console.error("Error exchanging token:", error?.response?.data || error.message);
     return NextResponse.json(
       { error: error?.response?.data?.error_message || error.message || "Failed to exchange token" },

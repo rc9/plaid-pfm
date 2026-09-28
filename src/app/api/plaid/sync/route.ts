@@ -2,13 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { syncPlaidTransactions, fetchPlaidAccounts, getPlaidCredentialsFromRequest } from "@/lib/plaid";
 import { db } from "@/lib/db";
 import { Transaction } from "@/lib/db/types";
-import { authenticateRequest } from "@/lib/auth/session";
+import { requireAuth } from "@/lib/auth/session";
+import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await authenticateRequest(req);
-    if (auth instanceof NextResponse) return auth;
-    const { user } = auth;
+    const { user } = await requireAuth(req);
 
     const credentials = getPlaidCredentialsFromRequest(req);
     if (!credentials) {
@@ -110,6 +109,7 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (error: any) {
+    if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
     console.error("Sync failed:", error);
     return NextResponse.json({ error: error.message || "Sync failed" }, { status: 500 });
   }

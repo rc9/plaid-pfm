@@ -14,8 +14,14 @@ import {
   signSessionJwt,
   verifySessionJwt,
   getAuthenticatedUser,
-  authenticateRequest,
+  requireAuth,
+  UnauthorizedError,
 } from "../src/lib/auth/session";
+import {
+  isUnauthorizedError,
+  toUnauthorizedResponse,
+  handleAuthError,
+} from "../src/lib/auth/http";
 import { setDownloadedOnPhoneOverride } from "../src/lib/pwa";
 import { pwaStorage } from "../src/lib/pwa-storage";
 import { NextResponse } from "next/server";
@@ -499,7 +505,7 @@ test("PostgreSQL Adapter - Auth, Users & Passkeys", async (t) => {
   });
 });
 
-test("Backend Request Authentication & Token Verification (authenticateRequest)", async (t) => {
+test("Backend Request Authentication & Token Verification (requireAuth & HTTP auth helpers)", async (t) => {
   const TEST_DATABASE_URL =
     process.env.POSTGRES_URL ||
     process.env.DATABASE_URL ||
@@ -521,11 +527,17 @@ test("Backend Request Authentication & Token Verification (authenticateRequest)"
     token: "tok_guard_test",
   });
 
-  await t.test("rejects request without authentication with 401", async () => {
+  await t.test("requireAuth throws UnauthorizedError without authentication, and toUnauthorizedResponse produces 401", async () => {
     const req = new Request("http://localhost:3000/api/accounts");
-    const result = await authenticateRequest(req);
-    assert.ok(result instanceof NextResponse);
-    assert.equal(result.status, 401);
+    await assert.rejects(async () => {
+      await requireAuth(req);
+    }, (err: unknown) => {
+      assert.ok(isUnauthorizedError(err));
+      assert.ok(err instanceof UnauthorizedError);
+      const res = toUnauthorizedResponse(err);
+      assert.equal(res.status, 401);
+      return true;
+    });
   });
 
   await t.test("authenticates request with valid Bearer JWT header", async () => {
@@ -534,8 +546,7 @@ test("Backend Request Authentication & Token Verification (authenticateRequest)"
         authorization: `Bearer ${validJwt}`,
       },
     });
-    const result = await authenticateRequest(req);
-    assert.ok(!(result instanceof NextResponse));
+    const result = await requireAuth(req);
     assert.equal(result.user.id, user.id);
     assert.equal(result.user.email, user.email);
   });
@@ -546,8 +557,7 @@ test("Backend Request Authentication & Token Verification (authenticateRequest)"
         "x-auth-token": validJwt,
       },
     });
-    const result = await authenticateRequest(req);
-    assert.ok(!(result instanceof NextResponse));
+    const result = await requireAuth(req);
     assert.equal(result.user.id, user.id);
   });
 
@@ -557,20 +567,24 @@ test("Backend Request Authentication & Token Verification (authenticateRequest)"
         cookie: `ego_session=${validJwt}`,
       },
     });
-    const result = await authenticateRequest(req);
-    assert.ok(!(result instanceof NextResponse));
+    const result = await requireAuth(req);
     assert.equal(result.user.id, user.id);
   });
 
-  await t.test("rejects tampered or invalid JWT with 401", async () => {
+  await t.test("rejects tampered or invalid JWT with UnauthorizedError", async () => {
     const req = new Request("http://localhost:3000/api/accounts", {
       headers: {
         authorization: `Bearer ${validJwt}invalid`,
       },
     });
-    const result = await authenticateRequest(req);
-    assert.ok(result instanceof NextResponse);
-    assert.equal(result.status, 401);
+    await assert.rejects(async () => {
+      await requireAuth(req);
+    }, (err: unknown) => {
+      assert.ok(isUnauthorizedError(err));
+      const res = toUnauthorizedResponse(err);
+      assert.equal(res.status, 401);
+      return true;
+    });
   });
 });
 

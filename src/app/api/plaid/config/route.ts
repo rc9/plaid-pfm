@@ -6,12 +6,12 @@ import {
   persistPlaidEnv,
   setPlaidRuntimeCredentials,
 } from "@/lib/plaid";
-import { authenticateRequest } from "@/lib/auth/session";
+import { requireAuth } from "@/lib/auth/session";
+import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 
 export async function GET(req?: NextRequest) {
   try {
-    const auth = await authenticateRequest(req);
-    if (auth instanceof NextResponse) return auth;
+    await requireAuth(req);
 
     const isServerConfigured = isServerPlaidConfigured();
     const config = getPlaidConfig();
@@ -35,6 +35,7 @@ export async function GET(req?: NextRequest) {
       hasSecret,
     });
   } catch (error: any) {
+    if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
     return NextResponse.json(
       { error: error?.message || "Failed to load Plaid configuration" },
       { status: 500 }
@@ -44,8 +45,7 @@ export async function GET(req?: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await authenticateRequest(req);
-    if (auth instanceof NextResponse) return auth;
+    await requireAuth(req);
 
     const body = await req.json();
     const clientId = (body.clientId || "").trim();
@@ -116,6 +116,7 @@ export async function POST(req: NextRequest) {
       message: "Plaid credentials verified successfully!",
     });
   } catch (error: any) {
+    if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
     console.error("Error setting up Plaid:", error);
     return NextResponse.json(
       { error: error?.message || "Failed to update Plaid credentials." },
