@@ -27,14 +27,3 @@ export function toUnauthorizedResponse(error?: unknown): NextResponse {
 
   return NextResponse.json({ error: message }, { status: 401 });
 }
-
-/**
- * Convenience helper that checks if an error is an UnauthorizedError and transforms it
- * into a 401 NextResponse, or returns null if it is not an authentication error.
- */
-export function handleAuthError(error: unknown): NextResponse | null {
-  if (isUnauthorizedError(error)) {
-    return toUnauthorizedResponse(error);
-  }
-  return null;
-}
