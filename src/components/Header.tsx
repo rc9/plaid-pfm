@@ -28,6 +28,11 @@ export function Header({ onRefresh, databaseType }: HeaderProps) {
   const [isConfigured, setIsConfigured] = useState<boolean>(false);
 
   useEffect(() => {
+    if (!user) {
+      setIsConfigured(false);
+      return;
+    }
+
     setIsConfigured(isPlaidConfiguredLocally());
 
     async function updateStatus() {
@@ -42,7 +47,7 @@ export function Header({ onRefresh, databaseType }: HeaderProps) {
     const handleChange = () => updateStatus();
     window.addEventListener(PLAID_CONFIG_EVENT, handleChange);
     return () => window.removeEventListener(PLAID_CONFIG_EVENT, handleChange);
-  }, []);
+  }, [user]);
 
   const handleSync = async () => {
     try {
@@ -106,53 +111,57 @@ export function Header({ onRefresh, databaseType }: HeaderProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={() => setIsPlaidDialogOpen(true)}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card ${
-              isConfigured
-                ? "text-white/80 hover:text-white"
-                : "text-amber-300 bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20"
-            } text-xs font-medium active:scale-95 transition-all`}
-            title={
-              isConfigured
-                ? "Plaid credentials configured - Click to manage settings"
-                : "Configure Plaid API credentials via dialog"
-            }
-          >
-            {isConfigured ? (
-              <>
-                <Settings className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Plaid Settings</span>
-              </>
-            ) : (
-              <>
-                <KeyRound className="w-3.5 h-3.5 text-amber-400" />
-                <span>Plaid Setup</span>
-              </>
-            )}
-          </button>
+          {user && (
+            <>
+              <button
+                onClick={() => setIsPlaidDialogOpen(true)}
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card ${
+                  isConfigured
+                    ? "text-white/80 hover:text-white"
+                    : "text-amber-300 bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20"
+                } text-xs font-medium active:scale-95 transition-all`}
+                title={
+                  isConfigured
+                    ? "Plaid credentials configured - Click to manage settings"
+                    : "Configure Plaid API credentials via dialog"
+                }
+              >
+                {isConfigured ? (
+                  <>
+                    <Settings className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Plaid Settings</span>
+                  </>
+                ) : (
+                  <>
+                    <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Plaid Setup</span>
+                  </>
+                )}
+              </button>
 
-          <button
-            onClick={handleSeed}
-            disabled={seeding}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card text-white/80 hover:text-white text-xs font-medium hover:bg-white/10 active:scale-95 transition-all disabled:opacity-50"
-            title="Seed complete portfolio (assets, investments, mortgages, loans, cards)"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>{seeding ? "Loading..." : "Seed Demo"}</span>
-          </button>
+              <button
+                onClick={handleSeed}
+                disabled={seeding}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card text-white/80 hover:text-white text-xs font-medium hover:bg-white/10 active:scale-95 transition-all disabled:opacity-50"
+                title="Seed complete portfolio (assets, investments, mortgages, loans, cards)"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                <span>{seeding ? "Loading..." : "Seed Demo"}</span>
+              </button>
 
-          <button
-            onClick={handleSync}
-            disabled={syncing}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card text-white/80 hover:text-white text-xs font-medium hover:bg-white/10 active:scale-95 transition-all disabled:opacity-50"
-            title="Sync latest transactions from Plaid"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${syncing ? "animate-spin" : ""}`} />
-            <span>{syncing ? "Syncing..." : "Sync"}</span>
-          </button>
+              <button
+                onClick={handleSync}
+                disabled={syncing}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card text-white/80 hover:text-white text-xs font-medium hover:bg-white/10 active:scale-95 transition-all disabled:opacity-50"
+                title="Sync latest transactions from Plaid"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${syncing ? "animate-spin" : ""}`} />
+                <span>{syncing ? "Syncing..." : "Sync"}</span>
+              </button>
 
-          <PlaidLinkButton onSuccess={onRefresh} />
+              <PlaidLinkButton onSuccess={onRefresh} />
+            </>
+          )}
 
           <button
             onClick={() => setIsAuthDialogOpen(true)}

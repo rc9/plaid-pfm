@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { usePlaidLink, PlaidLinkOnSuccess } from "react-plaid-link";
 import { Plus, RefreshCw } from "lucide-react";
 import { PlaidSetupDialog } from "./PlaidSetupDialog";
+import { useAuth } from "@/context/AuthContext";
 import {
   fetchWithPlaidAuth,
   getClientPlaidConfig,
@@ -22,6 +23,7 @@ export function PlaidLinkButton({
   onSuccess,
   className = "",
 }: PlaidLinkButtonProps) {
+  const { user } = useAuth();
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -62,6 +64,12 @@ export function PlaidLinkButton({
   }, [fetchLinkToken]);
 
   useEffect(() => {
+    if (!user) {
+      setIsConfigured(false);
+      setToken(null);
+      return;
+    }
+
     setIsConfigured(isPlaidConfiguredLocally());
     refreshPlaidStatus();
 
@@ -73,7 +81,7 @@ export function PlaidLinkButton({
     return () => {
       window.removeEventListener(PLAID_CONFIG_EVENT, handleConfigChange);
     };
-  }, [refreshPlaidStatus]);
+  }, [user, refreshPlaidStatus]);
 
   const handlePlaidSuccess = useCallback<PlaidLinkOnSuccess>(
     async (public_token, metadata) => {
@@ -127,6 +135,10 @@ export function PlaidLinkButton({
       fetchLinkToken();
     }
   };
+
+  if (!user) {
+    return null;
+  }
 
   return (
     <div className="flex items-center gap-1.5">

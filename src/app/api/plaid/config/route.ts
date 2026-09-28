@@ -6,9 +6,13 @@ import {
   persistPlaidEnv,
   setPlaidRuntimeCredentials,
 } from "@/lib/plaid";
+import { requireAuth } from "@/lib/auth/session";
+import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 
-export async function GET() {
+export async function GET(req?: NextRequest) {
   try {
+    await requireAuth(req);
+
     const isServerConfigured = isServerPlaidConfigured();
     const config = getPlaidConfig();
     const hasSecret = Boolean(config.secret && config.secret.trim());
@@ -31,6 +35,7 @@ export async function GET() {
       hasSecret,
     });
   } catch (error: any) {
+    if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
     return NextResponse.json(
       { error: error?.message || "Failed to load Plaid configuration" },
       { status: 500 }
@@ -40,6 +45,8 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    await requireAuth(req);
+
     const body = await req.json();
     const clientId = (body.clientId || "").trim();
     const secret = (body.secret || "").trim();
@@ -109,6 +116,7 @@ export async function POST(req: NextRequest) {
       message: "Plaid credentials verified successfully!",
     });
   } catch (error: any) {
+    if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
     console.error("Error setting up Plaid:", error);
     return NextResponse.json(
       { error: error?.message || "Failed to update Plaid credentials." },

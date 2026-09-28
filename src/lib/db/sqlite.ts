@@ -52,8 +52,18 @@ export class SqliteAdapter implements DatabaseAdapter {
     const db = this.getDb();
 
     db.exec(`
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        name TEXT,
+        image TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
       CREATE TABLE IF NOT EXISTS plaid_links (
         id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
         access_token TEXT NOT NULL,
         item_id TEXT NOT NULL UNIQUE,
         institution_id TEXT,
@@ -62,12 +72,15 @@ export class SqliteAdapter implements DatabaseAdapter {
         status TEXT NOT NULL DEFAULT 'good',
         client_id TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
+      CREATE INDEX IF NOT EXISTS idx_plaid_links_user ON plaid_links(user_id);
 
       CREATE TABLE IF NOT EXISTS accounts (
         id TEXT PRIMARY KEY,
-        item_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        item_id TEXT,
         name TEXT NOT NULL,
         official_name TEXT,
         mask TEXT,
@@ -80,8 +93,10 @@ export class SqliteAdapter implements DatabaseAdapter {
         color_gradient TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
         FOREIGN KEY (item_id) REFERENCES plaid_links(id) ON DELETE CASCADE
       );
+      CREATE INDEX IF NOT EXISTS idx_account_user ON accounts(user_id);
 
       CREATE TABLE IF NOT EXISTS transactions (
         id TEXT PRIMARY KEY,
@@ -105,15 +120,6 @@ export class SqliteAdapter implements DatabaseAdapter {
       CREATE INDEX IF NOT EXISTS idx_tx_account ON transactions(account_id);
       CREATE INDEX IF NOT EXISTS idx_tx_date ON transactions(date DESC);
       CREATE INDEX IF NOT EXISTS idx_tx_category ON transactions(category);
-
-      CREATE TABLE IF NOT EXISTS users (
-        id TEXT PRIMARY KEY,
-        email TEXT NOT NULL UNIQUE,
-        name TEXT,
-        image TEXT,
-        created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-      );
 
       CREATE TABLE IF NOT EXISTS passkey_credentials (
         id TEXT PRIMARY KEY,
@@ -143,38 +149,19 @@ export class SqliteAdapter implements DatabaseAdapter {
       CREATE INDEX IF NOT EXISTS idx_session_user ON sessions(user_id);
     `);
 
-    try {
-      db.exec("ALTER TABLE plaid_links ADD COLUMN user_id TEXT;");
-    } catch {
-      // Column may already exist
-    }
-
-
-    // Ensure client_id column exists for existing tables
-    try {
-      const pragma = db.prepare("PRAGMA table_info(plaid_links)").all() as any[];
-      const hasClientId = pragma.some((col) => col.name === "client_id");
-      if (!hasClientId) {
-        db.exec("ALTER TABLE plaid_links ADD COLUMN client_id TEXT;");
-      }
-    } catch {
-      // column already exists
-    }
-
     this.initialized = true;
   }
 
-  async getPlaidLinks(): Promise<PlaidLink[]> {
+  async getPlaidLinks(userId: string): Promise<PlaidLink[]> {
     await this.init();
     const db = this.getDb();
-    const rows = db.prepare("SELECT * FROM plaid_links ORDER BY created_at DESC").all() as PlaidLink[];
-    return rows;
+    return db.prepare("SELECT * FROM plaid_links WHERE user_id = ? ORDER BY created_at DESC").all(userId) as PlaidLink[];
   }
 
-  async getPlaidLink(id: string): Promise<PlaidLink | null> {
+  async getPlaidLink(id: string, userId: string): Promise<PlaidLink | null> {
     await this.init();
     const db = this.getDb();
-    const row = db.prepare("SELECT * FROM plaid_links WHERE id = ? OR item_id = ?").get(id, id) as PlaidLink | undefined;
+    const row = db.prepare("SELECT * FROM plaid_links WHERE user_id = ? AND (id = ? OR item_id = ?)").get(userId, id, id) as PlaidLink | undefined;
     return row || null;
   }
 
@@ -184,19 +171,20 @@ export class SqliteAdapter implements DatabaseAdapter {
     const now = new Date().toISOString();
 
     db.prepare(`
-      INSERT INTO plaid_links (id, access_token, item_id, institution_id, institution_name, sync_cursor, status, client_id, user_id, created_at, updated_at)
+      INSERT INTO plaid_links (id, user_id, access_token, item_id, institution_id, institution_name, sync_cursor, status, client_id, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
+        user_id = excluded.user_id,
         access_token = excluded.access_token,
         institution_id = excluded.institution_id,
         institution_name = excluded.institution_name,
         sync_cursor = excluded.sync_cursor,
         status = excluded.status,
         client_id = excluded.client_id,
-        user_id = COALESCE(excluded.user_id, plaid_links.user_id),
         updated_at = excluded.updated_at
     `).run(
       link.id,
+      link.user_id,
       link.access_token,
       link.item_id,
       link.institution_id || null,
@@ -204,12 +192,11 @@ export class SqliteAdapter implements DatabaseAdapter {
       link.sync_cursor || null,
       link.status || "good",
       link.client_id || null,
-      link.user_id || null,
       now,
       now
     );
 
-    return (await this.getPlaidLink(link.id))!;
+    return (await this.getPlaidLink(link.id, link.user_id))!;
   }
 
   async updatePlaidLinkCursor(itemId: string, cursor: string): Promise<void> {
@@ -222,12 +209,13 @@ export class SqliteAdapter implements DatabaseAdapter {
     `).run(cursor, itemId, itemId);
   }
 
-  async deletePlaidLink(id: string): Promise<void> {
+  async deletePlaidLink(id: string, userId: string): Promise<void> {
     await this.init();
     const db = this.getDb();
     
     // Find all account IDs belonging to this link
-    const accounts = db.prepare("SELECT id FROM accounts WHERE item_id = ? OR item_id IN (SELECT id FROM plaid_links WHERE item_id = ?)").all(id, id) as { id: string }[];
+    const query = "SELECT id FROM accounts WHERE (item_id = ? OR item_id IN (SELECT id FROM plaid_links WHERE item_id = ?)) AND user_id = ?";
+    const accounts = db.prepare(query).all(id, id, userId) as { id: string }[];
     const accountIds = accounts.map((a) => a.id);
 
     if (accountIds.length > 0) {
@@ -236,23 +224,25 @@ export class SqliteAdapter implements DatabaseAdapter {
       db.prepare(`DELETE FROM accounts WHERE id IN (${placeholders})`).run(...accountIds);
     }
 
-    db.prepare("DELETE FROM plaid_links WHERE id = ? OR item_id = ?").run(id, id);
+    db.prepare("DELETE FROM plaid_links WHERE user_id = ? AND (id = ? OR item_id = ?)").run(userId, id, id);
   }
 
-
-  async getAccounts(itemId?: string): Promise<Account[]> {
+  async getAccounts(filter: { userId: string; itemId?: string }): Promise<Account[]> {
     await this.init();
     const db = this.getDb();
-    if (itemId) {
-      return db.prepare("SELECT * FROM accounts WHERE item_id = ? ORDER BY type, name").all(itemId) as Account[];
+    const conditions: string[] = ["user_id = ?"];
+    const params: any[] = [filter.userId];
+    if (filter.itemId) {
+      conditions.push("item_id = ?");
+      params.push(filter.itemId);
     }
-    return db.prepare("SELECT * FROM accounts ORDER BY type, name").all() as Account[];
+    return db.prepare(`SELECT * FROM accounts WHERE ${conditions.join(" AND ")} ORDER BY type, name`).all(...params) as Account[];
   }
 
-  async getAccount(id: string): Promise<Account | null> {
+  async getAccount(id: string, userId: string): Promise<Account | null> {
     await this.init();
     const db = this.getDb();
-    const row = db.prepare("SELECT * FROM accounts WHERE id = ?").get(id) as Account | undefined;
+    const row = db.prepare("SELECT * FROM accounts WHERE id = ? AND user_id = ?").get(id, userId) as Account | undefined;
     return row || null;
   }
 
@@ -263,9 +253,10 @@ export class SqliteAdapter implements DatabaseAdapter {
     const now = new Date().toISOString();
 
     const insertStmt = db.prepare(`
-      INSERT INTO accounts (id, item_id, name, official_name, mask, type, subtype, current_balance, available_balance, limit_amount, iso_currency_code, color_gradient, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO accounts (id, user_id, item_id, name, official_name, mask, type, subtype, current_balance, available_balance, limit_amount, iso_currency_code, color_gradient, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
+        user_id = excluded.user_id,
         item_id = excluded.item_id,
         name = excluded.name,
         official_name = excluded.official_name,
@@ -280,19 +271,31 @@ export class SqliteAdapter implements DatabaseAdapter {
         updated_at = excluded.updated_at
     `);
 
-    // Fetch existing accounts to detect duplicates by mask and name
+    // Fetch existing accounts to detect duplicates by user_id, mask and name
     const existingAccounts = db.prepare("SELECT * FROM accounts").all() as Account[];
+
+    // Ensure fallback user exists if any account has missing user_id
+    let defaultUserId: string | null = null;
+    if (accounts.some((a) => !a.user_id)) {
+      const demoUser = await this.upsertUser({
+        email: "demo@egopfm.local",
+        name: "Demo Investor",
+      });
+      defaultUserId = demoUser.id;
+    }
 
     const insertMany = db.transaction((accts: Omit<Account, "created_at" | "updated_at">[]) => {
       for (let i = 0; i < accts.length; i++) {
         const a = { ...accts[i] };
+        const resolvedUserId = a.user_id || defaultUserId!;
 
-        // If an existing account matches mask, name, and type but has a different ID,
+        // If an existing account matches user_id, mask, name, and type but has a different ID,
         // reuse the existing ID so existing transactions remain linked and data is overridden in place
         if (a.mask) {
           const duplicate = existingAccounts.find(
             (ea) =>
               ea.id !== a.id &&
+              ea.user_id === resolvedUserId &&
               ea.mask === a.mask &&
               ea.name.trim().toLowerCase() === a.name.trim().toLowerCase() &&
               ea.type.toLowerCase() === a.type.toLowerCase()
@@ -305,7 +308,8 @@ export class SqliteAdapter implements DatabaseAdapter {
         const gradient = a.color_gradient || GRADIENT_PALETTES[i % GRADIENT_PALETTES.length];
         insertStmt.run(
           a.id,
-          a.item_id,
+          resolvedUserId,
+          a.item_id || null,
           a.name,
           a.official_name || null,
           a.mask || null,
@@ -325,12 +329,12 @@ export class SqliteAdapter implements DatabaseAdapter {
     insertMany(accounts);
   }
 
-  async getTransactions(filters: TransactionFilters = {}): Promise<{ transactions: Transaction[]; total: number }> {
+  async getTransactions(filters: TransactionFilters): Promise<{ transactions: Transaction[]; total: number }> {
     await this.init();
     const db = this.getDb();
 
-    const conditions: string[] = [];
-    const params: any[] = [];
+    const conditions: string[] = ["a.user_id = ?"];
+    const params: any[] = [filters.userId];
 
     if (filters.accountId && filters.accountId !== "all") {
       conditions.push("t.account_id = ?");
@@ -398,7 +402,7 @@ export class SqliteAdapter implements DatabaseAdapter {
         p.institution_name as institution_name
       FROM transactions t
       JOIN accounts a ON t.account_id = a.id
-      JOIN plaid_links p ON a.item_id = p.id
+      LEFT JOIN plaid_links p ON a.item_id = p.id
       ${whereClause}
       ORDER BY ${sortColumn} ${sortOrder}, t.id DESC
       LIMIT ? OFFSET ?
@@ -414,12 +418,12 @@ export class SqliteAdapter implements DatabaseAdapter {
     return { transactions, total };
   }
 
-  async getTransactionStats(filters: { accountId?: string; accountType?: string; startDate?: string; endDate?: string } = {}): Promise<FinancialStats> {
+  async getTransactionStats(filters: { userId: string; accountId?: string; accountType?: string; startDate?: string; endDate?: string }): Promise<FinancialStats> {
     await this.init();
     const db = this.getDb();
 
-    const conditions: string[] = [];
-    const params: any[] = [];
+    const conditions: string[] = ["a.user_id = ?"];
+    const params: any[] = [filters.userId];
 
     if (filters.accountId && filters.accountId !== "all") {
       conditions.push("t.account_id = ?");
@@ -473,7 +477,7 @@ export class SqliteAdapter implements DatabaseAdapter {
     }));
 
     // Accounts summary & Complete Balance Sheet
-    const accounts = await this.getAccounts();
+    const accounts = await this.getAccounts({ userId: filters.userId });
     let cashAssets = 0;
     let investmentAssets = 0;
     let creditDebt = 0;

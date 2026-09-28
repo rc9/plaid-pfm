@@ -22,6 +22,7 @@ model User {
   passkeys   PasskeyCredential[]
   sessions   Session[]
   plaidLinks PlaidLink[]
+  accounts   Account[]
 
   @@map("users")
 }
@@ -68,19 +69,21 @@ model PlaidLink {
   syncCursor      String?  @map("sync_cursor")
   status          String   @default("good")
   clientId        String?  @map("client_id")
-  userId          String?  @map("user_id")
+  userId          String   @map("user_id")
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
 
-  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   accounts Account[]
 
+  @@index([userId])
   @@map("plaid_links")
 }
 
 model Account {
   id               String   @id
-  itemId           String   @map("item_id")
+  userId           String   @map("user_id")
+  itemId           String?  @map("item_id")
   name             String
   officialName     String?  @map("official_name")
   mask             String?
@@ -94,9 +97,12 @@ model Account {
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
-  link         PlaidLink     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  link         PlaidLink?    @relation(fields: [itemId], references: [id], onDelete: SetNull)
   transactions Transaction[]
 
+  @@index([userId])
+  @@index([itemId])
   @@map("accounts")
 }
 

@@ -1,14 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUser, getAndClearWebAuthnChallengeCookie } from "@/lib/auth/session";
+import { requireAuth, getAndClearWebAuthnChallengeCookie } from "@/lib/auth/session";
+import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 import { verifyPasskeyRegistration, getRPConfig } from "@/lib/auth/passkey";
 import { db } from "@/lib/db";
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getCurrentUser();
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const { user } = await requireAuth(req);
 
     const challengeData = await getAndClearWebAuthnChallengeCookie();
     if (!challengeData || challengeData.type !== "registration" || !challengeData.challenge) {
@@ -51,7 +49,7 @@ export async function POST(req: NextRequest) {
 
     await db.savePasskey({
       id: credential.id,
-      user_id: session.user.id,
+      user_id: user.id,
       public_key: publicKeyBase64,
       counter: credential.counter,
       device_type: credentialDeviceType ?? null,
@@ -67,6 +65,7 @@ export async function POST(req: NextRequest) {
       name: nickname,
     });
   } catch (err: any) {
+    if (isUnauthorizedError(err)) return toUnauthorizedResponse(err);
     console.error("[API] /api/auth/passkey/register-verify error:", err);
     return NextResponse.json({ error: err.message || "Failed to verify passkey registration" }, { status: 500 });
   }

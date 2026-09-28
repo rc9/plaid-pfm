@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { syncPlaidTransactions, fetchPlaidAccounts, getPlaidCredentialsFromRequest } from "@/lib/plaid";
 import { db } from "@/lib/db";
 import { Transaction } from "@/lib/db/types";
+import { requireAuth } from "@/lib/auth/session";
+import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 
 export async function POST(req: NextRequest) {
   try {
+    const { user } = await requireAuth(req);
+
     const credentials = getPlaidCredentialsFromRequest(req);
     if (!credentials) {
       return NextResponse.json(
@@ -13,7 +17,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const allLinks = await db.getPlaidLinks();
+    const allLinks = await db.getPlaidLinks(user.id);
     // Scope links to this client_id if tagged, or all links if untagged
     const links = allLinks.filter(
       (link) => !link.client_id || link.client_id === credentials.clientId
@@ -38,6 +42,7 @@ export async function POST(req: NextRequest) {
         const accountsData = await fetchPlaidAccounts(link.access_token, credentials);
         const updatedAccounts = accountsData.accounts.map((a) => ({
           id: a.account_id,
+          user_id: user.id,
           item_id: link.id,
           name: a.name,
           official_name: a.official_name || null,
@@ -104,6 +109,7 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (error: any) {
+    if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
     console.error("Sync failed:", error);
     return NextResponse.json({ error: error.message || "Sync failed" }, { status: 500 });
   }
