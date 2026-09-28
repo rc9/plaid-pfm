@@ -25,9 +25,11 @@ export function Header({ onRefresh, databaseType }: HeaderProps) {
   const [seeding, setSeeding] = useState(false);
   const [isPlaidDialogOpen, setIsPlaidDialogOpen] = useState(false);
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
-  const [isConfigured, setIsConfigured] = useState<boolean>(() => isPlaidConfiguredLocally());
+  const [isConfigured, setIsConfigured] = useState<boolean>(false);
 
   useEffect(() => {
+    setIsConfigured(isPlaidConfiguredLocally());
+
     async function updateStatus() {
       const local = await getClientPlaidConfig();
       const hasLocal = Boolean(local?.clientId && local?.secret);

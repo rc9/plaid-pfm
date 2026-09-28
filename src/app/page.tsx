@@ -20,7 +20,9 @@ export default function Home() {
   const [loadingTransactions, setLoadingTransactions] = useState(true);
   const [loadingStats, setLoadingStats] = useState(true);
 
-  const [databaseType, setDatabaseType] = useState<string>("sqlite");
+  const [databaseType, setDatabaseType] = useState<string>(
+    () => process.env.NEXT_PUBLIC_DATABASE_TYPE || "sqlite"
+  );
   const [isOffline, setIsOffline] = useState(false);
 
   // Filter & Sort state
