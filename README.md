@@ -24,27 +24,30 @@ Styled with luminous glassmorphism and vibrant glowing gradients inspired by [st
 
 ---
 
-## Interchangeable Database Layer (SQLite Locally, PostgreSQL in Prod)
+## Database Layer (PostgreSQL + Prisma)
 
-The database layer is abstracted behind a clean interface (`DatabaseAdapter` in [`src/lib/db/types.ts`](file:///Users/riley/dev/personal/plaid-pfm/src/lib/db/types.ts)). It automatically switches based **solely on configuration** without needing any code changes:
+The database layer is powered by **PostgreSQL** with **Prisma ORM** (`PrismaPostgresAdapter` in [`src/lib/db/prisma-postgres.ts`](file:///Users/riley/dev/personal/plaid-pfm/src/lib/db/prisma-postgres.ts)).
 
-### 1. Local Development (SQLite)
-By default, the app uses **SQLite** stored locally at `./data/pfm.db`. No database servers, Docker, or external connections required!
+### Local Development (Docker Postgres)
+Start the local PostgreSQL container using Docker Compose:
 
-```env
-NEXT_PUBLIC_DATABASE_TYPE=sqlite
-SQLITE_PATH=./data/pfm.db
+```bash
+npm run docker:up
 ```
 
-### 2. Production (PostgreSQL)
-In production (or if using Supabase, Neon, AWS RDS, Vercel Postgres), simply set:
-
+Configure your `.env`:
 ```env
-NEXT_PUBLIC_DATABASE_TYPE=postgres
-POSTGRES_URL=postgresql://user:password@host:5432/dbname?sslmode=require
+POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/plaid_pfm?schema=public
+POSTGRES_URL_NON_POOLING=postgresql://postgres:postgres@localhost:5432/plaid_pfm?schema=public
 ```
 
-Tables, indices, and relationships are automatically provisioned if they do not exist.
+Run migrations:
+```bash
+npm run db:migrate
+```
+
+### Production (Supabase / Neon / AWS RDS / Vercel Postgres)
+Set `POSTGRES_URL` and `POSTGRES_URL_NON_POOLING` in your deployment environment variables and run `npm run db:deploy`.
 
 ---
 
