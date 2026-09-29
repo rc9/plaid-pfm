@@ -24,10 +24,6 @@ export default function Home() {
   const [loadingAccounts, setLoadingAccounts] = useState(true);
   const [loadingTransactions, setLoadingTransactions] = useState(true);
   const [loadingStats, setLoadingStats] = useState(true);
-
-  const [databaseType, setDatabaseType] = useState<string>(
-    () => process.env.NEXT_PUBLIC_DATABASE_TYPE || "sqlite"
-  );
   const [isOffline, setIsOffline] = useState(false);
 
   // Filter & Sort state
@@ -205,8 +201,6 @@ export default function Home() {
       setLoadingTransactions(false);
       setLoadingStats(false);
     }
-    const dbType = process.env.NEXT_PUBLIC_DATABASE_TYPE || "sqlite";
-    setDatabaseType(dbType);
   }, [user, authLoading, fetchAccounts]);
 
   // Update stats & transactions whenever account filter or user changes
@@ -253,7 +247,7 @@ export default function Home() {
         )}
 
         {/* Top Header */}
-        <Header onRefresh={refreshAll} databaseType={databaseType} />
+        <Header onRefresh={refreshAll} />
 
         {!user && !authLoading ? (
           <div className="relative overflow-hidden rounded-3xl glass-card p-8 sm:p-12 border border-white/10 text-center max-w-2xl mx-auto my-12 shadow-2xl">

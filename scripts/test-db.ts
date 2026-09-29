@@ -32,7 +32,7 @@ async function main() {
     console.log(`  * ${cat.category}: $${cat.amount.toFixed(2)} (${cat.percentage}%)`);
   }
 
-  console.log("\n All SQLite database layer operations passed successfully!");
+  console.log("\n All database layer operations passed successfully!");
 }
 
 main().catch((err) => {
