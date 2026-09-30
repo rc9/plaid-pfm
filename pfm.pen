@@ -1281,16 +1281,6 @@
                   "fontFamily": "$font-main",
                   "fontSize": 14,
                   "fontWeight": "bold"
-                },
-                {
-                  "type": "text",
-                  "id": "vooLo",
-                  "name": "Scroll Hint",
-                  "fill": "$text-secondary",
-                  "content": "Scroll ➔",
-                  "fontFamily": "$font-main",
-                  "fontSize": 11,
-                  "fontWeight": "normal"
                 }
               ]
             },
@@ -2680,20 +2670,10 @@
                   "id": "b7mnjR",
                   "name": "Title",
                   "fill": "$text-primary",
-                  "content": "Monthly Breakdown (Food)",
+                  "content": "Year-Over-Year Comparison (Food)",
                   "fontFamily": "$font-main",
                   "fontSize": 14,
                   "fontWeight": "bold"
-                },
-                {
-                  "type": "text",
-                  "id": "rvDy9",
-                  "name": "Scroll Hint",
-                  "fill": "$text-secondary",
-                  "content": "Scroll ➔",
-                  "fontFamily": "$font-main",
-                  "fontSize": 11,
-                  "fontWeight": "normal"
                 }
               ]
             },
@@ -2707,7 +2687,7 @@
                 {
                   "type": "frame",
                   "id": "t4vok4",
-                  "name": "Card May",
+                  "name": "Card 2022",
                   "width": "fill_container",
                   "fill": "$bg-nav",
                   "cornerRadius": 14,
@@ -2724,9 +2704,9 @@
                     {
                       "type": "text",
                       "id": "c1kYC",
-                      "name": "Month Name",
+                      "name": "Year Name",
                       "fill": "$text-secondary",
-                      "content": "May",
+                      "content": "2022",
                       "fontFamily": "$font-main",
                       "fontSize": 11,
                       "fontWeight": "normal"
@@ -2746,7 +2726,7 @@
                           "name": "Spend Bar",
                           "fill": "#ff9a4488",
                           "width": 14,
-                          "height": 36
+                          "height": 28
                         }
                       ]
                     },
@@ -2755,7 +2735,7 @@
                       "id": "sGfwz",
                       "name": "Val",
                       "fill": "$text-primary",
-                      "content": "$740",
+                      "content": "$5.1k",
                       "fontFamily": "$font-main",
                       "fontSize": 10,
                       "fontWeight": "bold"
@@ -2765,7 +2745,7 @@
                 {
                   "type": "frame",
                   "id": "EjEjP",
-                  "name": "Card Jun",
+                  "name": "Card 2023",
                   "width": "fill_container",
                   "fill": "$bg-nav",
                   "cornerRadius": 14,
@@ -2782,9 +2762,9 @@
                     {
                       "type": "text",
                       "id": "tjzzx",
-                      "name": "Month Name",
+                      "name": "Year Name",
                       "fill": "$text-secondary",
-                      "content": "Jun",
+                      "content": "2023",
                       "fontFamily": "$font-main",
                       "fontSize": 11,
                       "fontWeight": "normal"
@@ -2813,7 +2793,7 @@
                       "id": "ueOQl",
                       "name": "Val",
                       "fill": "$text-primary",
-                      "content": "$680",
+                      "content": "$5.8k",
                       "fontFamily": "$font-main",
                       "fontSize": 10,
                       "fontWeight": "bold"
@@ -2823,7 +2803,7 @@
                 {
                   "type": "frame",
                   "id": "aJ4pN",
-                  "name": "Card Jul",
+                  "name": "Card 2024",
                   "width": "fill_container",
                   "fill": "$bg-nav",
                   "cornerRadius": 14,
@@ -2840,9 +2820,9 @@
                     {
                       "type": "text",
                       "id": "Zj8Go",
-                      "name": "Month Name",
+                      "name": "Year Name",
                       "fill": "$text-secondary",
-                      "content": "Jul",
+                      "content": "2024",
                       "fontFamily": "$font-main",
                       "fontSize": 11,
                       "fontWeight": "normal"
@@ -2862,7 +2842,7 @@
                           "name": "Spend Bar",
                           "fill": "#ff9a4488",
                           "width": 14,
-                          "height": 42
+                          "height": 34
                         }
                       ]
                     },
@@ -2871,7 +2851,7 @@
                       "id": "dHDu1",
                       "name": "Val",
                       "fill": "$text-primary",
-                      "content": "$820",
+                      "content": "$6.1k",
                       "fontFamily": "$font-main",
                       "fontSize": 10,
                       "fontWeight": "bold"
@@ -2881,7 +2861,7 @@
                 {
                   "type": "frame",
                   "id": "tRMzu",
-                  "name": "Card Aug",
+                  "name": "Card 2025",
                   "width": "fill_container",
                   "fill": "$bg-nav",
                   "cornerRadius": 14,
@@ -2898,9 +2878,9 @@
                     {
                       "type": "text",
                       "id": "EqfSE",
-                      "name": "Month Name",
+                      "name": "Year Name",
                       "fill": "$text-secondary",
-                      "content": "Aug",
+                      "content": "2025",
                       "fontFamily": "$font-main",
                       "fontSize": 11,
                       "fontWeight": "normal"
@@ -2920,7 +2900,7 @@
                           "name": "Spend Bar",
                           "fill": "#ff9a4488",
                           "width": 14,
-                          "height": 28
+                          "height": 38
                         }
                       ]
                     },
@@ -2929,7 +2909,7 @@
                       "id": "wKwAH",
                       "name": "Val",
                       "fill": "$text-primary",
-                      "content": "$610",
+                      "content": "$6.7k",
                       "fontFamily": "$font-main",
                       "fontSize": 10,
                       "fontWeight": "bold"
@@ -2939,7 +2919,7 @@
                 {
                   "type": "frame",
                   "id": "Nws9N",
-                  "name": "Card Sep",
+                  "name": "Card 2026",
                   "width": "fill_container",
                   "fill": "$bg-card",
                   "cornerRadius": 14,
@@ -2956,9 +2936,9 @@
                     {
                       "type": "text",
                       "id": "XxnNH",
-                      "name": "Month Name",
+                      "name": "Year Name",
                       "fill": "$accent-orange",
-                      "content": "Sep",
+                      "content": "2026",
                       "fontFamily": "$font-main",
                       "fontSize": 11,
                       "fontWeight": "bold"
@@ -2978,7 +2958,7 @@
                           "name": "Spend Bar",
                           "fill": "$accent-orange",
                           "width": 14,
-                          "height": 32
+                          "height": 36
                         }
                       ]
                     },
@@ -2987,7 +2967,7 @@
                       "id": "KJ8oW",
                       "name": "Val",
                       "fill": "$accent-orange",
-                      "content": "$680",
+                      "content": "$6.4k",
                       "fontFamily": "$font-main",
                       "fontSize": 10,
                       "fontWeight": "bold"

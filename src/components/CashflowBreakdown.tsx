@@ -165,7 +165,12 @@ export function CashflowBreakdown({
 
   // Switch Timeframe
   const handleTimeframeChange = (newTf: "monthly" | "yearly" | "overall") => {
+    if (newTf === timeframe) return;
     setTimeframe(newTf);
+    scrollLeftRef.current = 0;
+    if (carouselRef.current) {
+      carouselRef.current.scrollLeft = 0;
+    }
   };
 
   // Currency Formatter
@@ -593,7 +598,19 @@ export function CashflowBreakdown({
               onScroll={handleCarouselScroll}
               className="overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-none flex gap-2.5"
             >
-              {data.comparisonMonths.map((m) => {
+              {loading && data.timeframe !== timeframe ? (
+                Array.from({ length: 5 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="flex-shrink-0 w-24 sm:w-28 p-3 rounded-2xl border border-white/5 bg-[#15182b]/50 animate-pulse flex flex-col items-center justify-between h-[120px]"
+                  >
+                    <div className="h-3 w-10 bg-white/10 rounded mb-2" />
+                    <div className="h-10 w-4 bg-white/10 rounded-full my-1" />
+                    <div className="h-3 w-12 bg-white/10 rounded mt-2" />
+                  </div>
+                ))
+              ) : (
+                data.comparisonMonths.map((m) => {
                 const isCurrent =
                   timeframe === "monthly"
                     ? m.month === (selectedMonth || data.selectedPeriod)
@@ -685,7 +702,8 @@ export function CashflowBreakdown({
                     </div>
                   </div>
                 );
-              })}
+              })
+            )}
             </div>
           </div>
 
