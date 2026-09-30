@@ -277,8 +277,8 @@ export default function Home() {
           </div>
         ) : (
           <>
-            {/* View Switcher Tabs (Overview vs Breakdown vs Accounts) */}
-            <div className="flex items-center gap-2 border-b border-white/10 pb-3 mb-2 overflow-x-auto no-scrollbar">
+            {/* View Switcher Tabs (Overview vs Breakdown vs Accounts) - Hidden on mobile to avoid 2 nav options */}
+            <div className="hidden sm:flex items-center gap-2 border-b border-white/10 pb-3 mb-2 overflow-x-auto no-scrollbar">
               <button
                 onClick={() => setActiveTab("overview")}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
