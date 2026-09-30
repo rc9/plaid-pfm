@@ -285,6 +285,26 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
 
     assert.ok(accFiltered.outflow >= 130.5);
     assert.ok(accFiltered.accounts.length >= 1);
+
+    // 4. Multi-select Accounts
+    const multiAccFiltered = await adapter.getCashflowBreakdown({
+      userId: testUser.id,
+      accountIds: ["acc_pg_credit", "acc_pg_depository"],
+    });
+    assert.ok(multiAccFiltered.outflow >= 130.5);
+    assert.ok(multiAccFiltered.inflow >= 4500);
+
+    // 5. Multi-select Categories
+    const multiCatFiltered = await adapter.getCashflowBreakdown({
+      userId: testUser.id,
+      timeframe: "monthly",
+      month: "2026-09",
+      categories: ["Groceries", "Dining"],
+    });
+    assert.equal(multiCatFiltered.isCategoryFiltered, true);
+    assert.deepEqual(multiCatFiltered.filteredCategories, ["Groceries", "Dining"]);
+    assert.equal(multiCatFiltered.filteredCategoryName, "Groceries, Dining");
+    assert.ok(multiCatFiltered.outflow >= 130.5);
   });
 
   await t.test("Cascade delete on PlaidLink", async () => {

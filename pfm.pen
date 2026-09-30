@@ -1005,30 +1005,6 @@
                   "fill": "$text-secondary"
                 }
               ]
-            },
-            {
-              "type": "frame",
-              "id": "VQlWN",
-              "name": "Date Chip",
-              "fill": "$bg-nav",
-              "cornerRadius": 100,
-              "padding": [
-                6,
-                10
-              ],
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "K906x",
-                  "name": "Text",
-                  "fill": "$accent-cyan",
-                  "content": "‹ Sep 2026 ›",
-                  "fontFamily": "$font-main",
-                  "fontSize": 11,
-                  "fontWeight": "bold"
-                }
-              ]
             }
           ]
         },
@@ -2401,30 +2377,6 @@
                   "icon": "keyboard_arrow_down",
                   "library": "Material Symbols Rounded",
                   "fill": "$accent-orange"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "nCCsM",
-              "name": "Year Chip",
-              "fill": "$bg-nav",
-              "cornerRadius": 100,
-              "padding": [
-                6,
-                8
-              ],
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "Rw7bH",
-                  "name": "Text",
-                  "fill": "$text-secondary",
-                  "content": "2026 YTD",
-                  "fontFamily": "$font-main",
-                  "fontSize": 11,
-                  "fontWeight": "bold"
                 }
               ]
             }

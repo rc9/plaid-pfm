@@ -3,8 +3,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, useLayoutEffect } from "react";
 import {
   ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
   ChevronDown,
   SlidersHorizontal,
   TrendingUp,
@@ -46,12 +44,14 @@ export function CashflowBreakdown({
   const [timeframe, setTimeframe] = useState<"monthly" | "yearly">("monthly");
   const [selectedMonth, setSelectedMonth] = useState<string>("");
   const [selectedYear, setSelectedYear] = useState<string>("");
-  const [selectedAccountId, setSelectedAccountId] = useState<string>(initialAccountId || "all");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>(
+    initialAccountId && initialAccountId !== "all" ? [initialAccountId] : []
+  );
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
 
   useEffect(() => {
-    if (initialAccountId) {
-      setSelectedAccountId(initialAccountId);
+    if (initialAccountId && initialAccountId !== "all") {
+      setSelectedAccountIds([initialAccountId]);
     }
   }, [initialAccountId]);
 
@@ -92,10 +92,14 @@ export function CashflowBreakdown({
       params.set("timeframe", timeframe);
       if (timeframe === "monthly" && selectedMonth) params.set("month", selectedMonth);
       if (timeframe === "yearly" && selectedYear) params.set("year", selectedYear);
-      if (selectedAccountId && selectedAccountId !== "all") params.set("accountId", selectedAccountId);
-      if (selectedCategory && selectedCategory !== "all") params.set("category", selectedCategory);
+      for (const aId of selectedAccountIds) {
+        params.append("accountId", aId);
+      }
+      for (const cat of selectedCategories) {
+        params.append("category", cat);
+      }
 
-      const cacheKey = `${userId}_${timeframe}_${selectedMonth}_${selectedYear}_${selectedAccountId}_${selectedCategory}`;
+      const cacheKey = `${userId}_${timeframe}_${selectedMonth}_${selectedYear}_${selectedAccountIds.slice().sort().join(",")}_${selectedCategories.slice().sort().join(",")}`;
 
       const res = await fetch(`/api/breakdown?${params.toString()}`);
       if (res.ok) {
@@ -119,7 +123,7 @@ export function CashflowBreakdown({
     } catch (err: any) {
       console.warn("Failed to fetch breakdown, checking cache:", err);
       if (isDownloadedOnPhone()) {
-        const cacheKey = `${userId}_${timeframe}_${selectedMonth}_${selectedYear}_${selectedAccountId}_${selectedCategory}`;
+        const cacheKey = `${userId}_${timeframe}_${selectedMonth}_${selectedYear}_${selectedAccountIds.slice().sort().join(",")}_${selectedCategories.slice().sort().join(",")}`;
         const cached = await pwaStorage.getBreakdown(cacheKey);
         if (cached) {
           setData(cached);
@@ -131,37 +135,11 @@ export function CashflowBreakdown({
     } finally {
       setLoading(false);
     }
-  }, [userId, timeframe, selectedMonth, selectedYear, selectedAccountId, selectedCategory]);
+  }, [userId, timeframe, selectedMonth, selectedYear, selectedAccountIds, selectedCategories]);
 
   useEffect(() => {
     fetchBreakdown();
   }, [fetchBreakdown]);
-
-  // Navigate to previous or next month
-  const handleStepMonth = (direction: "prev" | "next") => {
-    if (!data?.availableMonths || data.availableMonths.length === 0) return;
-    const currentIndex = data.availableMonths.indexOf(selectedMonth || data.selectedPeriod);
-    if (currentIndex === -1) return;
-
-    if (direction === "prev" && currentIndex < data.availableMonths.length - 1) {
-      setSelectedMonth(data.availableMonths[currentIndex + 1]);
-    } else if (direction === "next" && currentIndex > 0) {
-      setSelectedMonth(data.availableMonths[currentIndex - 1]);
-    }
-  };
-
-  // Navigate to previous or next year
-  const handleStepYear = (direction: "prev" | "next") => {
-    if (!data?.availableYears || data.availableYears.length === 0) return;
-    const currentIndex = data.availableYears.indexOf(selectedYear || data.selectedPeriod);
-    if (currentIndex === -1) return;
-
-    if (direction === "prev" && currentIndex < data.availableYears.length - 1) {
-      setSelectedYear(data.availableYears[currentIndex + 1]);
-    } else if (direction === "next" && currentIndex > 0) {
-      setSelectedYear(data.availableYears[currentIndex - 1]);
-    }
-  };
 
   // Switch Timeframe
   const handleTimeframeChange = (newTf: "monthly" | "yearly") => {
@@ -189,12 +167,23 @@ export function CashflowBreakdown({
     }).format(amount);
   };
 
-  // Select account name
-  const currentAccountName = useMemo(() => {
-    if (!data || selectedAccountId === "all") return "All Accounts";
-    const acc = data.accounts.find((a) => a.id === selectedAccountId);
-    return acc ? `${acc.name}${acc.mask ? ` (*${acc.mask})` : ""}` : "All Accounts";
-  }, [data, selectedAccountId]);
+  // Filter labels
+  const accountFilterLabel = useMemo(() => {
+    if (!data || selectedAccountIds.length === 0) return "All Accounts";
+    if (selectedAccountIds.length === 1) {
+      const acc = data.accounts.find((a) => a.id === selectedAccountIds[0]);
+      return acc ? `${acc.name}${acc.mask ? ` (*${acc.mask})` : ""}` : "1 Account";
+    }
+    return `${selectedAccountIds.length} Accounts`;
+  }, [data, selectedAccountIds]);
+
+  const categoryFilterLabel = useMemo(() => {
+    if (selectedCategories.length === 0) return "All Categories";
+    if (selectedCategories.length === 1) {
+      return selectedCategories[0].replace(/_/g, " ");
+    }
+    return `${selectedCategories.length} Categories`;
+  }, [selectedCategories]);
 
   // Icon mapping for categories
   const getCategoryIcon = (categoryName: string) => {
@@ -278,14 +267,14 @@ export function CashflowBreakdown({
         <button
           onClick={() => setIsFilterModalOpen(true)}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-all ${
-            selectedAccountId !== "all" || selectedCategory !== "all"
+            selectedAccountIds.length > 0 || selectedCategories.length > 0
               ? "bg-cyan-500/20 border-cyan-400/50 text-cyan-300"
               : "glass-card border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
           }`}
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
           <span>Filters</span>
-          {(selectedAccountId !== "all" || selectedCategory !== "all") && (
+          {(selectedAccountIds.length > 0 || selectedCategories.length > 0) && (
             <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
           )}
         </button>
@@ -315,40 +304,51 @@ export function CashflowBreakdown({
         </button>
       </div>
 
-      {/* 3. Filter Chips & Date Navigator Bar */}
+      {/* 3. Filter Chips Bar */}
       <div className="flex flex-wrap items-center gap-2 pt-1">
         {/* Account Filter Chip */}
         <button
           onClick={() => setIsFilterModalOpen(true)}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
-            selectedAccountId !== "all"
+            selectedAccountIds.length > 0
               ? "bg-cyan-500/15 border-cyan-400/50 text-cyan-300"
               : "bg-[#262b48]/70 border-white/10 text-slate-300 hover:bg-white/10"
           }`}
         >
           <Wallet className="w-3.5 h-3.5 text-cyan-400" />
-          <span className="truncate max-w-[140px]">{currentAccountName}</span>
-          <ChevronDown className="w-3 h-3 text-slate-400" />
+          <span className="truncate max-w-[140px]">{accountFilterLabel}</span>
+          {selectedAccountIds.length > 0 ? (
+            <span
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedAccountIds([]);
+              }}
+              className="p-0.5 rounded-full hover:bg-white/20 text-slate-300"
+              title="Clear account filter"
+            >
+              <X className="w-3 h-3" />
+            </span>
+          ) : (
+            <ChevronDown className="w-3 h-3 text-slate-400" />
+          )}
         </button>
 
         {/* Category Filter Chip */}
         <button
           onClick={() => setIsFilterModalOpen(true)}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
-            selectedCategory !== "all"
+            selectedCategories.length > 0
               ? "bg-amber-500/15 border-amber-400/50 text-amber-300"
               : "bg-[#262b48]/70 border-white/10 text-slate-300 hover:bg-white/10"
           }`}
         >
           <Layers className="w-3.5 h-3.5 text-amber-400" />
-          <span className="truncate max-w-[140px]">
-            {selectedCategory === "all" ? "All Categories" : selectedCategory}
-          </span>
-          {selectedCategory !== "all" ? (
+          <span className="truncate max-w-[140px]">{categoryFilterLabel}</span>
+          {selectedCategories.length > 0 ? (
             <span
               onClick={(e) => {
                 e.stopPropagation();
-                setSelectedCategory("all");
+                setSelectedCategories([]);
               }}
               className="p-0.5 rounded-full hover:bg-white/20 text-slate-300"
               title="Clear category filter"
@@ -360,56 +360,11 @@ export function CashflowBreakdown({
           )}
         </button>
 
-        {/* Date / Month Navigator */}
-        {timeframe === "monthly" && (
-          <div className="flex items-center gap-1 bg-[#15182b] border border-white/10 rounded-full px-2 py-1 ml-auto">
-            <button
-              onClick={() => handleStepMonth("prev")}
-              className="p-0.5 text-slate-400 hover:text-white rounded-full transition-colors"
-              title="Previous Month"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <span className="text-xs font-bold text-cyan-300 px-1.5 min-w-[70px] text-center">
-              {data?.periodLabel || selectedMonth || "Current"}
-            </span>
-            <button
-              onClick={() => handleStepMonth("next")}
-              className="p-0.5 text-slate-400 hover:text-white rounded-full transition-colors"
-              title="Next Month"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
-        {timeframe === "yearly" && (
-          <div className="flex items-center gap-1 bg-[#15182b] border border-white/10 rounded-full px-2 py-1 ml-auto">
-            <button
-              onClick={() => handleStepYear("prev")}
-              className="p-0.5 text-slate-400 hover:text-white rounded-full transition-colors"
-              title="Previous Year"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <span className="text-xs font-bold text-cyan-300 px-1.5 min-w-[70px] text-center">
-              {data?.periodLabel || selectedYear || "2026"}
-            </span>
-            <button
-              onClick={() => handleStepYear("next")}
-              className="p-0.5 text-slate-400 hover:text-white rounded-full transition-colors"
-              title="Next Year"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
-        {(selectedAccountId !== "all" || selectedCategory !== "all") && (
+        {(selectedAccountIds.length > 0 || selectedCategories.length > 0) && (
           <button
             onClick={() => {
-              setSelectedAccountId("all");
-              setSelectedCategory("all");
+              setSelectedAccountIds([]);
+              setSelectedCategories([]);
             }}
             className="text-[11px] text-slate-400 hover:text-cyan-300 underline ml-1"
           >
@@ -793,7 +748,7 @@ export function CashflowBreakdown({
                         key={cat.category}
                         onClick={() => {
                           if (categoryTab === "outflow") {
-                            setSelectedCategory(cat.category);
+                            setSelectedCategories([cat.category]);
                           }
                         }}
                         className="glass-card rounded-2xl p-3 sm:p-3.5 flex items-center justify-between gap-3 border border-white/5 hover:border-white/15 transition-all cursor-pointer group"
@@ -860,8 +815,8 @@ export function CashflowBreakdown({
               <div className="flex items-center gap-3">
                 <button
                   onClick={() => {
-                    setSelectedAccountId("all");
-                    setSelectedCategory("all");
+                    setSelectedAccountIds([]);
+                    setSelectedCategories([]);
                   }}
                   className="text-xs font-semibold text-cyan-400 hover:underline"
                 >
@@ -898,18 +853,25 @@ export function CashflowBreakdown({
 
             {/* Filter by Account */}
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-300">Filter by Account</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-300">Filter by Account</label>
+                {selectedAccountIds.length > 0 && (
+                  <span className="text-[11px] text-cyan-400 font-medium">
+                    {selectedAccountIds.length} selected
+                  </span>
+                )}
+              </div>
               <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
                 <div
-                  onClick={() => setSelectedAccountId("all")}
+                  onClick={() => setSelectedAccountIds([])}
                   className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
-                    selectedAccountId === "all"
+                    selectedAccountIds.length === 0
                       ? "bg-cyan-500/15 border-cyan-400/50 text-white"
                       : "bg-[#15182b] border-white/5 text-slate-400 hover:text-white"
                   }`}
                 >
                   <div className="flex items-center gap-2 text-xs font-medium">
-                    {selectedAccountId === "all" ? (
+                    {selectedAccountIds.length === 0 ? (
                       <CheckCircle2 className="w-4 h-4 text-cyan-400" />
                     ) : (
                       <Circle className="w-4 h-4 text-slate-600" />
@@ -919,11 +881,17 @@ export function CashflowBreakdown({
                 </div>
 
                 {data?.accounts.map((acc) => {
-                  const isSelected = selectedAccountId === acc.id;
+                  const isSelected = selectedAccountIds.includes(acc.id);
                   return (
                     <div
                       key={acc.id}
-                      onClick={() => setSelectedAccountId(acc.id)}
+                      onClick={() => {
+                        if (isSelected) {
+                          setSelectedAccountIds(selectedAccountIds.filter((id) => id !== acc.id));
+                        } else {
+                          setSelectedAccountIds([...selectedAccountIds, acc.id]);
+                        }
+                      }}
                       className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
                         isSelected
                           ? "bg-cyan-500/15 border-cyan-400/50 text-white"
@@ -951,12 +919,19 @@ export function CashflowBreakdown({
 
             {/* Filter by Category */}
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-300">Filter by Category</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-300">Filter by Category</label>
+                {selectedCategories.length > 0 && (
+                  <span className="text-[11px] text-amber-400 font-medium">
+                    {selectedCategories.length} selected
+                  </span>
+                )}
+              </div>
               <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
                 <button
-                  onClick={() => setSelectedCategory("all")}
+                  onClick={() => setSelectedCategories([])}
                   className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
-                    selectedCategory === "all"
+                    selectedCategories.length === 0
                       ? "bg-cyan-500/20 border-cyan-400 text-cyan-300"
                       : "bg-[#15182b] border-white/5 text-slate-400 hover:text-white"
                   }`}
@@ -964,11 +939,17 @@ export function CashflowBreakdown({
                   All Categories
                 </button>
                 {data?.allCategories.map((c) => {
-                  const isSelected = selectedCategory === c;
+                  const isSelected = selectedCategories.includes(c);
                   return (
                     <button
                       key={c}
-                      onClick={() => setSelectedCategory(c)}
+                      onClick={() => {
+                        if (isSelected) {
+                          setSelectedCategories(selectedCategories.filter((cat) => cat !== c));
+                        } else {
+                          setSelectedCategories([...selectedCategories, c]);
+                        }
+                      }}
                       className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
                         isSelected
                           ? "bg-amber-500/20 border-amber-400 text-amber-300"

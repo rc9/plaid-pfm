@@ -476,7 +476,13 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     const baseWhere: Prisma.TransactionWhereInput = {
       account: { userId: filters.userId },
     };
-    if (filters.accountId && filters.accountId !== "all") {
+    if (filters.accountIds && filters.accountIds.length > 0) {
+      if (filters.accountIds.length === 1) {
+        baseWhere.accountId = filters.accountIds[0];
+      } else {
+        baseWhere.accountId = { in: filters.accountIds };
+      }
+    } else if (filters.accountId && filters.accountId !== "all") {
       baseWhere.accountId = filters.accountId;
     }
 
@@ -562,16 +568,36 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       periodEndDate = `${selectedPeriod}-31`;
     }
 
-    const isCategoryFiltered = Boolean(filters.category && filters.category !== "all");
-    const filteredCategoryName = isCategoryFiltered ? filters.category : undefined;
+    // Resolve category filters (single or multi-select)
+    const activeCategories = filters.categories && filters.categories.length > 0
+      ? filters.categories.filter((c) => c !== "all")
+      : filters.category && filters.category !== "all"
+      ? [filters.category]
+      : [];
+
+    const isCategoryFiltered = activeCategories.length > 0;
+    const filteredCategoryName = isCategoryFiltered
+      ? activeCategories.length === 1
+        ? activeCategories[0]
+        : activeCategories.length <= 2
+        ? activeCategories.join(", ")
+        : `${activeCategories[0]} +${activeCategories.length - 1} more`
+      : undefined;
+
+    const categoryCondition: Prisma.StringFilter | string | undefined =
+      activeCategories.length === 1
+        ? activeCategories[0]
+        : activeCategories.length > 1
+        ? { in: activeCategories }
+        : undefined;
 
     // 5. Query transactions in active period
     const periodWhere: Prisma.TransactionWhereInput = { ...baseWhere };
     if (periodStartDate && periodEndDate) {
       periodWhere.date = { gte: periodStartDate, lte: periodEndDate };
     }
-    if (isCategoryFiltered && filteredCategoryName) {
-      periodWhere.category = filteredCategoryName;
+    if (categoryCondition) {
+      periodWhere.category = categoryCondition;
     }
 
     const [spendAgg, incomeAgg] = await Promise.all([
@@ -625,7 +651,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       const priorYearSpendAgg = await this.prisma.transaction.aggregate({
         where: {
           ...baseWhere,
-          ...(isCategoryFiltered && filteredCategoryName ? { category: filteredCategoryName } : {}),
+          ...(categoryCondition ? { category: categoryCondition } : {}),
           amount: { gt: 0 },
           date: { gte: priorYearStart, lte: priorYearEnd },
         },
@@ -640,12 +666,12 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       }
     }
 
-    // 6. Horizontal comparison track (Years in yearly mode, stable months in monthly/overall mode)
+    // 6. Horizontal comparison track (Years in yearly mode, stable months in monthly mode)
     let comparisonMonths: MonthComparisonItem[] = [];
 
     const comparisonWhere: Prisma.TransactionWhereInput = { ...baseWhere };
-    if (isCategoryFiltered && filteredCategoryName) {
-      comparisonWhere.category = filteredCategoryName;
+    if (categoryCondition) {
+      comparisonWhere.category = categoryCondition;
     }
 
     if (timeframe === "yearly") {
@@ -784,7 +810,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     let topOutflows: CategoryBreakdownItem[] = [];
     let topInflows: CategoryBreakdownItem[] = [];
 
-    if (isCategoryFiltered && filteredCategoryName) {
+    if (isCategoryFiltered && activeCategories.length === 1 && filteredCategoryName) {
       const subcatGroups = await this.prisma.transaction.groupBy({
         by: ["categoryDetailed"],
         where: {
@@ -902,6 +928,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       savingsRate,
       isCategoryFiltered,
       filteredCategoryName,
+      filteredCategories: isCategoryFiltered ? activeCategories : undefined,
       categoryShareOfTotal,
       monthlyAverageOutflow,
       yoyPaceChangePercent,

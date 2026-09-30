@@ -15,16 +15,28 @@ export async function GET(req: NextRequest) {
 
     const month = searchParams.get("month") || undefined;
     const year = searchParams.get("year") || undefined;
-    const accountId = searchParams.get("accountId") || undefined;
-    const category = searchParams.get("category") || undefined;
+
+    const accountIdParams = searchParams.getAll("accountId");
+    const accountIds = accountIdParams
+      .flatMap((a) => a.split(","))
+      .map((a) => a.trim())
+      .filter((a) => a && a !== "all");
+
+    const categoryParams = searchParams.getAll("category");
+    const categories = categoryParams
+      .flatMap((c) => c.split(","))
+      .map((c) => c.trim())
+      .filter((c) => c && c !== "all");
 
     const filters: CashflowBreakdownFilters = {
       userId: user.id,
       timeframe,
       month,
       year,
-      accountId,
-      category,
+      accountId: accountIds.length === 1 ? accountIds[0] : undefined,
+      accountIds: accountIds.length > 0 ? accountIds : undefined,
+      category: categories.length === 1 ? categories[0] : undefined,
+      categories: categories.length > 0 ? categories : undefined,
     };
 
     const breakdown = await db.getCashflowBreakdown(filters);

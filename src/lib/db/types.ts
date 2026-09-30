@@ -145,7 +145,9 @@ export interface CashflowBreakdownFilters {
   month?: string; // "YYYY-MM"
   year?: string; // "YYYY"
   accountId?: string;
+  accountIds?: string[];
   category?: string;
+  categories?: string[];
 }
 
 export interface CashflowBreakdownData {
@@ -164,6 +166,7 @@ export interface CashflowBreakdownData {
   // Contextual metrics for filtered category or yearly view
   isCategoryFiltered: boolean;
   filteredCategoryName?: string;
+  filteredCategories?: string[];
   categoryShareOfTotal?: number; // % of total spend in period
   monthlyAverageOutflow?: number; // for yearly
   yoyPaceChangePercent?: number | null; // vs prior year
