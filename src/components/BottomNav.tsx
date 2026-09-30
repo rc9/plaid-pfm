@@ -26,11 +26,10 @@ export function BottomNav({
   ];
 
   const handleSelect = (tabId: NavTab) => {
+    onTabChange(tabId);
     if (tabId === "profile" && onOpenProfile) {
       onOpenProfile();
-      return;
     }
-    onTabChange(tabId);
     if (tabId === "accounts" && onOpenAccounts) {
       onOpenAccounts();
     }

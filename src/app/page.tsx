@@ -8,6 +8,7 @@ import { OverviewMetrics } from "@/components/OverviewMetrics";
 import { TransactionsLedger } from "@/components/TransactionsLedger";
 import { CashflowBreakdown } from "@/components/CashflowBreakdown";
 import { AccountsView } from "@/components/AccountsView";
+import { ProfileView } from "@/components/ProfileView";
 import { BottomNav, NavTab } from "@/components/BottomNav";
 import { Account, Transaction, FinancialStats } from "@/lib/db/types";
 import { isDownloadedOnPhone } from "@/lib/pwa";
@@ -251,7 +252,7 @@ export default function Home() {
         )}
 
         {/* Top Header */}
-        <Header onRefresh={refreshAll} />
+        <Header onRefresh={refreshAll} onNavigateToProfile={() => setActiveTab("profile")} />
 
         {!user && !authLoading ? (
           <div className="relative overflow-hidden rounded-3xl glass-card p-8 sm:p-12 border border-white/10 text-center max-w-2xl mx-auto my-12 shadow-2xl">
@@ -353,6 +354,11 @@ export default function Home() {
                 }}
                 onRefresh={refreshAll}
               />
+            ) : activeTab === "profile" ? (
+              <ProfileView
+                onRefresh={refreshAll}
+                onBackToOverview={() => setActiveTab("overview")}
+              />
             ) : (
               <>
                 {/* 1. Global Balance Sheet & Total Net Worth (Unchanging top banner) */}
@@ -416,11 +422,8 @@ export default function Home() {
         <BottomNav
           activeTab={activeTab}
           onTabChange={(tab) => {
-            if (tab === "overview" || tab === "breakdown" || tab === "accounts") {
-              setActiveTab(tab);
-            }
+            setActiveTab(tab);
           }}
-          onOpenProfile={() => setIsAuthDialogOpen(true)}
         />
       )}
     </div>

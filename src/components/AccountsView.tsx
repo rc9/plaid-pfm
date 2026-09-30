@@ -191,7 +191,7 @@ export function AccountsView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="hidden sm:flex items-center gap-2.5">
           <button
             onClick={onRefresh}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl glass-card border border-white/10 text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
