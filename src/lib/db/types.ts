@@ -141,7 +141,7 @@ export interface CategoryBreakdownItem {
 
 export interface CashflowBreakdownFilters {
   userId: string;
-  timeframe?: "monthly" | "yearly" | "overall";
+  timeframe?: "monthly" | "yearly";
   month?: string; // "YYYY-MM"
   year?: string; // "YYYY"
   accountId?: string;
@@ -149,9 +149,9 @@ export interface CashflowBreakdownFilters {
 }
 
 export interface CashflowBreakdownData {
-  timeframe: "monthly" | "yearly" | "overall";
-  selectedPeriod: string; // "2026-09" | "2026" | "all"
-  periodLabel: string; // "September 2026" | "2026 Year-to-Date" | "All-Time"
+  timeframe: "monthly" | "yearly";
+  selectedPeriod: string; // "2026-09" | "2026"
+  periodLabel: string; // "September 2026" | "2026 Year-to-Date"
   availableMonths: string[]; // ["2026-09", "2026-08", ...]
   availableYears: string[]; // ["2026", "2025", ...]
   

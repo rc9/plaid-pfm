@@ -43,7 +43,7 @@ export function CashflowBreakdown({
   isOffline = false,
 }: CashflowBreakdownProps) {
   // Horizon & Filter state
-  const [timeframe, setTimeframe] = useState<"monthly" | "yearly" | "overall">("monthly");
+  const [timeframe, setTimeframe] = useState<"monthly" | "yearly">("monthly");
   const [selectedMonth, setSelectedMonth] = useState<string>("");
   const [selectedYear, setSelectedYear] = useState<string>("");
   const [selectedAccountId, setSelectedAccountId] = useState<string>(initialAccountId || "all");
@@ -164,7 +164,7 @@ export function CashflowBreakdown({
   };
 
   // Switch Timeframe
-  const handleTimeframeChange = (newTf: "monthly" | "yearly" | "overall") => {
+  const handleTimeframeChange = (newTf: "monthly" | "yearly") => {
     if (newTf === timeframe) return;
     setTimeframe(newTf);
     scrollLeftRef.current = 0;
@@ -292,36 +292,26 @@ export function CashflowBreakdown({
       </div>
 
       {/* 2. Timeframe Switcher (Segmented Control) */}
-      <div className="bg-[#15182b] p-1 rounded-full flex items-center border border-white/5 max-w-md mx-auto sm:mx-0">
+      <div className="w-full bg-[#15182b]/90 p-1 rounded-full flex items-center border border-white/10 shadow-inner backdrop-blur-md">
         <button
           onClick={() => handleTimeframeChange("monthly")}
-          className={`flex-1 py-1.5 text-xs font-semibold rounded-full transition-all text-center ${
+          className={`flex-1 py-2 sm:py-2.5 px-3 text-xs sm:text-sm font-semibold rounded-full transition-all text-center select-none active:scale-[0.98] ${
             timeframe === "monthly"
-              ? "bg-[#262b48] text-cyan-400 shadow-md border border-cyan-400/30"
-              : "text-slate-400 hover:text-white"
+              ? "bg-[#262b48] text-cyan-300 shadow-md shadow-cyan-950/40 border border-cyan-400/30 font-bold"
+              : "text-slate-400 hover:text-white hover:bg-white/5"
           }`}
         >
           Monthly
         </button>
         <button
           onClick={() => handleTimeframeChange("yearly")}
-          className={`flex-1 py-1.5 text-xs font-semibold rounded-full transition-all text-center ${
+          className={`flex-1 py-2 sm:py-2.5 px-3 text-xs sm:text-sm font-semibold rounded-full transition-all text-center select-none active:scale-[0.98] ${
             timeframe === "yearly"
-              ? "bg-[#262b48] text-cyan-400 shadow-md border border-cyan-400/30"
-              : "text-slate-400 hover:text-white"
+              ? "bg-[#262b48] text-cyan-300 shadow-md shadow-cyan-950/40 border border-cyan-400/30 font-bold"
+              : "text-slate-400 hover:text-white hover:bg-white/5"
           }`}
         >
           Yearly
-        </button>
-        <button
-          onClick={() => handleTimeframeChange("overall")}
-          className={`flex-1 py-1.5 text-xs font-semibold rounded-full transition-all text-center ${
-            timeframe === "overall"
-              ? "bg-[#262b48] text-cyan-400 shadow-md border border-cyan-400/30"
-              : "text-slate-400 hover:text-white"
-          }`}
-        >
-          Overall
         </button>
       </div>
 
@@ -889,14 +879,14 @@ export function CashflowBreakdown({
             {/* Time Horizon Selector */}
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-300">Time Horizon</label>
-              <div className="grid grid-cols-3 gap-2">
-                {(["monthly", "yearly", "overall"] as const).map((tf) => (
+              <div className="grid grid-cols-2 gap-2">
+                {(["monthly", "yearly"] as const).map((tf) => (
                   <button
                     key={tf}
                     onClick={() => handleTimeframeChange(tf)}
-                    className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-all text-center capitalize ${
+                    className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-center capitalize ${
                       timeframe === tf
-                        ? "bg-cyan-500/20 border-cyan-400 text-cyan-300"
+                        ? "bg-cyan-500/20 border-cyan-400 text-cyan-300 shadow-sm"
                         : "bg-[#15182b] border-white/5 text-slate-400 hover:text-white"
                     }`}
                   >

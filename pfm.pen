@@ -901,31 +901,6 @@
                   "fontWeight": "normal"
                 }
               ]
-            },
-            {
-              "type": "frame",
-              "id": "PaGRT",
-              "name": "Overall Tab",
-              "width": "fill_container",
-              "cornerRadius": 100,
-              "padding": [
-                6,
-                12
-              ],
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "RO2to",
-                  "name": "Label",
-                  "fill": "$text-secondary",
-                  "content": "Overall",
-                  "fontFamily": "$font-main",
-                  "fontSize": 13,
-                  "fontWeight": "normal"
-                }
-              ]
             }
           ]
         },
@@ -2324,31 +2299,6 @@
                   "fontWeight": "bold"
                 }
               ]
-            },
-            {
-              "type": "frame",
-              "id": "LsBMn",
-              "name": "Overall Tab",
-              "width": "fill_container",
-              "cornerRadius": 100,
-              "padding": [
-                6,
-                12
-              ],
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "Qi9ua",
-                  "name": "Label",
-                  "fill": "$text-secondary",
-                  "content": "Overall",
-                  "fontFamily": "$font-main",
-                  "fontSize": 13,
-                  "fontWeight": "normal"
-                }
-              ]
             }
           ]
         },
@@ -3711,31 +3661,6 @@
                           "name": "Text",
                           "fill": "$text-primary",
                           "content": "Yearly (2026)",
-                          "fontFamily": "$font-main",
-                          "fontSize": 11,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "kKPij",
-                      "name": "Pill All Time",
-                      "fill": "$bg-nav",
-                      "cornerRadius": 100,
-                      "stroke": "$border-subtle",
-                      "strokeWidth": 1,
-                      "padding": [
-                        6,
-                        12
-                      ],
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "UkBwX",
-                          "name": "Text",
-                          "fill": "$text-primary",
-                          "content": "All Time",
                           "fontFamily": "$font-main",
                           "fontSize": 11,
                           "fontWeight": "normal"

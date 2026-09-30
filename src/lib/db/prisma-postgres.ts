@@ -529,7 +529,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     const allCategories = Array.from(catSet).sort();
 
     // 4. Resolve timeframe and active period
-    const timeframe = filters.timeframe || "monthly";
+    const timeframe: "monthly" | "yearly" = filters.timeframe === "yearly" ? "yearly" : "monthly";
     let selectedPeriod = "";
     let periodLabel = "";
     let periodStartDate: string | undefined;
@@ -544,15 +544,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
 
-    if (timeframe === "monthly") {
-      selectedPeriod = filters.month || availableMonths[0] || currentMonthStr;
-      const [yStr, mStr] = selectedPeriod.split("-");
-      const mNum = parseInt(mStr, 10);
-      const mName = monthNames[mNum - 1] || mStr;
-      periodLabel = `${mName} ${yStr}`;
-      periodStartDate = `${selectedPeriod}-01`;
-      periodEndDate = `${selectedPeriod}-31`;
-    } else if (timeframe === "yearly") {
+    if (timeframe === "yearly") {
       selectedPeriod = filters.year || availableYears[0] || currentYearStr;
       periodLabel =
         selectedPeriod === currentYearStr
@@ -561,8 +553,13 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       periodStartDate = `${selectedPeriod}-01-01`;
       periodEndDate = `${selectedPeriod}-12-31`;
     } else {
-      selectedPeriod = "all";
-      periodLabel = "All-Time Cashflow";
+      selectedPeriod = filters.month || availableMonths[0] || currentMonthStr;
+      const [yStr, mStr] = selectedPeriod.split("-");
+      const mNum = parseInt(mStr, 10);
+      const mName = monthNames[mNum - 1] || mStr;
+      periodLabel = `${mName} ${yStr}`;
+      periodStartDate = `${selectedPeriod}-01`;
+      periodEndDate = `${selectedPeriod}-31`;
     }
 
     const isCategoryFiltered = Boolean(filters.category && filters.category !== "all");
@@ -714,7 +711,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         };
       });
     } else {
-      // Monthly or Overall: Stable chronological window ending at the latest available month
+      // Monthly: Stable chronological window ending at the latest available month
       const sortedMonths = [...availableMonths].sort();
       const latestMonthStr = sortedMonths[sortedMonths.length - 1] || currentMonthStr;
       const [latY, latM] = latestMonthStr.split("-").map(Number);

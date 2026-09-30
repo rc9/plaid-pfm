@@ -10,10 +10,8 @@ export async function GET(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const timeframeParam = searchParams.get("timeframe");
-    const timeframe: "monthly" | "yearly" | "overall" =
-      timeframeParam === "yearly" || timeframeParam === "overall"
-        ? timeframeParam
-        : "monthly";
+    const timeframe: "monthly" | "yearly" =
+      timeframeParam === "yearly" ? "yearly" : "monthly";
 
     const month = searchParams.get("month") || undefined;
     const year = searchParams.get("year") || undefined;
