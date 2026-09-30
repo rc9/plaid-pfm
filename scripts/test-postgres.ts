@@ -232,6 +232,58 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.ok(stats.accounts.length >= 3);
   });
 
+  await t.test("Cashflow Breakdown calculations and filters (RYO-75)", async () => {
+    // 1. Monthly breakdown
+    const monthly = await adapter.getCashflowBreakdown({
+      userId: testUser.id,
+      timeframe: "monthly",
+      month: "2026-09",
+    });
+
+    assert.equal(monthly.timeframe, "monthly");
+    assert.equal(monthly.selectedPeriod, "2026-09");
+    assert.ok(monthly.inflow >= 4500);
+    assert.ok(monthly.outflow >= 130.5);
+    assert.ok(monthly.net > 0);
+    assert.ok(monthly.savingsRate > 0);
+    assert.ok(monthly.comparisonMonths.length >= 1);
+    assert.ok(monthly.topOutflows.length >= 2);
+    assert.ok(monthly.topInflows.length >= 1);
+
+    // Check comparison month
+    const sepComp = monthly.comparisonMonths.find((m) => m.month === "2026-09");
+    assert.ok(sepComp);
+    assert.equal(sepComp?.label, "Sep");
+    assert.ok(sepComp?.outflow >= 130.5);
+
+    // 2. Yearly breakdown with Category filter
+    const yearlyFiltered = await adapter.getCashflowBreakdown({
+      userId: testUser.id,
+      timeframe: "yearly",
+      year: "2026",
+      category: "Groceries",
+    });
+
+    assert.equal(yearlyFiltered.timeframe, "yearly");
+    assert.equal(yearlyFiltered.isCategoryFiltered, true);
+    assert.equal(yearlyFiltered.filteredCategoryName, "Groceries");
+    assert.ok(yearlyFiltered.outflow >= 85.5);
+    assert.ok(yearlyFiltered.categoryShareOfTotal !== undefined);
+    assert.ok(yearlyFiltered.monthlyAverageOutflow !== undefined);
+    assert.equal(yearlyFiltered.comparisonMonths.length, 12);
+    assert.equal(yearlyFiltered.topOutflows.length, 1);
+    assert.equal(yearlyFiltered.topOutflows[0].category, "Groceries");
+
+    // 3. Filter by Account
+    const accFiltered = await adapter.getCashflowBreakdown({
+      userId: testUser.id,
+      accountId: "acc_pg_credit",
+    });
+
+    assert.ok(accFiltered.outflow >= 130.5);
+    assert.ok(accFiltered.accounts.length >= 1);
+  });
+
   await t.test("Cascade delete on PlaidLink", async () => {
     await adapter.deletePlaidLink("item_test_pg_1", testUser.id);
 

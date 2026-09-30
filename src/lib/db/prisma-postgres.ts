@@ -13,6 +13,11 @@ import {
   User,
   PasskeyCredential,
   Session,
+  CashflowBreakdownFilters,
+  CashflowBreakdownData,
+  MonthComparisonItem,
+  CategoryBreakdownItem,
+  SubcategoryItem,
 } from "./types";
 
 const GRADIENT_PALETTES = [
@@ -449,6 +454,406 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       netCashflow: totalIncome - totalSpend,
       categories,
       accounts: accountSummaries,
+    };
+  }
+
+  async getCashflowBreakdown(
+    filters: CashflowBreakdownFilters
+  ): Promise<CashflowBreakdownData> {
+    await this.init();
+
+    // 1. Fetch user accounts
+    const userAccounts = await this.getAccounts({ userId: filters.userId });
+    const accountFilterList = userAccounts.map((a) => ({
+      id: a.id,
+      name: a.name,
+      mask: a.mask,
+      type: a.type,
+      currentBalance: a.current_balance,
+    }));
+
+    // 2. Base where clause for transactions
+    const baseWhere: Prisma.TransactionWhereInput = {
+      account: { userId: filters.userId },
+    };
+    if (filters.accountId && filters.accountId !== "all") {
+      baseWhere.accountId = filters.accountId;
+    }
+
+    // 3. Find all available months, years, and categories from user's transactions
+    const dateRecords = await this.prisma.transaction.findMany({
+      where: baseWhere,
+      select: { date: true, category: true },
+      distinct: ["date"],
+      orderBy: { date: "desc" },
+    });
+
+    const monthSet = new Set<string>();
+    const yearSet = new Set<string>();
+    const catSet = new Set<string>();
+
+    for (const d of dateRecords) {
+      if (d.date && d.date.length >= 7) {
+        monthSet.add(d.date.substring(0, 7));
+        yearSet.add(d.date.substring(0, 4));
+      }
+      if (d.category) {
+        catSet.add(d.category);
+      }
+    }
+
+    if (catSet.size === 0) {
+      const allCats = await this.prisma.transaction.findMany({
+        where: { account: { userId: filters.userId } },
+        select: { category: true },
+        distinct: ["category"],
+      });
+      for (const c of allCats) {
+        if (c.category) catSet.add(c.category);
+      }
+    }
+
+    const now = new Date();
+    const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const currentYearStr = String(now.getFullYear());
+
+    if (monthSet.size === 0) {
+      monthSet.add(currentMonthStr);
+    }
+    if (yearSet.size === 0) {
+      yearSet.add(currentYearStr);
+    }
+
+    const availableMonths = Array.from(monthSet).sort().reverse();
+    const availableYears = Array.from(yearSet).sort().reverse();
+    const allCategories = Array.from(catSet).sort();
+
+    // 4. Resolve timeframe and active period
+    const timeframe = filters.timeframe || "monthly";
+    let selectedPeriod = "";
+    let periodLabel = "";
+    let periodStartDate: string | undefined;
+    let periodEndDate: string | undefined;
+
+    const monthNames = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December",
+    ];
+    const monthNamesShort = [
+      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+
+    if (timeframe === "monthly") {
+      selectedPeriod = filters.month || availableMonths[0] || currentMonthStr;
+      const [yStr, mStr] = selectedPeriod.split("-");
+      const mNum = parseInt(mStr, 10);
+      const mName = monthNames[mNum - 1] || mStr;
+      periodLabel = `${mName} ${yStr}`;
+      periodStartDate = `${selectedPeriod}-01`;
+      periodEndDate = `${selectedPeriod}-31`;
+    } else if (timeframe === "yearly") {
+      selectedPeriod = filters.year || availableYears[0] || currentYearStr;
+      periodLabel =
+        selectedPeriod === currentYearStr
+          ? `${selectedPeriod} Year-to-Date`
+          : `${selectedPeriod} Annual Summary`;
+      periodStartDate = `${selectedPeriod}-01-01`;
+      periodEndDate = `${selectedPeriod}-12-31`;
+    } else {
+      selectedPeriod = "all";
+      periodLabel = "All-Time Cashflow";
+    }
+
+    const isCategoryFiltered = Boolean(filters.category && filters.category !== "all");
+    const filteredCategoryName = isCategoryFiltered ? filters.category : undefined;
+
+    // 5. Query transactions in active period
+    const periodWhere: Prisma.TransactionWhereInput = { ...baseWhere };
+    if (periodStartDate && periodEndDate) {
+      periodWhere.date = { gte: periodStartDate, lte: periodEndDate };
+    }
+    if (isCategoryFiltered && filteredCategoryName) {
+      periodWhere.category = filteredCategoryName;
+    }
+
+    const [spendAgg, incomeAgg] = await Promise.all([
+      this.prisma.transaction.aggregate({
+        where: { ...periodWhere, amount: { gt: 0 } },
+        _sum: { amount: true },
+      }),
+      this.prisma.transaction.aggregate({
+        where: { ...periodWhere, amount: { lt: 0 } },
+        _sum: { amount: true },
+      }),
+    ]);
+
+    const outflow = Math.round((spendAgg._sum.amount ?? 0) * 100) / 100;
+    const inflow = Math.round(Math.abs(incomeAgg._sum.amount ?? 0) * 100) / 100;
+    const net = Math.round((inflow - outflow) * 100) / 100;
+    const savingsRate = inflow > 0 ? Math.round(((inflow - outflow) / inflow) * 100) : 0;
+
+    let categoryShareOfTotal: number | undefined;
+    if (isCategoryFiltered) {
+      const allSpendInPeriod = await this.prisma.transaction.aggregate({
+        where: {
+          ...baseWhere,
+          amount: { gt: 0 },
+          ...(periodStartDate && periodEndDate
+            ? { date: { gte: periodStartDate, lte: periodEndDate } }
+            : {}),
+        },
+        _sum: { amount: true },
+      });
+      const totalAllSpend = allSpendInPeriod._sum.amount ?? 0;
+      categoryShareOfTotal =
+        totalAllSpend > 0 ? Math.round((outflow / totalAllSpend) * 100) : 0;
+    }
+
+    let monthlyAverageOutflow: number | undefined;
+    let yoyPaceChangePercent: number | null | undefined;
+    if (timeframe === "yearly") {
+      const selectedYearNum = parseInt(selectedPeriod, 10);
+      const isCurrentYear = selectedPeriod === currentYearStr;
+      const monthsElapsed = isCurrentYear ? now.getMonth() + 1 : 12;
+      monthlyAverageOutflow =
+        monthsElapsed > 0 ? Math.round((outflow / monthsElapsed) * 100) / 100 : 0;
+
+      const priorYearStr = String(selectedYearNum - 1);
+      const priorYearStart = `${priorYearStr}-01-01`;
+      const priorYearEnd = isCurrentYear
+        ? `${priorYearStr}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+        : `${priorYearStr}-12-31`;
+
+      const priorYearSpendAgg = await this.prisma.transaction.aggregate({
+        where: {
+          ...baseWhere,
+          ...(isCategoryFiltered && filteredCategoryName ? { category: filteredCategoryName } : {}),
+          amount: { gt: 0 },
+          date: { gte: priorYearStart, lte: priorYearEnd },
+        },
+        _sum: { amount: true },
+      });
+      const priorSpend = priorYearSpendAgg._sum.amount ?? 0;
+      if (priorSpend > 0) {
+        yoyPaceChangePercent =
+          Math.round(((outflow - priorSpend) / priorSpend) * 1000) / 10;
+      } else {
+        yoyPaceChangePercent = null;
+      }
+    }
+
+    // 6. Horizontal comparison months track
+    let targetMonths: string[] = [];
+    if (timeframe === "monthly") {
+      const [selY, selM] = selectedPeriod.split("-").map(Number);
+      const list: string[] = [];
+      for (let offset = 4; offset >= 0; offset--) {
+        const d = new Date(selY, selM - 1 - offset, 1);
+        list.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+      }
+      targetMonths = list;
+    } else if (timeframe === "yearly") {
+      targetMonths = Array.from(
+        { length: 12 },
+        (_, i) => `${selectedPeriod}-${String(i + 1).padStart(2, "0")}`
+      );
+    } else {
+      targetMonths = availableMonths.slice(0, 12).reverse();
+    }
+
+    const comparisonWhere: Prisma.TransactionWhereInput = { ...baseWhere };
+    if (isCategoryFiltered && filteredCategoryName) {
+      comparisonWhere.category = filteredCategoryName;
+    }
+
+    const minTargetDate = `${targetMonths[0]}-01`;
+    const maxTargetDate = `${targetMonths[targetMonths.length - 1]}-31`;
+
+    const txsInTarget = await this.prisma.transaction.findMany({
+      where: {
+        ...comparisonWhere,
+        date: { gte: minTargetDate, lte: maxTargetDate },
+      },
+      select: {
+        amount: true,
+        date: true,
+      },
+    });
+
+    const monthDataMap = new Map<string, { inSum: number; outSum: number; count: number }>();
+    for (const m of targetMonths) {
+      monthDataMap.set(m, { inSum: 0, outSum: 0, count: 0 });
+    }
+
+    for (const tx of txsInTarget) {
+      const mKey = tx.date.substring(0, 7);
+      const entry = monthDataMap.get(mKey);
+      if (entry) {
+        entry.count++;
+        if (tx.amount > 0) {
+          entry.outSum += tx.amount;
+        } else if (tx.amount < 0) {
+          entry.inSum += Math.abs(tx.amount);
+        }
+      }
+    }
+
+    const comparisonMonths: MonthComparisonItem[] = targetMonths.map((m) => {
+      const [yStr, mStr] = m.split("-");
+      const yNum = parseInt(yStr, 10);
+      const mNum = parseInt(mStr, 10);
+      const entry = monthDataMap.get(m) || { inSum: 0, outSum: 0, count: 0 };
+      const inVal = Math.round(entry.inSum * 100) / 100;
+      const outVal = Math.round(entry.outSum * 100) / 100;
+      const netVal = Math.round((inVal - outVal) * 100) / 100;
+      const rate = inVal > 0 ? Math.round(((inVal - outVal) / inVal) * 100) : 0;
+      const sLabel = monthNamesShort[mNum - 1] || mStr;
+
+      return {
+        month: m,
+        label: sLabel,
+        fullLabel: `${sLabel} ${yNum}`,
+        year: yNum,
+        monthNum: mNum,
+        inflow: inVal,
+        outflow: outVal,
+        net: netVal,
+        savingsRate: rate,
+        txCount: entry.count,
+      };
+    });
+
+    // 7. Categories Breakdown: Top Outflows and Top Inflows
+    let topOutflows: CategoryBreakdownItem[] = [];
+    let topInflows: CategoryBreakdownItem[] = [];
+
+    if (isCategoryFiltered && filteredCategoryName) {
+      const subcatGroups = await this.prisma.transaction.groupBy({
+        by: ["categoryDetailed"],
+        where: {
+          ...periodWhere,
+          amount: { gt: 0 },
+        },
+        _sum: { amount: true },
+        _count: { _all: true },
+        orderBy: { _sum: { amount: "desc" } },
+      });
+
+      const subcategories: SubcategoryItem[] = subcatGroups.map((sg) => {
+        const amt = Math.round((sg._sum.amount ?? 0) * 100) / 100;
+        return {
+          name: sg.categoryDetailed || "General",
+          amount: amt,
+          percentage: outflow > 0 ? Math.round((amt / outflow) * 100) : 0,
+          count: sg._count._all,
+        };
+      });
+
+      topOutflows = [
+        {
+          category: filteredCategoryName,
+          amount: outflow,
+          percentage: 100,
+          count: subcategories.reduce((acc, s) => acc + s.count, 0),
+          subcategories,
+        },
+      ];
+    } else {
+      const [outGroups, inGroups] = await Promise.all([
+        this.prisma.transaction.groupBy({
+          by: ["category"],
+          where: { ...periodWhere, amount: { gt: 0 } },
+          _sum: { amount: true },
+          _count: { _all: true },
+          orderBy: { _sum: { amount: "desc" } },
+        }),
+        this.prisma.transaction.groupBy({
+          by: ["category"],
+          where: { ...periodWhere, amount: { lt: 0 } },
+          _sum: { amount: true },
+          _count: { _all: true },
+          orderBy: { _sum: { amount: "asc" } },
+        }),
+      ]);
+
+      const topOutflowNames = outGroups
+        .slice(0, 8)
+        .map((og) => og.category || "Uncategorized");
+
+      const detailedGroups = await this.prisma.transaction.groupBy({
+        by: ["category", "categoryDetailed"],
+        where: {
+          ...periodWhere,
+          amount: { gt: 0 },
+          category: { in: topOutflowNames },
+        },
+        _sum: { amount: true },
+        _count: { _all: true },
+        orderBy: { _sum: { amount: "desc" } },
+      });
+
+      const subcatMap = new Map<string, SubcategoryItem[]>();
+      for (const dg of detailedGroups) {
+        const catKey = dg.category || "Uncategorized";
+        if (!subcatMap.has(catKey)) subcatMap.set(catKey, []);
+        const catTotal =
+          outGroups.find((og) => (og.category || "Uncategorized") === catKey)?._sum.amount ??
+          1;
+        const amt = Math.round((dg._sum.amount ?? 0) * 100) / 100;
+        subcatMap.get(catKey)!.push({
+          name: dg.categoryDetailed || "General",
+          amount: amt,
+          percentage: catTotal > 0 ? Math.round((amt / catTotal) * 100) : 0,
+          count: dg._count._all,
+        });
+      }
+
+      topOutflows = outGroups.map((og) => {
+        const catName = og.category || "Uncategorized";
+        const amt = Math.round((og._sum.amount ?? 0) * 100) / 100;
+        return {
+          category: catName,
+          amount: amt,
+          percentage: outflow > 0 ? Math.round((amt / outflow) * 100) : 0,
+          count: og._count._all,
+          subcategories: subcatMap.get(catName) || [],
+        };
+      });
+
+      topInflows = inGroups.map((ig) => {
+        const catName = ig.category || "Income";
+        const amt = Math.round(Math.abs(ig._sum.amount ?? 0) * 100) / 100;
+        return {
+          category: catName,
+          amount: amt,
+          percentage: inflow > 0 ? Math.round((amt / inflow) * 100) : 0,
+          count: ig._count._all,
+          subcategories: [],
+        };
+      });
+    }
+
+    return {
+      timeframe,
+      selectedPeriod,
+      periodLabel,
+      availableMonths,
+      availableYears,
+      inflow,
+      outflow,
+      net,
+      savingsRate,
+      isCategoryFiltered,
+      filteredCategoryName,
+      categoryShareOfTotal,
+      monthlyAverageOutflow,
+      yoyPaceChangePercent,
+      comparisonMonths,
+      topOutflows,
+      topInflows,
+      accounts: accountFilterList,
+      allCategories,
     };
   }
 

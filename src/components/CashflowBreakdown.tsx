@@ -1,0 +1,958 @@
+"use client";
+
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  SlidersHorizontal,
+  TrendingUp,
+  TrendingDown,
+  ArrowUp,
+  ArrowDown,
+  CheckCircle2,
+  Circle,
+  X,
+  Wallet,
+  Layers,
+  Home,
+  Utensils,
+  ShoppingBag,
+  Car,
+  Tv,
+  Activity,
+  DollarSign,
+  RefreshCw,
+} from "lucide-react";
+import { CashflowBreakdownData } from "@/lib/db/types";
+import { isDownloadedOnPhone } from "@/lib/pwa";
+import { pwaStorage } from "@/lib/pwa-storage";
+
+interface CashflowBreakdownProps {
+  userId?: string;
+  onBackToOverview?: () => void;
+  isOffline?: boolean;
+}
+
+export function CashflowBreakdown({
+  userId = "",
+  onBackToOverview,
+  isOffline = false,
+}: CashflowBreakdownProps) {
+  // Horizon & Filter state
+  const [timeframe, setTimeframe] = useState<"monthly" | "yearly" | "overall">("monthly");
+  const [selectedMonth, setSelectedMonth] = useState<string>("");
+  const [selectedYear, setSelectedYear] = useState<string>("");
+  const [selectedAccountId, setSelectedAccountId] = useState<string>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+
+  // Inflow vs Outflow toggle for Category breakdown
+  const [categoryTab, setCategoryTab] = useState<"outflow" | "inflow">("outflow");
+
+  // Filter Modal state
+  const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
+
+  // Data & loading state
+  const [data, setData] = useState<CashflowBreakdownData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Fetch breakdown from backend or IndexedDB cache
+  const fetchBreakdown = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const params = new URLSearchParams();
+      params.set("timeframe", timeframe);
+      if (timeframe === "monthly" && selectedMonth) params.set("month", selectedMonth);
+      if (timeframe === "yearly" && selectedYear) params.set("year", selectedYear);
+      if (selectedAccountId && selectedAccountId !== "all") params.set("accountId", selectedAccountId);
+      if (selectedCategory && selectedCategory !== "all") params.set("category", selectedCategory);
+
+      const cacheKey = `${userId}_${timeframe}_${selectedMonth}_${selectedYear}_${selectedAccountId}_${selectedCategory}`;
+
+      const res = await fetch(`/api/breakdown?${params.toString()}`);
+      if (res.ok) {
+        const breakdownData: CashflowBreakdownData = await res.json();
+        setData(breakdownData);
+
+        // Update selected period if unset
+        if (timeframe === "monthly" && !selectedMonth && breakdownData.selectedPeriod) {
+          setSelectedMonth(breakdownData.selectedPeriod);
+        } else if (timeframe === "yearly" && !selectedYear && breakdownData.selectedPeriod) {
+          setSelectedYear(breakdownData.selectedPeriod);
+        }
+
+        // Cache in IndexedDB if downloaded on phone
+        if (isDownloadedOnPhone()) {
+          await pwaStorage.saveBreakdown(cacheKey, breakdownData);
+        }
+      } else {
+        throw new Error("Failed to load cashflow breakdown");
+      }
+    } catch (err: any) {
+      console.warn("Failed to fetch breakdown, checking cache:", err);
+      if (isDownloadedOnPhone()) {
+        const cacheKey = `${userId}_${timeframe}_${selectedMonth}_${selectedYear}_${selectedAccountId}_${selectedCategory}`;
+        const cached = await pwaStorage.getBreakdown(cacheKey);
+        if (cached) {
+          setData(cached);
+          setLoading(false);
+          return;
+        }
+      }
+      setError(err.message || "Failed to load data");
+    } finally {
+      setLoading(false);
+    }
+  }, [userId, timeframe, selectedMonth, selectedYear, selectedAccountId, selectedCategory]);
+
+  useEffect(() => {
+    fetchBreakdown();
+  }, [fetchBreakdown]);
+
+  // Navigate to previous or next month
+  const handleStepMonth = (direction: "prev" | "next") => {
+    if (!data?.availableMonths || data.availableMonths.length === 0) return;
+    const currentIndex = data.availableMonths.indexOf(selectedMonth || data.selectedPeriod);
+    if (currentIndex === -1) return;
+
+    if (direction === "prev" && currentIndex < data.availableMonths.length - 1) {
+      setSelectedMonth(data.availableMonths[currentIndex + 1]);
+    } else if (direction === "next" && currentIndex > 0) {
+      setSelectedMonth(data.availableMonths[currentIndex - 1]);
+    }
+  };
+
+  // Navigate to previous or next year
+  const handleStepYear = (direction: "prev" | "next") => {
+    if (!data?.availableYears || data.availableYears.length === 0) return;
+    const currentIndex = data.availableYears.indexOf(selectedYear || data.selectedPeriod);
+    if (currentIndex === -1) return;
+
+    if (direction === "prev" && currentIndex < data.availableYears.length - 1) {
+      setSelectedYear(data.availableYears[currentIndex + 1]);
+    } else if (direction === "next" && currentIndex > 0) {
+      setSelectedYear(data.availableYears[currentIndex - 1]);
+    }
+  };
+
+  // Switch Timeframe
+  const handleTimeframeChange = (newTf: "monthly" | "yearly" | "overall") => {
+    setTimeframe(newTf);
+  };
+
+  // Currency Formatter
+  const formatCurrency = (amount: number, compact: boolean = false) => {
+    if (compact) {
+      const abs = Math.abs(amount);
+      if (abs >= 1000) {
+        return `${amount < 0 ? "-" : ""}$${(abs / 1000).toFixed(1)}k`;
+      }
+      return `${amount < 0 ? "-" : ""}$${abs.toFixed(0)}`;
+    }
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      maximumFractionDigits: 2,
+    }).format(amount);
+  };
+
+  // Select account name
+  const currentAccountName = useMemo(() => {
+    if (!data || selectedAccountId === "all") return "All Accounts";
+    const acc = data.accounts.find((a) => a.id === selectedAccountId);
+    return acc ? `${acc.name}${acc.mask ? ` (*${acc.mask})` : ""}` : "All Accounts";
+  }, [data, selectedAccountId]);
+
+  // Icon mapping for categories
+  const getCategoryIcon = (categoryName: string) => {
+    const lower = categoryName.toLowerCase();
+    if (lower.includes("food") || lower.includes("dining") || lower.includes("restaurant") || lower.includes("grocer")) {
+      return Utensils;
+    }
+    if (lower.includes("housing") || lower.includes("rent") || lower.includes("mortgage") || lower.includes("real estate")) {
+      return Home;
+    }
+    if (lower.includes("transport") || lower.includes("auto") || lower.includes("car") || lower.includes("gas") || lower.includes("uber")) {
+      return Car;
+    }
+    if (lower.includes("shop") || lower.includes("tech") || lower.includes("electronics") || lower.includes("amazon")) {
+      return ShoppingBag;
+    }
+    if (lower.includes("entertainment") || lower.includes("stream") || lower.includes("netflix")) {
+      return Tv;
+    }
+    if (lower.includes("health") || lower.includes("fitness") || lower.includes("gym") || lower.includes("medical")) {
+      return Activity;
+    }
+    if (lower.includes("income") || lower.includes("salary") || lower.includes("wage") || lower.includes("deposit") || lower.includes("payroll")) {
+      return DollarSign;
+    }
+    return Layers;
+  };
+
+  const getCategoryColor = (index: number) => {
+    const colors = [
+      { text: "text-pink-400", bg: "bg-pink-500/20", bar: "bg-pink-500" },
+      { text: "text-amber-400", bg: "bg-amber-500/20", bar: "bg-amber-500" },
+      { text: "text-cyan-400", bg: "bg-cyan-500/20", bar: "bg-cyan-500" },
+      { text: "text-emerald-400", bg: "bg-emerald-500/20", bar: "bg-emerald-500" },
+      { text: "text-indigo-400", bg: "bg-indigo-500/20", bar: "bg-indigo-500" },
+      { text: "text-violet-400", bg: "bg-violet-500/20", bar: "bg-violet-500" },
+    ];
+    return colors[index % colors.length];
+  };
+
+  // Find max value in comparison months to scale bars
+  const maxComparisonVal = useMemo(() => {
+    if (!data?.comparisonMonths || data.comparisonMonths.length === 0) return 1;
+    let max = 1;
+    for (const m of data.comparisonMonths) {
+      if (m.inflow > max) max = m.inflow;
+      if (m.outflow > max) max = m.outflow;
+    }
+    return max;
+  }, [data]);
+
+  return (
+    <div className="space-y-4 max-w-4xl mx-auto pb-20 sm:pb-8">
+      {/* 1. Header Navigation & Filter Button */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          {onBackToOverview && (
+            <button
+              onClick={onBackToOverview}
+              className="p-2 rounded-xl glass-card hover:bg-white/10 text-slate-300 hover:text-white transition-all active:scale-95"
+              title="Back to Overview"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          )}
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+              <span>Cashflow Breakdown</span>
+              {isOffline && (
+                <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                  Offline
+                </span>
+              )}
+            </h1>
+            <p className="text-xs text-slate-400 hidden sm:block">
+              Analyze cash inflow, outflow, and net trends across accounts and categories.
+            </p>
+          </div>
+        </div>
+
+        <button
+          onClick={() => setIsFilterModalOpen(true)}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-all ${
+            selectedAccountId !== "all" || selectedCategory !== "all"
+              ? "bg-cyan-500/20 border-cyan-400/50 text-cyan-300"
+              : "glass-card border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
+          }`}
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5" />
+          <span>Filters</span>
+          {(selectedAccountId !== "all" || selectedCategory !== "all") && (
+            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+          )}
+        </button>
+      </div>
+
+      {/* 2. Timeframe Switcher (Segmented Control) */}
+      <div className="bg-[#15182b] p-1 rounded-full flex items-center border border-white/5 max-w-md mx-auto sm:mx-0">
+        <button
+          onClick={() => handleTimeframeChange("monthly")}
+          className={`flex-1 py-1.5 text-xs font-semibold rounded-full transition-all text-center ${
+            timeframe === "monthly"
+              ? "bg-[#262b48] text-cyan-400 shadow-md border border-cyan-400/30"
+              : "text-slate-400 hover:text-white"
+          }`}
+        >
+          Monthly
+        </button>
+        <button
+          onClick={() => handleTimeframeChange("yearly")}
+          className={`flex-1 py-1.5 text-xs font-semibold rounded-full transition-all text-center ${
+            timeframe === "yearly"
+              ? "bg-[#262b48] text-cyan-400 shadow-md border border-cyan-400/30"
+              : "text-slate-400 hover:text-white"
+          }`}
+        >
+          Yearly
+        </button>
+        <button
+          onClick={() => handleTimeframeChange("overall")}
+          className={`flex-1 py-1.5 text-xs font-semibold rounded-full transition-all text-center ${
+            timeframe === "overall"
+              ? "bg-[#262b48] text-cyan-400 shadow-md border border-cyan-400/30"
+              : "text-slate-400 hover:text-white"
+          }`}
+        >
+          Overall
+        </button>
+      </div>
+
+      {/* 3. Filter Chips & Date Navigator Bar */}
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        {/* Account Filter Chip */}
+        <button
+          onClick={() => setIsFilterModalOpen(true)}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+            selectedAccountId !== "all"
+              ? "bg-cyan-500/15 border-cyan-400/50 text-cyan-300"
+              : "bg-[#262b48]/70 border-white/10 text-slate-300 hover:bg-white/10"
+          }`}
+        >
+          <Wallet className="w-3.5 h-3.5 text-cyan-400" />
+          <span className="truncate max-w-[140px]">{currentAccountName}</span>
+          <ChevronDown className="w-3 h-3 text-slate-400" />
+        </button>
+
+        {/* Category Filter Chip */}
+        <button
+          onClick={() => setIsFilterModalOpen(true)}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+            selectedCategory !== "all"
+              ? "bg-amber-500/15 border-amber-400/50 text-amber-300"
+              : "bg-[#262b48]/70 border-white/10 text-slate-300 hover:bg-white/10"
+          }`}
+        >
+          <Layers className="w-3.5 h-3.5 text-amber-400" />
+          <span className="truncate max-w-[140px]">
+            {selectedCategory === "all" ? "All Categories" : selectedCategory}
+          </span>
+          {selectedCategory !== "all" ? (
+            <span
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedCategory("all");
+              }}
+              className="p-0.5 rounded-full hover:bg-white/20 text-slate-300"
+              title="Clear category filter"
+            >
+              <X className="w-3 h-3" />
+            </span>
+          ) : (
+            <ChevronDown className="w-3 h-3 text-slate-400" />
+          )}
+        </button>
+
+        {/* Date / Month Navigator */}
+        {timeframe === "monthly" && (
+          <div className="flex items-center gap-1 bg-[#15182b] border border-white/10 rounded-full px-2 py-1 ml-auto">
+            <button
+              onClick={() => handleStepMonth("prev")}
+              className="p-0.5 text-slate-400 hover:text-white rounded-full transition-colors"
+              title="Previous Month"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <span className="text-xs font-bold text-cyan-300 px-1.5 min-w-[70px] text-center">
+              {data?.periodLabel || selectedMonth || "Current"}
+            </span>
+            <button
+              onClick={() => handleStepMonth("next")}
+              className="p-0.5 text-slate-400 hover:text-white rounded-full transition-colors"
+              title="Next Month"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {timeframe === "yearly" && (
+          <div className="flex items-center gap-1 bg-[#15182b] border border-white/10 rounded-full px-2 py-1 ml-auto">
+            <button
+              onClick={() => handleStepYear("prev")}
+              className="p-0.5 text-slate-400 hover:text-white rounded-full transition-colors"
+              title="Previous Year"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <span className="text-xs font-bold text-cyan-300 px-1.5 min-w-[70px] text-center">
+              {data?.periodLabel || selectedYear || "2026"}
+            </span>
+            <button
+              onClick={() => handleStepYear("next")}
+              className="p-0.5 text-slate-400 hover:text-white rounded-full transition-colors"
+              title="Next Year"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {(selectedAccountId !== "all" || selectedCategory !== "all") && (
+          <button
+            onClick={() => {
+              setSelectedAccountId("all");
+              setSelectedCategory("all");
+            }}
+            className="text-[11px] text-slate-400 hover:text-cyan-300 underline ml-1"
+          >
+            Reset filters
+          </button>
+        )}
+      </div>
+
+      {loading && !data ? (
+        <div className="space-y-4 animate-pulse pt-2">
+          <div className="h-44 rounded-3xl bg-white/5 border border-white/10" />
+          <div className="h-32 rounded-3xl bg-white/5 border border-white/10" />
+          <div className="h-56 rounded-3xl bg-white/5 border border-white/10" />
+        </div>
+      ) : error ? (
+        <div className="p-8 text-center glass-card rounded-3xl border border-red-500/20 text-red-400">
+          <p className="text-sm mb-3">{error}</p>
+          <button
+            onClick={() => fetchBreakdown()}
+            className="px-4 py-2 rounded-xl bg-white/10 text-white text-xs font-semibold hover:bg-white/20 transition-all inline-flex items-center gap-2"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Try Again</span>
+          </button>
+        </div>
+      ) : data ? (
+        <>
+          {/* 4. Cashflow Summary Card */}
+          <div className="relative overflow-hidden rounded-3xl glass-card p-5 sm:p-6 border border-white/10 shadow-xl">
+            {/* Background subtle glow */}
+            <div className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" />
+
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs sm:text-sm font-medium text-slate-400">
+                {data.isCategoryFiltered
+                  ? `${data.filteredCategoryName} Spend (${data.periodLabel})`
+                  : `Net Cashflow (${data.periodLabel})`}
+              </span>
+
+              {data.isCategoryFiltered ? (
+                data.categoryShareOfTotal !== undefined && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    <span>{data.categoryShareOfTotal}% of total spend</span>
+                  </span>
+                )
+              ) : (
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                    data.net >= 0
+                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                      : "bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                  }`}
+                >
+                  {data.net >= 0 ? (
+                    <TrendingUp className="w-3 h-3" />
+                  ) : (
+                    <TrendingDown className="w-3 h-3" />
+                  )}
+                  <span>
+                    {data.net >= 0
+                      ? `+${data.savingsRate}% saved`
+                      : `${data.savingsRate}% deficit`}
+                  </span>
+                </span>
+              )}
+            </div>
+
+            {/* Primary Net Amount */}
+            <div className="mb-4">
+              <div
+                className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${
+                  data.isCategoryFiltered
+                    ? "text-amber-400"
+                    : data.net >= 0
+                    ? "text-white"
+                    : "text-rose-400"
+                }`}
+              >
+                {data.isCategoryFiltered
+                  ? `-${formatCurrency(data.outflow)}`
+                  : `${data.net >= 0 ? "+" : ""}${formatCurrency(data.net)}`}
+              </div>
+            </div>
+
+            {/* Sub-Metrics Row */}
+            {data.isCategoryFiltered ? (
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <div className="bg-[#15182b]/80 border border-white/5 rounded-2xl p-3">
+                  <div className="text-[11px] text-slate-400 mb-1">Monthly Average</div>
+                  <div className="text-base sm:text-lg font-bold text-white">
+                    -{formatCurrency(data.monthlyAverageOutflow ?? (data.outflow / (timeframe === "monthly" ? 1 : 12)))}
+                    <span className="text-xs font-normal text-slate-400">/mo</span>
+                  </div>
+                </div>
+
+                <div className="bg-[#15182b]/80 border border-white/5 rounded-2xl p-3">
+                  <div className="text-[11px] text-slate-400 mb-1">vs. Prior Year Pace</div>
+                  <div className="text-base sm:text-lg font-bold flex items-center gap-1">
+                    {data.yoyPaceChangePercent !== null && data.yoyPaceChangePercent !== undefined ? (
+                      <>
+                        {data.yoyPaceChangePercent <= 0 ? (
+                          <TrendingDown className="w-4 h-4 text-emerald-400" />
+                        ) : (
+                          <TrendingUp className="w-4 h-4 text-rose-400" />
+                        )}
+                        <span
+                          className={
+                            data.yoyPaceChangePercent <= 0
+                              ? "text-emerald-400"
+                              : "text-rose-400"
+                          }
+                        >
+                          {data.yoyPaceChangePercent <= 0 ? "" : "+"}
+                          {data.yoyPaceChangePercent}%
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-slate-400 text-sm font-normal">Baseline year</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                {/* Inflow Card */}
+                <div className="bg-[#15182b]/80 border border-white/5 rounded-2xl p-3 flex flex-col justify-between">
+                  <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-1">
+                    <span className="p-1 rounded-lg bg-emerald-500/10 text-emerald-400">
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </span>
+                    <span>Total In</span>
+                  </div>
+                  <div className="text-base sm:text-lg font-bold text-emerald-400">
+                    +{formatCurrency(data.inflow)}
+                  </div>
+                </div>
+
+                {/* Outflow Card */}
+                <div className="bg-[#15182b]/80 border border-white/5 rounded-2xl p-3 flex flex-col justify-between">
+                  <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-1">
+                    <span className="p-1 rounded-lg bg-pink-500/10 text-pink-400">
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </span>
+                    <span>Total Out</span>
+                  </div>
+                  <div className="text-base sm:text-lg font-bold text-pink-400">
+                    -{formatCurrency(data.outflow)}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 5. Horizontal Month-Over-Month Comparison Section */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between px-1">
+              <div>
+                <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                  <span>
+                    {timeframe === "yearly"
+                      ? `${selectedYear || "Annual"} Monthly Breakdown`
+                      : "Month-Over-Month Comparison"}
+                  </span>
+                  {data.isCategoryFiltered && (
+                    <span className="text-xs font-normal text-amber-400">
+                      ({data.filteredCategoryName})
+                    </span>
+                  )}
+                </h2>
+              </div>
+              <span className="text-[11px] text-slate-400 flex items-center gap-1">
+                <span>Scroll to compare</span>
+                <span>&rarr;</span>
+              </span>
+            </div>
+
+            {/* Scrollable Horizontal Track */}
+            <div className="overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-none flex gap-2.5 snap-x">
+              {data.comparisonMonths.map((m) => {
+                const isCurrent =
+                  timeframe === "monthly"
+                    ? m.month === (selectedMonth || data.selectedPeriod)
+                    : false;
+
+                // Scale bar heights based on maxComparisonVal (max 48px height)
+                const inBarH = Math.max(
+                  4,
+                  Math.min(48, Math.round((m.inflow / maxComparisonVal) * 48))
+                );
+                const outBarH = Math.max(
+                  4,
+                  Math.min(48, Math.round((m.outflow / maxComparisonVal) * 48))
+                );
+
+                return (
+                  <div
+                    key={m.month}
+                    onClick={() => {
+                      if (timeframe === "monthly") {
+                        setSelectedMonth(m.month);
+                      }
+                    }}
+                    className={`flex-shrink-0 w-24 sm:w-28 p-3 rounded-2xl transition-all cursor-pointer snap-start flex flex-col items-center justify-between border ${
+                      isCurrent
+                        ? "bg-[#262b48] border-cyan-400 shadow-lg shadow-cyan-500/20 ring-1 ring-cyan-400"
+                        : "bg-[#15182b]/80 border-white/5 hover:border-white/20 hover:bg-[#1c223a]"
+                    }`}
+                  >
+                    <span
+                      className={`text-xs font-bold mb-2 ${
+                        isCurrent ? "text-cyan-300" : "text-slate-400"
+                      }`}
+                    >
+                      {m.label}
+                    </span>
+
+                    {/* Visual Bars Container */}
+                    <div className="h-12 flex items-end justify-center gap-1.5 my-1">
+                      {data.isCategoryFiltered ? (
+                        <div
+                          style={{ height: `${outBarH}px` }}
+                          className="w-3 rounded-full bg-amber-400 transition-all"
+                          title={`Spent: $${m.outflow.toFixed(2)}`}
+                        />
+                      ) : (
+                        <>
+                          <div
+                            style={{ height: `${inBarH}px` }}
+                            className="w-2.5 rounded-full bg-emerald-400 transition-all"
+                            title={`Inflow: $${m.inflow.toFixed(2)}`}
+                          />
+                          <div
+                            style={{ height: `${outBarH}px` }}
+                            className="w-2.5 rounded-full bg-pink-400 transition-all"
+                            title={`Outflow: $${m.outflow.toFixed(2)}`}
+                          />
+                        </>
+                      )}
+                    </div>
+
+                    {/* Net or Outflow Value Pill */}
+                    <div
+                      className={`mt-2 px-1.5 py-0.5 rounded-md text-[10px] font-bold text-center w-full truncate ${
+                        isCurrent
+                          ? "bg-cyan-500/20 text-cyan-300"
+                          : data.isCategoryFiltered
+                          ? "bg-amber-500/10 text-amber-300"
+                          : m.net >= 0
+                          ? "bg-emerald-500/10 text-emerald-300"
+                          : "bg-rose-500/10 text-rose-300"
+                      }`}
+                    >
+                      {data.isCategoryFiltered
+                        ? formatCurrency(m.outflow, true)
+                        : formatCurrency(m.net, true)}
+                    </div>
+
+                    {/* Micro subtext */}
+                    <div className="text-[9px] text-slate-500 mt-1">
+                      {m.txCount} txs
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 6. Category Breakdown Section */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between px-1">
+              <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                <span>
+                  {data.isCategoryFiltered
+                    ? `${data.filteredCategoryName} Subcategories`
+                    : categoryTab === "outflow"
+                    ? "Top Outflows"
+                    : "Top Inflows"}
+                </span>
+              </h2>
+
+              {!data.isCategoryFiltered && (
+                <div className="bg-[#15182b] p-0.5 rounded-full flex border border-white/5">
+                  <button
+                    onClick={() => setCategoryTab("outflow")}
+                    className={`px-3 py-1 text-xs font-semibold rounded-full transition-all ${
+                      categoryTab === "outflow"
+                        ? "bg-[#262b48] text-pink-400 shadow-sm"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    Outflow
+                  </button>
+                  <button
+                    onClick={() => setCategoryTab("inflow")}
+                    className={`px-3 py-1 text-xs font-semibold rounded-full transition-all ${
+                      categoryTab === "inflow"
+                        ? "bg-[#262b48] text-emerald-400 shadow-sm"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    Inflow
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Category / Subcategory Rows */}
+            <div className="space-y-2">
+              {data.isCategoryFiltered ? (
+                // Filtered Subcategories view
+                data.topOutflows[0]?.subcategories.length > 0 ? (
+                  data.topOutflows[0].subcategories.map((sub, idx) => {
+                    const color = getCategoryColor(idx);
+                    return (
+                      <div
+                        key={sub.name}
+                        className="glass-card rounded-2xl p-3 sm:p-3.5 flex items-center justify-between gap-3 border border-white/5 hover:border-white/15 transition-all"
+                      >
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <div className={`p-2 rounded-xl ${color.bg} ${color.text} flex-shrink-0`}>
+                            <Layers className="w-4 h-4" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="text-xs sm:text-sm font-semibold text-white truncate">
+                                {sub.name}
+                              </span>
+                              <span className="text-xs sm:text-sm font-bold text-white ml-2">
+                                -{formatCurrency(sub.amount)}
+                              </span>
+                            </div>
+                            {/* Progress bar */}
+                            <div className="w-full bg-[#15182b] h-1.5 rounded-full overflow-hidden">
+                              <div
+                                style={{ width: `${sub.percentage}%` }}
+                                className={`h-full rounded-full ${color.bar}`}
+                              />
+                            </div>
+                            <div className="text-[10px] text-slate-400 mt-1 flex justify-between">
+                              <span>{sub.count} transactions</span>
+                              <span>{sub.percentage}% of category</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="p-6 text-center glass-card rounded-2xl text-slate-400 text-xs">
+                    No detailed subcategory entries found for this period.
+                  </div>
+                )
+              ) : (
+                // Full Categorical List
+                (categoryTab === "outflow" ? data.topOutflows : data.topInflows).map(
+                  (cat, idx) => {
+                    const Icon = getCategoryIcon(cat.category);
+                    const color = getCategoryColor(idx);
+                    return (
+                      <div
+                        key={cat.category}
+                        onClick={() => {
+                          if (categoryTab === "outflow") {
+                            setSelectedCategory(cat.category);
+                          }
+                        }}
+                        className="glass-card rounded-2xl p-3 sm:p-3.5 flex items-center justify-between gap-3 border border-white/5 hover:border-white/15 transition-all cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <div
+                            className={`p-2 rounded-xl ${color.bg} ${color.text} flex-shrink-0 group-hover:scale-105 transition-transform`}
+                          >
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="text-xs sm:text-sm font-semibold text-white truncate group-hover:text-cyan-300 transition-colors">
+                                {cat.category}
+                              </span>
+                              <span
+                                className={`text-xs sm:text-sm font-bold ml-2 ${
+                                  categoryTab === "outflow"
+                                    ? "text-white"
+                                    : "text-emerald-400"
+                                }`}
+                              >
+                                {categoryTab === "outflow" ? "-" : "+"}
+                                {formatCurrency(cat.amount)}
+                              </span>
+                            </div>
+                            {/* Progress bar */}
+                            <div className="w-full bg-[#15182b] h-1.5 rounded-full overflow-hidden">
+                              <div
+                                style={{ width: `${cat.percentage}%` }}
+                                className={`h-full rounded-full ${
+                                  categoryTab === "outflow" ? color.bar : "bg-emerald-400"
+                                }`}
+                              />
+                            </div>
+                            <div className="text-[10px] text-slate-400 mt-1 flex justify-between">
+                              <span>{cat.count} transactions</span>
+                              <span>{cat.percentage}% of total</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+                )
+              )}
+            </div>
+          </div>
+        </>
+      ) : null}
+
+      {/* 7. Filter Bottom Sheet / Modal */}
+      {isFilterModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div
+            className="w-full max-w-md bg-[#13182b] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Handle for mobile */}
+            <div className="w-10 h-1 bg-slate-600 rounded-full mx-auto sm:hidden mb-2" />
+
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <h2 className="text-lg font-bold text-white">Filter Breakdown</h2>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => {
+                    setSelectedAccountId("all");
+                    setSelectedCategory("all");
+                  }}
+                  className="text-xs font-semibold text-cyan-400 hover:underline"
+                >
+                  Reset
+                </button>
+                <button
+                  onClick={() => setIsFilterModalOpen(false)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Time Horizon Selector */}
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-slate-300">Time Horizon</label>
+              <div className="grid grid-cols-3 gap-2">
+                {(["monthly", "yearly", "overall"] as const).map((tf) => (
+                  <button
+                    key={tf}
+                    onClick={() => handleTimeframeChange(tf)}
+                    className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-all text-center capitalize ${
+                      timeframe === tf
+                        ? "bg-cyan-500/20 border-cyan-400 text-cyan-300"
+                        : "bg-[#15182b] border-white/5 text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    {tf}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Filter by Account */}
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-slate-300">Filter by Account</label>
+              <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                <div
+                  onClick={() => setSelectedAccountId("all")}
+                  className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
+                    selectedAccountId === "all"
+                      ? "bg-cyan-500/15 border-cyan-400/50 text-white"
+                      : "bg-[#15182b] border-white/5 text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 text-xs font-medium">
+                    {selectedAccountId === "all" ? (
+                      <CheckCircle2 className="w-4 h-4 text-cyan-400" />
+                    ) : (
+                      <Circle className="w-4 h-4 text-slate-600" />
+                    )}
+                    <span>All Accounts</span>
+                  </div>
+                </div>
+
+                {data?.accounts.map((acc) => {
+                  const isSelected = selectedAccountId === acc.id;
+                  return (
+                    <div
+                      key={acc.id}
+                      onClick={() => setSelectedAccountId(acc.id)}
+                      className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
+                        isSelected
+                          ? "bg-cyan-500/15 border-cyan-400/50 text-white"
+                          : "bg-[#15182b] border-white/5 text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 text-xs font-medium truncate">
+                        {isSelected ? (
+                          <CheckCircle2 className="w-4 h-4 text-cyan-400 flex-shrink-0" />
+                        ) : (
+                          <Circle className="w-4 h-4 text-slate-600 flex-shrink-0" />
+                        )}
+                        <span className="truncate">
+                          {acc.name} {acc.mask ? `(*${acc.mask})` : ""}
+                        </span>
+                      </div>
+                      <span className="text-xs font-semibold text-slate-300 ml-2">
+                        {formatCurrency(acc.currentBalance)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Filter by Category */}
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-slate-300">Filter by Category</label>
+              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
+                <button
+                  onClick={() => setSelectedCategory("all")}
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+                    selectedCategory === "all"
+                      ? "bg-cyan-500/20 border-cyan-400 text-cyan-300"
+                      : "bg-[#15182b] border-white/5 text-slate-400 hover:text-white"
+                  }`}
+                >
+                  All Categories
+                </button>
+                {data?.allCategories.map((c) => {
+                  const isSelected = selectedCategory === c;
+                  return (
+                    <button
+                      key={c}
+                      onClick={() => setSelectedCategory(c)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+                        isSelected
+                          ? "bg-amber-500/20 border-amber-400 text-amber-300"
+                          : "bg-[#15182b] border-white/5 text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      {c}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Apply Button */}
+            <button
+              onClick={() => setIsFilterModalOpen(false)}
+              className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-400 via-teal-400 to-emerald-400 text-slate-950 font-bold text-sm shadow-lg shadow-cyan-500/25 hover:opacity-95 active:scale-98 transition-all"
+            >
+              Apply Filters
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

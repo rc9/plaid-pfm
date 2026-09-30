@@ -1,4 +1,4 @@
-import { Account, Transaction, FinancialStats, TransactionFilters } from "@/lib/db/types";
+import { Account, Transaction, FinancialStats, TransactionFilters, CashflowBreakdownData } from "@/lib/db/types";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import {
   STORES,
@@ -68,6 +68,32 @@ export const pwaStorage = {
       return record ? record.stats : null;
     } catch (err) {
       console.warn("Failed to get stats from IndexedDB:", err);
+      return null;
+    }
+  },
+
+  /**
+   * Save cashflow breakdown snapshot by cache key.
+   */
+  async saveBreakdown(cacheKey: string, breakdown: CashflowBreakdownData): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      await putItem(STORES.STATS, { key: `breakdown_${cacheKey}`, breakdown, updated_at: new Date().toISOString() });
+    } catch (err) {
+      console.warn("Failed to save breakdown to IndexedDB:", err);
+    }
+  },
+
+  /**
+   * Retrieve cached cashflow breakdown by cache key.
+   */
+  async getBreakdown(cacheKey: string): Promise<CashflowBreakdownData | null> {
+    if (!isDownloadedOnPhone()) return null;
+    try {
+      const record = await getItem<{ key: string; breakdown: CashflowBreakdownData }>(STORES.STATS, `breakdown_${cacheKey}`);
+      return record ? record.breakdown : null;
+    } catch (err) {
+      console.warn("Failed to get breakdown from IndexedDB:", err);
       return null;
     }
   },

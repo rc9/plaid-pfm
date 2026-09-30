@@ -111,6 +111,81 @@ export interface FinancialStats {
   accounts: AccountSummary[];
 }
 
+export interface MonthComparisonItem {
+  month: string; // "YYYY-MM"
+  label: string; // "Sep"
+  fullLabel: string; // "Sep 2026"
+  year: number; // 2026
+  monthNum: number; // 1-12
+  inflow: number;
+  outflow: number;
+  net: number;
+  savingsRate: number;
+  txCount: number;
+}
+
+export interface SubcategoryItem {
+  name: string;
+  amount: number;
+  percentage: number;
+  count: number;
+}
+
+export interface CategoryBreakdownItem {
+  category: string;
+  amount: number;
+  percentage: number;
+  count: number;
+  subcategories: SubcategoryItem[];
+}
+
+export interface CashflowBreakdownFilters {
+  userId: string;
+  timeframe?: "monthly" | "yearly" | "overall";
+  month?: string; // "YYYY-MM"
+  year?: string; // "YYYY"
+  accountId?: string;
+  category?: string;
+}
+
+export interface CashflowBreakdownData {
+  timeframe: "monthly" | "yearly" | "overall";
+  selectedPeriod: string; // "2026-09" | "2026" | "all"
+  periodLabel: string; // "September 2026" | "2026 Year-to-Date" | "All-Time"
+  availableMonths: string[]; // ["2026-09", "2026-08", ...]
+  availableYears: string[]; // ["2026", "2025", ...]
+  
+  // High-level cashflow
+  inflow: number;
+  outflow: number;
+  net: number;
+  savingsRate: number;
+  
+  // Contextual metrics for filtered category or yearly view
+  isCategoryFiltered: boolean;
+  filteredCategoryName?: string;
+  categoryShareOfTotal?: number; // % of total spend in period
+  monthlyAverageOutflow?: number; // for yearly
+  yoyPaceChangePercent?: number | null; // vs prior year
+  
+  // Horizontal comparison track
+  comparisonMonths: MonthComparisonItem[];
+  
+  // Categorical breakdowns
+  topOutflows: CategoryBreakdownItem[];
+  topInflows: CategoryBreakdownItem[];
+  
+  // Filter metadata
+  accounts: {
+    id: string;
+    name: string;
+    mask: string | null;
+    type: string;
+    currentBalance: number;
+  }[];
+  allCategories: string[];
+}
+
 export interface DatabaseAdapter {
   init(): Promise<void>;
   
@@ -129,6 +204,7 @@ export interface DatabaseAdapter {
   // Transactions
   getTransactions(filters: TransactionFilters): Promise<{ transactions: Transaction[]; total: number }>;
   getTransactionStats(filters: { userId: string; accountId?: string; accountType?: string; startDate?: string; endDate?: string }): Promise<FinancialStats>;
+  getCashflowBreakdown(filters: CashflowBreakdownFilters): Promise<CashflowBreakdownData>;
   upsertTransactions(transactions: Omit<Transaction, 'created_at' | 'updated_at'>[]): Promise<void>;
   deleteTransactions(transactionIds: string[]): Promise<void>;
 
