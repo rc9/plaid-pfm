@@ -472,27 +472,54 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       currentBalance: a.current_balance,
     }));
 
+    const activeAccountIds = filters.accountIds && filters.accountIds.length > 0
+      ? filters.accountIds.filter((a) => a !== "all")
+      : filters.accountId && filters.accountId !== "all"
+      ? [filters.accountId]
+      : [];
+
+    const isAccountFiltered = activeAccountIds.length > 0;
+    const filteredAccountNames = isAccountFiltered
+      ? activeAccountIds.map((id) => {
+          const acc = accountFilterList.find((a) => a.id === id);
+          return acc ? acc.name : "Account";
+        })
+      : [];
+    const filteredAccountName = isAccountFiltered
+      ? filteredAccountNames.length === 1
+        ? filteredAccountNames[0]
+        : filteredAccountNames.length <= 2
+        ? filteredAccountNames.join(", ")
+        : `${filteredAccountNames[0]} +${filteredAccountNames.length - 1} more`
+      : undefined;
+
     // 2. Base where clause for transactions
     const baseWhere: Prisma.TransactionWhereInput = {
       account: { userId: filters.userId },
     };
-    if (filters.accountIds && filters.accountIds.length > 0) {
-      if (filters.accountIds.length === 1) {
-        baseWhere.accountId = filters.accountIds[0];
-      } else {
-        baseWhere.accountId = { in: filters.accountIds };
-      }
-    } else if (filters.accountId && filters.accountId !== "all") {
-      baseWhere.accountId = filters.accountId;
+    if (activeAccountIds.length === 1) {
+      baseWhere.accountId = activeAccountIds[0];
+    } else if (activeAccountIds.length > 1) {
+      baseWhere.accountId = { in: activeAccountIds };
     }
 
     // 3. Find all available months, years, and categories from user's transactions
-    const dateRecords = await this.prisma.transaction.findMany({
-      where: baseWhere,
-      select: { date: true, category: true },
-      distinct: ["date"],
-      orderBy: { date: "desc" },
-    });
+    const [dateRecords, userCategoryRecords] = await Promise.all([
+      this.prisma.transaction.findMany({
+        where: baseWhere,
+        select: { date: true, category: true },
+        distinct: ["date"],
+        orderBy: { date: "desc" },
+      }),
+      this.prisma.transaction.findMany({
+        where: {
+          account: { userId: filters.userId },
+          category: { not: null },
+        },
+        select: { category: true },
+        distinct: ["category"],
+      }),
+    ]);
 
     const monthSet = new Set<string>();
     const yearSet = new Set<string>();
@@ -508,15 +535,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       }
     }
 
-    if (catSet.size === 0) {
-      const allCats = await this.prisma.transaction.findMany({
-        where: { account: { userId: filters.userId } },
-        select: { category: true },
-        distinct: ["category"],
-      });
-      for (const c of allCats) {
-        if (c.category) catSet.add(c.category);
-      }
+    for (const c of userCategoryRecords) {
+      if (c.category) catSet.add(c.category);
     }
 
     const now = new Date();
@@ -931,6 +951,9 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       isCategoryFiltered,
       filteredCategoryName,
       filteredCategories: isCategoryFiltered ? activeCategories : undefined,
+      isAccountFiltered,
+      filteredAccountName,
+      filteredAccountIds: isAccountFiltered ? activeAccountIds : undefined,
       categoryShareOfTotal,
       monthlyAverageOutflow,
       yoyPaceChangePercent,

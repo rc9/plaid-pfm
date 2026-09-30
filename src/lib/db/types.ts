@@ -163,10 +163,13 @@ export interface CashflowBreakdownData {
   net: number;
   savingsRate: number;
   
-  // Contextual metrics for filtered category or yearly view
+  // Contextual metrics for filtered category, account, or yearly view
   isCategoryFiltered: boolean;
   filteredCategoryName?: string;
   filteredCategories?: string[];
+  isAccountFiltered?: boolean;
+  filteredAccountName?: string;
+  filteredAccountIds?: string[];
   categoryShareOfTotal?: number; // % of total spend in period
   monthlyAverageOutflow?: number; // for yearly
   yoyPaceChangePercent?: number | null; // vs prior year

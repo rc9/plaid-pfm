@@ -405,8 +405,12 @@ export function CashflowBreakdown({
 
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs sm:text-sm font-medium text-slate-400">
-                {data.isCategoryFiltered
+                {data.isCategoryFiltered && (data.isAccountFiltered || selectedAccountIds.length > 0)
+                  ? `${data.filteredCategoryName} • ${data.filteredAccountName || accountFilterLabel} (${data.periodLabel})`
+                  : data.isCategoryFiltered
                   ? `${data.filteredCategoryName} Spend (${data.periodLabel})`
+                  : (data.isAccountFiltered || selectedAccountIds.length > 0)
+                  ? `${data.filteredAccountName || accountFilterLabel} Cashflow (${data.periodLabel})`
                   : `Net Cashflow (${data.periodLabel})`}
               </span>
 
@@ -445,19 +449,43 @@ export function CashflowBreakdown({
               )}
             </div>
 
-            {/* Primary Net Amount */}
+            {/* Primary Amount */}
             <div className="mb-4">
               <div
                 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${
                   data.isCategoryFiltered
-                    ? "text-amber-400"
+                    ? data.outflow > 0 && data.inflow === 0
+                      ? "text-amber-400"
+                      : data.inflow > 0 && data.outflow === 0
+                      ? "text-emerald-400"
+                      : data.net >= 0
+                      ? "text-white"
+                      : "text-rose-400"
+                    : (data.isAccountFiltered || selectedAccountIds.length > 0)
+                    ? data.outflow > 0 && data.inflow === 0
+                      ? "text-rose-400"
+                      : data.inflow > 0 && data.outflow === 0
+                      ? "text-emerald-400"
+                      : data.net >= 0
+                      ? "text-white"
+                      : "text-rose-400"
                     : data.net >= 0
                     ? "text-white"
                     : "text-rose-400"
                 }`}
               >
                 {data.isCategoryFiltered
-                  ? (data.outflow > 0 ? `-${formatCurrency(data.outflow)}` : formatCurrency(0))
+                  ? data.outflow > 0 && data.inflow === 0
+                    ? `-${formatCurrency(data.outflow)}`
+                    : data.inflow > 0 && data.outflow === 0
+                    ? `+${formatCurrency(data.inflow)}`
+                    : `${data.net > 0 ? "+" : ""}${formatCurrency(data.net)}`
+                  : (data.isAccountFiltered || selectedAccountIds.length > 0)
+                  ? data.outflow > 0 && data.inflow === 0
+                    ? `-${formatCurrency(data.outflow)}`
+                    : data.inflow > 0 && data.outflow === 0
+                    ? `+${formatCurrency(data.inflow)}`
+                    : `${data.net > 0 ? "+" : ""}${formatCurrency(data.net)}`
                   : `${data.net > 0 ? "+" : ""}${formatCurrency(data.net)}`}
               </div>
             </div>
@@ -589,6 +617,88 @@ export function CashflowBreakdown({
 
                 const safeNet = Math.abs(m.net) < 0.005 ? 0 : m.net;
                 const safeOutflow = Math.abs(m.outflow) < 0.005 ? 0 : m.outflow;
+                const safeInflow = Math.abs(m.inflow) < 0.005 ? 0 : m.inflow;
+
+                const isCatFiltered = data.isCategoryFiltered || selectedCategories.length > 0;
+                const isAccFiltered = Boolean(data.isAccountFiltered) || selectedAccountIds.length > 0;
+
+                // Determine display amount and pill styling reflecting active filters
+                let pillText = formatCurrency(0, true);
+                let pillClass = "bg-slate-500/10 text-slate-300";
+
+                if (isCatFiltered) {
+                  if (safeOutflow > 0 && safeInflow === 0) {
+                    pillText = `-${formatCurrency(safeOutflow, true)}`;
+                    pillClass = isCurrent
+                      ? "bg-amber-500/25 text-amber-200 border border-amber-400/60"
+                      : "bg-amber-500/15 text-amber-300 border border-amber-400/30";
+                  } else if (safeInflow > 0 && safeOutflow === 0) {
+                    pillText = `+${formatCurrency(safeInflow, true)}`;
+                    pillClass = isCurrent
+                      ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/60"
+                      : "bg-emerald-500/15 text-emerald-300 border border-emerald-400/30";
+                  } else if (safeNet > 0) {
+                    pillText = `+${formatCurrency(safeNet, true)}`;
+                    pillClass = isCurrent
+                      ? "bg-amber-500/25 text-amber-200 border border-amber-400/60"
+                      : "bg-amber-500/15 text-amber-300 border border-amber-400/30";
+                  } else if (safeNet < 0) {
+                    pillText = `-${formatCurrency(Math.abs(safeNet), true)}`;
+                    pillClass = isCurrent
+                      ? "bg-amber-500/25 text-amber-200 border border-amber-400/60"
+                      : "bg-amber-500/15 text-amber-300 border border-amber-400/30";
+                  } else {
+                    pillText = formatCurrency(0, true);
+                    pillClass = isCurrent
+                      ? "bg-cyan-500/20 text-cyan-300"
+                      : "bg-slate-500/10 text-slate-300";
+                  }
+                } else if (isAccFiltered) {
+                  if (safeOutflow > 0 && safeInflow === 0) {
+                    pillText = `-${formatCurrency(safeOutflow, true)}`;
+                    pillClass = isCurrent
+                      ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/60"
+                      : "bg-cyan-500/15 text-cyan-300 border border-cyan-400/30";
+                  } else if (safeInflow > 0 && safeOutflow === 0) {
+                    pillText = `+${formatCurrency(safeInflow, true)}`;
+                    pillClass = isCurrent
+                      ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/60"
+                      : "bg-cyan-500/15 text-cyan-300 border border-cyan-400/30";
+                  } else if (safeNet > 0) {
+                    pillText = `+${formatCurrency(safeNet, true)}`;
+                    pillClass = isCurrent
+                      ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/60"
+                      : "bg-cyan-500/15 text-cyan-300 border border-cyan-400/30";
+                  } else if (safeNet < 0) {
+                    pillText = `-${formatCurrency(Math.abs(safeNet), true)}`;
+                    pillClass = isCurrent
+                      ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/60"
+                      : "bg-cyan-500/15 text-cyan-300 border border-cyan-400/30";
+                  } else {
+                    pillText = formatCurrency(0, true);
+                    pillClass = isCurrent
+                      ? "bg-cyan-500/20 text-cyan-300"
+                      : "bg-slate-500/10 text-slate-300";
+                  }
+                } else {
+                  // Unfiltered (overall cashflow)
+                  if (safeNet > 0) {
+                    pillText = `+${formatCurrency(safeNet, true)}`;
+                    pillClass = isCurrent
+                      ? "bg-cyan-500/20 text-cyan-300"
+                      : "bg-emerald-500/10 text-emerald-300";
+                  } else if (safeNet < 0) {
+                    pillText = `-${formatCurrency(Math.abs(safeNet), true)}`;
+                    pillClass = isCurrent
+                      ? "bg-cyan-500/20 text-cyan-300"
+                      : "bg-rose-500/10 text-rose-300";
+                  } else {
+                    pillText = formatCurrency(0, true);
+                    pillClass = isCurrent
+                      ? "bg-cyan-500/20 text-cyan-300"
+                      : "bg-slate-500/10 text-slate-300";
+                  }
+                }
 
                 return (
                   <div
@@ -631,23 +741,11 @@ export function CashflowBreakdown({
                       />
                     </div>
 
-                    {/* Net or Outflow Value Pill */}
+                    {/* Value Pill reflecting active filters */}
                     <div
-                      className={`mt-2 px-1.5 py-0.5 rounded-md text-[10px] font-bold text-center w-full truncate ${
-                        isCurrent
-                          ? "bg-cyan-500/20 text-cyan-300"
-                          : data.isCategoryFiltered
-                          ? "bg-amber-500/10 text-amber-300"
-                          : safeNet > 0
-                          ? "bg-emerald-500/10 text-emerald-300"
-                          : safeNet < 0
-                          ? "bg-rose-500/10 text-rose-300"
-                          : "bg-slate-500/10 text-slate-300"
-                      }`}
+                      className={`mt-2 px-1.5 py-0.5 rounded-md text-[10px] font-bold text-center w-full truncate ${pillClass}`}
                     >
-                      {data.isCategoryFiltered
-                        ? (safeOutflow > 0 ? `-${formatCurrency(safeOutflow, true)}` : formatCurrency(0, true))
-                        : (safeNet > 0 ? `+${formatCurrency(safeNet, true)}` : formatCurrency(safeNet, true))}
+                      {pillText}
                     </div>
 
                     {/* Micro subtext */}

@@ -283,16 +283,28 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       accountId: "acc_pg_credit",
     });
 
+    assert.equal(accFiltered.isAccountFiltered, true);
+    assert.ok(accFiltered.filteredAccountName);
+    assert.deepEqual(accFiltered.filteredAccountIds, ["acc_pg_credit"]);
     assert.ok(accFiltered.outflow >= 130.5);
     assert.ok(accFiltered.accounts.length >= 1);
+    const sepAccComp = accFiltered.comparisonMonths.find((m) => m.month === "2026-09");
+    assert.ok(sepAccComp);
+    assert.ok(sepAccComp?.outflow >= 130.5);
 
     // 4. Multi-select Accounts
     const multiAccFiltered = await adapter.getCashflowBreakdown({
       userId: testUser.id,
       accountIds: ["acc_pg_credit", "acc_pg_depository"],
     });
+    assert.equal(multiAccFiltered.isAccountFiltered, true);
+    assert.deepEqual(multiAccFiltered.filteredAccountIds, ["acc_pg_credit", "acc_pg_depository"]);
     assert.ok(multiAccFiltered.outflow >= 130.5);
     assert.ok(multiAccFiltered.inflow >= 4500);
+    const sepMultiComp = multiAccFiltered.comparisonMonths.find((m) => m.month === "2026-09");
+    assert.ok(sepMultiComp);
+    assert.ok(sepMultiComp?.outflow >= 130.5);
+    assert.ok(sepMultiComp?.inflow >= 4500);
 
     // 5. Multi-select Categories
     const multiCatFiltered = await adapter.getCashflowBreakdown({
@@ -305,6 +317,9 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.deepEqual(multiCatFiltered.filteredCategories, ["Groceries", "Dining"]);
     assert.equal(multiCatFiltered.filteredCategoryName, "Groceries, Dining");
     assert.ok(multiCatFiltered.outflow >= 130.5);
+    const sepCatComp = multiCatFiltered.comparisonMonths.find((m) => m.month === "2026-09");
+    assert.ok(sepCatComp);
+    assert.ok(sepCatComp?.outflow >= 130.5);
   });
 
   await t.test("Cascade delete on PlaidLink", async () => {
