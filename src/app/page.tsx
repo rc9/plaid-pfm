@@ -7,13 +7,14 @@ import { AccountCards, AccountTypeFilter } from "@/components/AccountCards";
 import { OverviewMetrics } from "@/components/OverviewMetrics";
 import { TransactionsLedger } from "@/components/TransactionsLedger";
 import { CashflowBreakdown } from "@/components/CashflowBreakdown";
+import { AccountsView } from "@/components/AccountsView";
 import { BottomNav, NavTab } from "@/components/BottomNav";
 import { Account, Transaction, FinancialStats } from "@/lib/db/types";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
 import { useAuth } from "@/context/AuthContext";
 import { AuthDialog } from "@/components/AuthDialog";
-import { Fingerprint, LayoutDashboard, BarChart3 } from "lucide-react";
+import { Fingerprint, LayoutDashboard, BarChart3, Wallet } from "lucide-react";
 
 export default function Home() {
   const { user, loading: authLoading } = useAuth();
@@ -276,11 +277,11 @@ export default function Home() {
           </div>
         ) : (
           <>
-            {/* View Switcher Tabs (Overview vs Breakdown) */}
-            <div className="flex items-center gap-2 border-b border-white/10 pb-3 mb-2">
+            {/* View Switcher Tabs (Overview vs Breakdown vs Accounts) */}
+            <div className="flex items-center gap-2 border-b border-white/10 pb-3 mb-2 overflow-x-auto no-scrollbar">
               <button
                 onClick={() => setActiveTab("overview")}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
                   activeTab === "overview"
                     ? "bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 shadow-sm"
                     : "text-slate-400 hover:text-white hover:bg-white/5"
@@ -291,7 +292,7 @@ export default function Home() {
               </button>
               <button
                 onClick={() => setActiveTab("breakdown")}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
                   activeTab === "breakdown"
                     ? "bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 shadow-sm"
                     : "text-slate-400 hover:text-white hover:bg-white/5"
@@ -300,13 +301,57 @@ export default function Home() {
                 <BarChart3 className="w-4 h-4" />
                 <span>Cashflow Breakdown</span>
               </button>
+              <button
+                onClick={() => setActiveTab("accounts")}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
+                  activeTab === "accounts"
+                    ? "bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 shadow-sm"
+                    : "text-slate-400 hover:text-white hover:bg-white/5"
+                }`}
+              >
+                <Wallet className="w-4 h-4" />
+                <span>Accounts & Balances</span>
+              </button>
             </div>
 
             {activeTab === "breakdown" ? (
               <CashflowBreakdown
                 userId={user?.id || ""}
+                initialAccountId={selectedAccountId}
                 onBackToOverview={() => setActiveTab("overview")}
                 isOffline={isOffline}
+              />
+            ) : activeTab === "accounts" ? (
+              <AccountsView
+                accounts={accounts}
+                stats={stats}
+                loadingAccounts={loadingAccounts || authLoading}
+                loadingStats={loadingStats || authLoading}
+                selectedAccountId={selectedAccountId}
+                onSelectAccount={handleSelectAccount}
+                selectedAccountType={selectedAccountType}
+                onSelectAccountType={handleSelectAccountType}
+                transactions={transactions}
+                totalTransactions={totalTransactions}
+                loadingTransactions={loadingTransactions || authLoading}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                categoryFilter={categoryFilter}
+                onCategoryChange={setCategoryFilter}
+                typeFilter={typeFilter}
+                onTypeFilterChange={setTypeFilter}
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onSortChange={(by, order) => {
+                  setSortBy(by);
+                  setSortOrder(order);
+                }}
+                categories={categories}
+                onNavigateToBreakdown={(accId) => {
+                  if (accId) setSelectedAccountId(accId);
+                  setActiveTab("breakdown");
+                }}
+                onRefresh={refreshAll}
               />
             ) : (
               <>
@@ -371,13 +416,9 @@ export default function Home() {
         <BottomNav
           activeTab={activeTab}
           onTabChange={(tab) => {
-            if (tab === "overview" || tab === "breakdown") {
+            if (tab === "overview" || tab === "breakdown" || tab === "accounts") {
               setActiveTab(tab);
             }
-          }}
-          onOpenAccounts={() => {
-            setActiveTab("overview");
-            window.scrollTo({ top: 300, behavior: "smooth" });
           }}
           onOpenProfile={() => setIsAuthDialogOpen(true)}
         />

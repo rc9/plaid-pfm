@@ -31,12 +31,14 @@ import { pwaStorage } from "@/lib/pwa-storage";
 
 interface CashflowBreakdownProps {
   userId?: string;
+  initialAccountId?: string;
   onBackToOverview?: () => void;
   isOffline?: boolean;
 }
 
 export function CashflowBreakdown({
   userId = "",
+  initialAccountId = "all",
   onBackToOverview,
   isOffline = false,
 }: CashflowBreakdownProps) {
@@ -44,8 +46,14 @@ export function CashflowBreakdown({
   const [timeframe, setTimeframe] = useState<"monthly" | "yearly" | "overall">("monthly");
   const [selectedMonth, setSelectedMonth] = useState<string>("");
   const [selectedYear, setSelectedYear] = useState<string>("");
-  const [selectedAccountId, setSelectedAccountId] = useState<string>("all");
+  const [selectedAccountId, setSelectedAccountId] = useState<string>(initialAccountId || "all");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+
+  useEffect(() => {
+    if (initialAccountId) {
+      setSelectedAccountId(initialAccountId);
+    }
+  }, [initialAccountId]);
 
   // Inflow vs Outflow toggle for Category breakdown
   const [categoryTab, setCategoryTab] = useState<"outflow" | "inflow">("outflow");

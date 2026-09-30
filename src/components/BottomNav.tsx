@@ -30,11 +30,10 @@ export function BottomNav({
       onOpenProfile();
       return;
     }
+    onTabChange(tabId);
     if (tabId === "accounts" && onOpenAccounts) {
       onOpenAccounts();
-      return;
     }
-    onTabChange(tabId);
   };
 
   return (
