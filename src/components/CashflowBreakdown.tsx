@@ -569,10 +569,6 @@ export function CashflowBreakdown({
                   )}
                 </h2>
               </div>
-              <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                <span>Scroll to compare</span>
-                <span>&rarr;</span>
-              </span>
             </div>
 
             {/* Scrollable Horizontal Track */}
