@@ -269,8 +269,11 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.equal(yearlyFiltered.filteredCategoryName, "Groceries");
     assert.ok(yearlyFiltered.outflow >= 85.5);
     assert.ok(yearlyFiltered.categoryShareOfTotal !== undefined);
-    assert.ok(yearlyFiltered.monthlyAverageOutflow !== undefined);
-    assert.equal(yearlyFiltered.comparisonMonths.length, 12);
+    assert.ok(yearlyFiltered.comparisonMonths.length >= 1);
+    const yrItem = yearlyFiltered.comparisonMonths.find((m) => m.month === "2026" || m.label === "2026");
+    assert.ok(yrItem);
+    assert.equal(yrItem?.label, "2026");
+    assert.ok(yrItem?.outflow >= 85.5);
     assert.equal(yearlyFiltered.topOutflows.length, 1);
     assert.equal(yearlyFiltered.topOutflows[0].category, "Groceries");
 

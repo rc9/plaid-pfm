@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef, useLayoutEffect } from "react";
 import {
   ArrowLeft,
   ChevronLeft,
@@ -65,6 +65,22 @@ export function CashflowBreakdown({
   const [data, setData] = useState<CashflowBreakdownData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Preserve carousel scroll position across selections to prevent jump
+  const carouselRef = useRef<HTMLDivElement>(null);
+  const scrollLeftRef = useRef<number>(0);
+
+  useLayoutEffect(() => {
+    if (carouselRef.current && scrollLeftRef.current > 0) {
+      carouselRef.current.scrollLeft = scrollLeftRef.current;
+    }
+  });
+
+  const handleCarouselScroll = () => {
+    if (carouselRef.current) {
+      scrollLeftRef.current = carouselRef.current.scrollLeft;
+    }
+  };
 
   // Fetch breakdown from backend or IndexedDB cache
   const fetchBreakdown = useCallback(async () => {
@@ -559,7 +575,7 @@ export function CashflowBreakdown({
                 <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
                   <span>
                     {timeframe === "yearly"
-                      ? `${selectedYear || "Annual"} Monthly Breakdown`
+                      ? "Year-Over-Year Comparison"
                       : "Month-Over-Month Comparison"}
                   </span>
                   {data.isCategoryFiltered && (
@@ -572,11 +588,17 @@ export function CashflowBreakdown({
             </div>
 
             {/* Scrollable Horizontal Track */}
-            <div className="overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-none flex gap-2.5 snap-x">
+            <div
+              ref={carouselRef}
+              onScroll={handleCarouselScroll}
+              className="overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-none flex gap-2.5"
+            >
               {data.comparisonMonths.map((m) => {
                 const isCurrent =
                   timeframe === "monthly"
                     ? m.month === (selectedMonth || data.selectedPeriod)
+                    : timeframe === "yearly"
+                    ? m.month === (selectedYear || data.selectedPeriod)
                     : false;
 
                 // Scale bar heights based on maxComparisonVal (max 48px height)
@@ -593,11 +615,16 @@ export function CashflowBreakdown({
                   <div
                     key={m.month}
                     onClick={() => {
+                      if (carouselRef.current) {
+                        scrollLeftRef.current = carouselRef.current.scrollLeft;
+                      }
                       if (timeframe === "monthly") {
                         setSelectedMonth(m.month);
+                      } else if (timeframe === "yearly") {
+                        setSelectedYear(m.month);
                       }
                     }}
-                    className={`flex-shrink-0 w-24 sm:w-28 p-3 rounded-2xl transition-all cursor-pointer snap-start flex flex-col items-center justify-between border ${
+                    className={`flex-shrink-0 w-24 sm:w-28 p-3 rounded-2xl cursor-pointer flex flex-col items-center justify-between border ${
                       isCurrent
                         ? "bg-[#262b48] border-cyan-400 shadow-lg shadow-cyan-500/20 ring-1 ring-cyan-400"
                         : "bg-[#15182b]/80 border-white/5 hover:border-white/20 hover:bg-[#1c223a]"

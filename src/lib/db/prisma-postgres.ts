@@ -643,86 +643,145 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       }
     }
 
-    // 6. Horizontal comparison months track
-    let targetMonths: string[] = [];
-    if (timeframe === "monthly") {
-      const [selY, selM] = selectedPeriod.split("-").map(Number);
-      const list: string[] = [];
-      for (let offset = 4; offset >= 0; offset--) {
-        const d = new Date(selY, selM - 1 - offset, 1);
-        list.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
-      }
-      targetMonths = list;
-    } else if (timeframe === "yearly") {
-      targetMonths = Array.from(
-        { length: 12 },
-        (_, i) => `${selectedPeriod}-${String(i + 1).padStart(2, "0")}`
-      );
-    } else {
-      targetMonths = availableMonths.slice(0, 12).reverse();
-    }
+    // 6. Horizontal comparison track (Years in yearly mode, stable months in monthly/overall mode)
+    let comparisonMonths: MonthComparisonItem[] = [];
 
     const comparisonWhere: Prisma.TransactionWhereInput = { ...baseWhere };
     if (isCategoryFiltered && filteredCategoryName) {
       comparisonWhere.category = filteredCategoryName;
     }
 
-    const minTargetDate = `${targetMonths[0]}-01`;
-    const maxTargetDate = `${targetMonths[targetMonths.length - 1]}-31`;
+    if (timeframe === "yearly") {
+      // Show YEARS in carousel when in yearly mode
+      const sortedYears = [...availableYears].sort();
+      const latestYearNum = parseInt(sortedYears[sortedYears.length - 1] || currentYearStr, 10);
+      const yearWindow: string[] = [];
+      for (let offset = 4; offset >= 0; offset--) {
+        yearWindow.push(String(latestYearNum - offset));
+      }
+      const targetYears = Array.from(new Set([...yearWindow, ...sortedYears])).sort().slice(-5);
 
-    const txsInTarget = await this.prisma.transaction.findMany({
-      where: {
-        ...comparisonWhere,
-        date: { gte: minTargetDate, lte: maxTargetDate },
-      },
-      select: {
-        amount: true,
-        date: true,
-      },
-    });
+      const minYearDate = `${targetYears[0]}-01-01`;
+      const maxYearDate = `${targetYears[targetYears.length - 1]}-12-31`;
 
-    const monthDataMap = new Map<string, { inSum: number; outSum: number; count: number }>();
-    for (const m of targetMonths) {
-      monthDataMap.set(m, { inSum: 0, outSum: 0, count: 0 });
-    }
+      const txsInTarget = await this.prisma.transaction.findMany({
+        where: {
+          ...comparisonWhere,
+          date: { gte: minYearDate, lte: maxYearDate },
+        },
+        select: {
+          amount: true,
+          date: true,
+        },
+      });
 
-    for (const tx of txsInTarget) {
-      const mKey = tx.date.substring(0, 7);
-      const entry = monthDataMap.get(mKey);
-      if (entry) {
-        entry.count++;
-        if (tx.amount > 0) {
-          entry.outSum += tx.amount;
-        } else if (tx.amount < 0) {
-          entry.inSum += Math.abs(tx.amount);
+      const yearDataMap = new Map<string, { inSum: number; outSum: number; count: number }>();
+      for (const y of targetYears) {
+        yearDataMap.set(y, { inSum: 0, outSum: 0, count: 0 });
+      }
+
+      for (const tx of txsInTarget) {
+        const yKey = tx.date.substring(0, 4);
+        const entry = yearDataMap.get(yKey);
+        if (entry) {
+          entry.count++;
+          if (tx.amount > 0) {
+            entry.outSum += tx.amount;
+          } else if (tx.amount < 0) {
+            entry.inSum += Math.abs(tx.amount);
+          }
         }
       }
+
+      comparisonMonths = targetYears.map((y) => {
+        const yNum = parseInt(y, 10);
+        const entry = yearDataMap.get(y) || { inSum: 0, outSum: 0, count: 0 };
+        const inVal = Math.round(entry.inSum * 100) / 100;
+        const outVal = Math.round(entry.outSum * 100) / 100;
+        const netVal = Math.round((inVal - outVal) * 100) / 100;
+        const rate = inVal > 0 ? Math.round(((inVal - outVal) / inVal) * 100) : 0;
+
+        return {
+          month: y,
+          label: y,
+          fullLabel: `Year ${y}`,
+          year: yNum,
+          inflow: inVal,
+          outflow: outVal,
+          net: netVal,
+          savingsRate: rate,
+          txCount: entry.count,
+        };
+      });
+    } else {
+      // Monthly or Overall: Stable chronological window ending at the latest available month
+      const sortedMonths = [...availableMonths].sort();
+      const latestMonthStr = sortedMonths[sortedMonths.length - 1] || currentMonthStr;
+      const [latY, latM] = latestMonthStr.split("-").map(Number);
+      const monthWindow: string[] = [];
+      for (let offset = 5; offset >= 0; offset--) {
+        const d = new Date(latY, latM - 1 - offset, 1);
+        monthWindow.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+      }
+      const targetMonths = Array.from(new Set([...monthWindow, ...sortedMonths])).sort().slice(-12);
+
+      const minTargetDate = `${targetMonths[0]}-01`;
+      const maxTargetDate = `${targetMonths[targetMonths.length - 1]}-31`;
+
+      const txsInTarget = await this.prisma.transaction.findMany({
+        where: {
+          ...comparisonWhere,
+          date: { gte: minTargetDate, lte: maxTargetDate },
+        },
+        select: {
+          amount: true,
+          date: true,
+        },
+      });
+
+      const monthDataMap = new Map<string, { inSum: number; outSum: number; count: number }>();
+      for (const m of targetMonths) {
+        monthDataMap.set(m, { inSum: 0, outSum: 0, count: 0 });
+      }
+
+      for (const tx of txsInTarget) {
+        const mKey = tx.date.substring(0, 7);
+        const entry = monthDataMap.get(mKey);
+        if (entry) {
+          entry.count++;
+          if (tx.amount > 0) {
+            entry.outSum += tx.amount;
+          } else if (tx.amount < 0) {
+            entry.inSum += Math.abs(tx.amount);
+          }
+        }
+      }
+
+      comparisonMonths = targetMonths.map((m) => {
+        const [yStr, mStr] = m.split("-");
+        const yNum = parseInt(yStr, 10);
+        const mNum = parseInt(mStr, 10);
+        const entry = monthDataMap.get(m) || { inSum: 0, outSum: 0, count: 0 };
+        const inVal = Math.round(entry.inSum * 100) / 100;
+        const outVal = Math.round(entry.outSum * 100) / 100;
+        const netVal = Math.round((inVal - outVal) * 100) / 100;
+        const rate = inVal > 0 ? Math.round(((inVal - outVal) / inVal) * 100) : 0;
+        const sLabel = monthNamesShort[mNum - 1] || mStr;
+
+        return {
+          month: m,
+          label: sLabel,
+          fullLabel: `${sLabel} ${yNum}`,
+          year: yNum,
+          monthNum: mNum,
+          inflow: inVal,
+          outflow: outVal,
+          net: netVal,
+          savingsRate: rate,
+          txCount: entry.count,
+        };
+      });
     }
-
-    const comparisonMonths: MonthComparisonItem[] = targetMonths.map((m) => {
-      const [yStr, mStr] = m.split("-");
-      const yNum = parseInt(yStr, 10);
-      const mNum = parseInt(mStr, 10);
-      const entry = monthDataMap.get(m) || { inSum: 0, outSum: 0, count: 0 };
-      const inVal = Math.round(entry.inSum * 100) / 100;
-      const outVal = Math.round(entry.outSum * 100) / 100;
-      const netVal = Math.round((inVal - outVal) * 100) / 100;
-      const rate = inVal > 0 ? Math.round(((inVal - outVal) / inVal) * 100) : 0;
-      const sLabel = monthNamesShort[mNum - 1] || mStr;
-
-      return {
-        month: m,
-        label: sLabel,
-        fullLabel: `${sLabel} ${yNum}`,
-        year: yNum,
-        monthNum: mNum,
-        inflow: inVal,
-        outflow: outVal,
-        net: netVal,
-        savingsRate: rate,
-        txCount: entry.count,
-      };
-    });
 
     // 7. Categories Breakdown: Top Outflows and Top Inflows
     let topOutflows: CategoryBreakdownItem[] = [];

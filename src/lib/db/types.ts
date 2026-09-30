@@ -112,11 +112,11 @@ export interface FinancialStats {
 }
 
 export interface MonthComparisonItem {
-  month: string; // "YYYY-MM"
-  label: string; // "Sep"
-  fullLabel: string; // "Sep 2026"
+  month: string; // "YYYY-MM" or "YYYY"
+  label: string; // "Sep" or "2026"
+  fullLabel: string; // "Sep 2026" or "Year 2026"
   year: number; // 2026
-  monthNum: number; // 1-12
+  monthNum?: number; // 1-12
   inflow: number;
   outflow: number;
   net: number;
