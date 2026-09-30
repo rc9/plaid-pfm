@@ -2572,7 +2572,7 @@
                   "id": "b7mnjR",
                   "name": "Title",
                   "fill": "$text-primary",
-                  "content": "Year-Over-Year Comparison (Food)",
+                  "content": "Year-Over-Year Comparison",
                   "fontFamily": "$font-main",
                   "fontSize": 14,
                   "fontWeight": "bold"
@@ -2618,16 +2618,26 @@
                       "id": "VrBaw",
                       "name": "Bar Container",
                       "height": 44,
+                      "gap": 4,
                       "justifyContent": "center",
                       "alignItems": "end",
                       "children": [
                         {
                           "type": "rectangle",
                           "cornerRadius": 4,
+                          "id": "g5tts_in",
+                          "name": "In Bar",
+                          "fill": "$accent-green",
+                          "width": 8,
+                          "height": 36
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 4,
                           "id": "g5tts",
-                          "name": "Spend Bar",
-                          "fill": "#ff9a4488",
-                          "width": 14,
+                          "name": "Out Bar",
+                          "fill": "$accent-pink",
+                          "width": 8,
                           "height": 28
                         }
                       ]
@@ -2676,16 +2686,26 @@
                       "id": "T19pq",
                       "name": "Bar Container",
                       "height": 44,
+                      "gap": 4,
                       "justifyContent": "center",
                       "alignItems": "end",
                       "children": [
                         {
                           "type": "rectangle",
                           "cornerRadius": 4,
+                          "id": "j1TQfJ_in",
+                          "name": "In Bar",
+                          "fill": "$accent-green",
+                          "width": 8,
+                          "height": 38
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 4,
                           "id": "j1TQfJ",
-                          "name": "Spend Bar",
-                          "fill": "#ff9a4488",
-                          "width": 14,
+                          "name": "Out Bar",
+                          "fill": "$accent-pink",
+                          "width": 8,
                           "height": 32
                         }
                       ]
@@ -2734,16 +2754,26 @@
                       "id": "P5rVg",
                       "name": "Bar Container",
                       "height": 44,
+                      "gap": 4,
                       "justifyContent": "center",
                       "alignItems": "end",
                       "children": [
                         {
                           "type": "rectangle",
                           "cornerRadius": 4,
+                          "id": "flR5Y_in",
+                          "name": "In Bar",
+                          "fill": "$accent-green",
+                          "width": 8,
+                          "height": 40
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 4,
                           "id": "flR5Y",
-                          "name": "Spend Bar",
-                          "fill": "#ff9a4488",
-                          "width": 14,
+                          "name": "Out Bar",
+                          "fill": "$accent-pink",
+                          "width": 8,
                           "height": 34
                         }
                       ]
@@ -2792,16 +2822,26 @@
                       "id": "kIXHW",
                       "name": "Bar Container",
                       "height": 44,
+                      "gap": 4,
                       "justifyContent": "center",
                       "alignItems": "end",
                       "children": [
                         {
                           "type": "rectangle",
                           "cornerRadius": 4,
+                          "id": "aKK9b_in",
+                          "name": "In Bar",
+                          "fill": "$accent-green",
+                          "width": 8,
+                          "height": 42
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 4,
                           "id": "aKK9b",
-                          "name": "Spend Bar",
-                          "fill": "#ff9a4488",
-                          "width": 14,
+                          "name": "Out Bar",
+                          "fill": "$accent-pink",
+                          "width": 8,
                           "height": 38
                         }
                       ]
@@ -2850,16 +2890,26 @@
                       "id": "CxPGJ",
                       "name": "Bar Container",
                       "height": 44,
+                      "gap": 4,
                       "justifyContent": "center",
                       "alignItems": "end",
                       "children": [
                         {
                           "type": "rectangle",
                           "cornerRadius": 4,
+                          "id": "uaCqQ_in",
+                          "name": "In Bar",
+                          "fill": "$accent-green",
+                          "width": 8,
+                          "height": 44
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 4,
                           "id": "uaCqQ",
-                          "name": "Spend Bar",
+                          "name": "Out Bar",
                           "fill": "$accent-orange",
-                          "width": 14,
+                          "width": 8,
                           "height": 36
                         }
                       ]

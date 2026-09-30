@@ -22,6 +22,7 @@ import {
   Activity,
   DollarSign,
   RefreshCw,
+  RotateCcw,
 } from "lucide-react";
 import { CashflowBreakdownData } from "@/lib/db/types";
 import { isDownloadedOnPhone } from "@/lib/pwa";
@@ -153,18 +154,20 @@ export function CashflowBreakdown({
 
   // Currency Formatter
   const formatCurrency = (amount: number, compact: boolean = false) => {
+    const safeAmount = Math.abs(amount) < 0.005 ? 0 : amount;
     if (compact) {
-      const abs = Math.abs(amount);
+      const abs = Math.abs(safeAmount);
       if (abs >= 1000) {
-        return `${amount < 0 ? "-" : ""}$${(abs / 1000).toFixed(1)}k`;
+        return `${safeAmount < 0 ? "-" : ""}$${(abs / 1000).toFixed(1)}k`;
       }
-      return `${amount < 0 ? "-" : ""}$${abs.toFixed(0)}`;
+      const rounded = Math.round(abs);
+      return `${safeAmount < 0 && rounded > 0 ? "-" : ""}$${rounded}`;
     }
     return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: "USD",
       maximumFractionDigits: 2,
-    }).format(amount);
+    }).format(safeAmount);
   };
 
   // Filter labels
@@ -366,9 +369,12 @@ export function CashflowBreakdown({
               setSelectedAccountIds([]);
               setSelectedCategories([]);
             }}
-            className="text-[11px] text-slate-400 hover:text-cyan-300 underline ml-1"
+            className="p-1 sm:p-0 text-slate-400 hover:text-cyan-300 sm:underline ml-1 flex items-center gap-1 transition-colors"
+            title="Reset filters"
+            aria-label="Reset filters"
           >
-            Reset filters
+            <RotateCcw className="w-3.5 h-3.5 sm:hidden" />
+            <span className="hidden sm:inline text-[11px]">Reset filters</span>
           </button>
         )}
       </div>
@@ -407,26 +413,33 @@ export function CashflowBreakdown({
               {data.isCategoryFiltered ? (
                 data.categoryShareOfTotal !== undefined && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                    <span>{data.categoryShareOfTotal}% of total spend</span>
+                    <span>
+                      {data.categoryShareOfTotal}%
+                      <span className="hidden sm:inline"> of total spend</span>
+                    </span>
                   </span>
                 )
               ) : (
                 <span
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                    data.net >= 0
+                    data.net > 0
                       ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                      : "bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                      : data.net < 0
+                      ? "bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                      : "bg-slate-500/20 text-slate-300 border border-slate-500/30"
                   }`}
                 >
-                  {data.net >= 0 ? (
+                  {data.net > 0 ? (
                     <TrendingUp className="w-3 h-3" />
-                  ) : (
+                  ) : data.net < 0 ? (
                     <TrendingDown className="w-3 h-3" />
-                  )}
+                  ) : null}
                   <span>
-                    {data.net >= 0
+                    {data.net > 0
                       ? `+${data.savingsRate}% saved`
-                      : `${data.savingsRate}% deficit`}
+                      : data.net < 0
+                      ? `${Math.abs(data.savingsRate)}% deficit`
+                      : `0% saved`}
                   </span>
                 </span>
               )}
@@ -444,8 +457,8 @@ export function CashflowBreakdown({
                 }`}
               >
                 {data.isCategoryFiltered
-                  ? `-${formatCurrency(data.outflow)}`
-                  : `${data.net >= 0 ? "+" : ""}${formatCurrency(data.net)}`}
+                  ? (data.outflow > 0 ? `-${formatCurrency(data.outflow)}` : formatCurrency(0))
+                  : `${data.net > 0 ? "+" : ""}${formatCurrency(data.net)}`}
               </div>
             </div>
 
@@ -455,7 +468,10 @@ export function CashflowBreakdown({
                 <div className="bg-[#15182b]/80 border border-white/5 rounded-2xl p-3">
                   <div className="text-[11px] text-slate-400 mb-1">Monthly Average</div>
                   <div className="text-base sm:text-lg font-bold text-white">
-                    -{formatCurrency(data.monthlyAverageOutflow ?? (data.outflow / (timeframe === "monthly" ? 1 : 12)))}
+                    {(() => {
+                      const avg = data.monthlyAverageOutflow ?? (data.outflow / (timeframe === "monthly" ? 1 : 12));
+                      return avg > 0 ? `-${formatCurrency(avg)}` : formatCurrency(0);
+                    })()}
                     <span className="text-xs font-normal text-slate-400">/mo</span>
                   </div>
                 </div>
@@ -464,23 +480,28 @@ export function CashflowBreakdown({
                   <div className="text-[11px] text-slate-400 mb-1">vs. Prior Year Pace</div>
                   <div className="text-base sm:text-lg font-bold flex items-center gap-1">
                     {data.yoyPaceChangePercent !== null && data.yoyPaceChangePercent !== undefined ? (
-                      <>
-                        {data.yoyPaceChangePercent <= 0 ? (
-                          <TrendingDown className="w-4 h-4 text-emerald-400" />
-                        ) : (
-                          <TrendingUp className="w-4 h-4 text-rose-400" />
-                        )}
-                        <span
-                          className={
-                            data.yoyPaceChangePercent <= 0
-                              ? "text-emerald-400"
-                              : "text-rose-400"
-                          }
-                        >
-                          {data.yoyPaceChangePercent <= 0 ? "" : "+"}
-                          {data.yoyPaceChangePercent}%
-                        </span>
-                      </>
+                      (() => {
+                        const pace = Math.abs(data.yoyPaceChangePercent) < 0.005 ? 0 : data.yoyPaceChangePercent;
+                        return (
+                          <>
+                            {pace <= 0 ? (
+                              <TrendingDown className="w-4 h-4 text-emerald-400" />
+                            ) : (
+                              <TrendingUp className="w-4 h-4 text-rose-400" />
+                            )}
+                            <span
+                              className={
+                                pace <= 0
+                                  ? "text-emerald-400"
+                                  : "text-rose-400"
+                              }
+                            >
+                              {pace > 0 ? "+" : ""}
+                              {pace}%
+                            </span>
+                          </>
+                        );
+                      })()
                     ) : (
                       <span className="text-slate-400 text-sm font-normal">Baseline year</span>
                     )}
@@ -498,20 +519,20 @@ export function CashflowBreakdown({
                     <span>Total In</span>
                   </div>
                   <div className="text-base sm:text-lg font-bold text-emerald-400">
-                    +{formatCurrency(data.inflow)}
+                    {data.inflow > 0 ? `+${formatCurrency(data.inflow)}` : formatCurrency(0)}
                   </div>
                 </div>
 
                 {/* Outflow Card */}
                 <div className="bg-[#15182b]/80 border border-white/5 rounded-2xl p-3 flex flex-col justify-between">
                   <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-1">
-                    <span className="p-1 rounded-lg bg-pink-500/10 text-pink-400">
+                    <span className="p-1 rounded-lg bg-rose-500/10 text-rose-400">
                       <ArrowDown className="w-3.5 h-3.5" />
                     </span>
                     <span>Total Out</span>
                   </div>
-                  <div className="text-base sm:text-lg font-bold text-pink-400">
-                    -{formatCurrency(data.outflow)}
+                  <div className="text-base sm:text-lg font-bold text-rose-400">
+                    {data.outflow > 0 ? `-${formatCurrency(data.outflow)}` : formatCurrency(0)}
                   </div>
                 </div>
               </div>
@@ -522,17 +543,10 @@ export function CashflowBreakdown({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between px-1">
               <div>
-                <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-                  <span>
-                    {timeframe === "yearly"
-                      ? "Year-Over-Year Comparison"
-                      : "Month-Over-Month Comparison"}
-                  </span>
-                  {data.isCategoryFiltered && (
-                    <span className="text-xs font-normal text-amber-400">
-                      ({data.filteredCategoryName})
-                    </span>
-                  )}
+                <h2 className="text-sm sm:text-base font-bold text-white">
+                  {timeframe === "yearly"
+                    ? "Year-Over-Year Comparison"
+                    : "Month-Over-Month Comparison"}
                 </h2>
               </div>
             </div>
@@ -566,12 +580,15 @@ export function CashflowBreakdown({
                 // Scale bar heights based on maxComparisonVal (max 48px height)
                 const inBarH = Math.max(
                   4,
-                  Math.min(48, Math.round((m.inflow / maxComparisonVal) * 48))
+                  Math.min(48, Math.round(((m.inflow || 0) / maxComparisonVal) * 48))
                 );
                 const outBarH = Math.max(
                   4,
-                  Math.min(48, Math.round((m.outflow / maxComparisonVal) * 48))
+                  Math.min(48, Math.round(((m.outflow || 0) / maxComparisonVal) * 48))
                 );
+
+                const safeNet = Math.abs(m.net) < 0.005 ? 0 : m.net;
+                const safeOutflow = Math.abs(m.outflow) < 0.005 ? 0 : m.outflow;
 
                 return (
                   <div
@@ -600,28 +617,18 @@ export function CashflowBreakdown({
                       {m.label}
                     </span>
 
-                    {/* Visual Bars Container */}
+                    {/* Visual Bars Container: Always show both In (Green) and Out (Red) */}
                     <div className="h-12 flex items-end justify-center gap-1.5 my-1">
-                      {data.isCategoryFiltered ? (
-                        <div
-                          style={{ height: `${outBarH}px` }}
-                          className="w-3 rounded-full bg-amber-400 transition-all"
-                          title={`Spent: $${m.outflow.toFixed(2)}`}
-                        />
-                      ) : (
-                        <>
-                          <div
-                            style={{ height: `${inBarH}px` }}
-                            className="w-2.5 rounded-full bg-emerald-400 transition-all"
-                            title={`Inflow: $${m.inflow.toFixed(2)}`}
-                          />
-                          <div
-                            style={{ height: `${outBarH}px` }}
-                            className="w-2.5 rounded-full bg-pink-400 transition-all"
-                            title={`Outflow: $${m.outflow.toFixed(2)}`}
-                          />
-                        </>
-                      )}
+                      <div
+                        style={{ height: `${inBarH}px` }}
+                        className="w-2.5 rounded-full bg-emerald-400 transition-all"
+                        title={`Inflow: $${(m.inflow || 0).toFixed(2)}`}
+                      />
+                      <div
+                        style={{ height: `${outBarH}px` }}
+                        className="w-2.5 rounded-full bg-rose-500 transition-all"
+                        title={`Outflow: $${(m.outflow || 0).toFixed(2)}`}
+                      />
                     </div>
 
                     {/* Net or Outflow Value Pill */}
@@ -631,14 +638,16 @@ export function CashflowBreakdown({
                           ? "bg-cyan-500/20 text-cyan-300"
                           : data.isCategoryFiltered
                           ? "bg-amber-500/10 text-amber-300"
-                          : m.net >= 0
+                          : safeNet > 0
                           ? "bg-emerald-500/10 text-emerald-300"
-                          : "bg-rose-500/10 text-rose-300"
+                          : safeNet < 0
+                          ? "bg-rose-500/10 text-rose-300"
+                          : "bg-slate-500/10 text-slate-300"
                       }`}
                     >
                       {data.isCategoryFiltered
-                        ? formatCurrency(m.outflow, true)
-                        : formatCurrency(m.net, true)}
+                        ? (safeOutflow > 0 ? `-${formatCurrency(safeOutflow, true)}` : formatCurrency(0, true))
+                        : (safeNet > 0 ? `+${formatCurrency(safeNet, true)}` : formatCurrency(safeNet, true))}
                     </div>
 
                     {/* Micro subtext */}
@@ -713,7 +722,7 @@ export function CashflowBreakdown({
                                 {sub.name}
                               </span>
                               <span className="text-xs sm:text-sm font-bold text-white ml-2">
-                                -{formatCurrency(sub.amount)}
+                                {sub.amount > 0 ? `-${formatCurrency(sub.amount)}` : formatCurrency(0)}
                               </span>
                             </div>
                             {/* Progress bar */}
@@ -818,9 +827,12 @@ export function CashflowBreakdown({
                     setSelectedAccountIds([]);
                     setSelectedCategories([]);
                   }}
-                  className="text-xs font-semibold text-cyan-400 hover:underline"
+                  className="text-xs font-semibold text-cyan-400 hover:underline flex items-center gap-1 p-1"
+                  title="Reset filters"
+                  aria-label="Reset filters"
                 >
-                  Reset
+                  <RotateCcw className="w-4 h-4 sm:hidden" />
+                  <span className="hidden sm:inline">Reset</span>
                 </button>
                 <button
                   onClick={() => setIsFilterModalOpen(false)}

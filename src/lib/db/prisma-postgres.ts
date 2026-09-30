@@ -611,10 +611,12 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       }),
     ]);
 
-    const outflow = Math.round((spendAgg._sum.amount ?? 0) * 100) / 100;
-    const inflow = Math.round(Math.abs(incomeAgg._sum.amount ?? 0) * 100) / 100;
-    const net = Math.round((inflow - outflow) * 100) / 100;
-    const savingsRate = inflow > 0 ? Math.round(((inflow - outflow) / inflow) * 100) : 0;
+    const cleanZero = (n: number) => (Math.abs(n) < 0.005 ? 0 : n);
+
+    const outflow = cleanZero(Math.round((spendAgg._sum.amount ?? 0) * 100) / 100);
+    const inflow = cleanZero(Math.round(Math.abs(incomeAgg._sum.amount ?? 0) * 100) / 100);
+    const net = cleanZero(Math.round((inflow - outflow) * 100) / 100);
+    const savingsRate = inflow > 0 ? cleanZero(Math.round(((inflow - outflow) / inflow) * 100)) : 0;
 
     let categoryShareOfTotal: number | undefined;
     if (isCategoryFiltered) {
@@ -630,7 +632,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       });
       const totalAllSpend = allSpendInPeriod._sum.amount ?? 0;
       categoryShareOfTotal =
-        totalAllSpend > 0 ? Math.round((outflow / totalAllSpend) * 100) : 0;
+        totalAllSpend > 0 ? cleanZero(Math.round((outflow / totalAllSpend) * 100)) : 0;
     }
 
     let monthlyAverageOutflow: number | undefined;
@@ -640,7 +642,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       const isCurrentYear = selectedPeriod === currentYearStr;
       const monthsElapsed = isCurrentYear ? now.getMonth() + 1 : 12;
       monthlyAverageOutflow =
-        monthsElapsed > 0 ? Math.round((outflow / monthsElapsed) * 100) / 100 : 0;
+        monthsElapsed > 0 ? cleanZero(Math.round((outflow / monthsElapsed) * 100) / 100) : 0;
 
       const priorYearStr = String(selectedYearNum - 1);
       const priorYearStart = `${priorYearStr}-01-01`;
@@ -660,7 +662,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       const priorSpend = priorYearSpendAgg._sum.amount ?? 0;
       if (priorSpend > 0) {
         yoyPaceChangePercent =
-          Math.round(((outflow - priorSpend) / priorSpend) * 1000) / 10;
+          cleanZero(Math.round(((outflow - priorSpend) / priorSpend) * 1000) / 10);
       } else {
         yoyPaceChangePercent = null;
       }
@@ -719,10 +721,10 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       comparisonMonths = targetYears.map((y) => {
         const yNum = parseInt(y, 10);
         const entry = yearDataMap.get(y) || { inSum: 0, outSum: 0, count: 0 };
-        const inVal = Math.round(entry.inSum * 100) / 100;
-        const outVal = Math.round(entry.outSum * 100) / 100;
-        const netVal = Math.round((inVal - outVal) * 100) / 100;
-        const rate = inVal > 0 ? Math.round(((inVal - outVal) / inVal) * 100) : 0;
+        const inVal = cleanZero(Math.round(entry.inSum * 100) / 100);
+        const outVal = cleanZero(Math.round(entry.outSum * 100) / 100);
+        const netVal = cleanZero(Math.round((inVal - outVal) * 100) / 100);
+        const rate = inVal > 0 ? cleanZero(Math.round(((inVal - outVal) / inVal) * 100)) : 0;
 
         return {
           month: y,
@@ -785,10 +787,10 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         const yNum = parseInt(yStr, 10);
         const mNum = parseInt(mStr, 10);
         const entry = monthDataMap.get(m) || { inSum: 0, outSum: 0, count: 0 };
-        const inVal = Math.round(entry.inSum * 100) / 100;
-        const outVal = Math.round(entry.outSum * 100) / 100;
-        const netVal = Math.round((inVal - outVal) * 100) / 100;
-        const rate = inVal > 0 ? Math.round(((inVal - outVal) / inVal) * 100) : 0;
+        const inVal = cleanZero(Math.round(entry.inSum * 100) / 100);
+        const outVal = cleanZero(Math.round(entry.outSum * 100) / 100);
+        const netVal = cleanZero(Math.round((inVal - outVal) * 100) / 100);
+        const rate = inVal > 0 ? cleanZero(Math.round(((inVal - outVal) / inVal) * 100)) : 0;
         const sLabel = monthNamesShort[mNum - 1] || mStr;
 
         return {
