@@ -232,7 +232,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.ok(stats.accounts.length >= 3);
   });
 
-  await t.test("Cashflow Breakdown calculations and filters (RYO-75)", async () => {
+  await t.test("Cashflow Breakdown calculations and filters", async () => {
     // 1. Monthly breakdown
     const monthly = await adapter.getCashflowBreakdown({
       userId: testUser.id,
