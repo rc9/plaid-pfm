@@ -1,6 +1,7 @@
 import { PrismaClient, Prisma } from "@prisma/client";
 import { getPrismaClient } from "@/lib/prisma";
 import crypto from "crypto";
+import { getCategoryMeta } from "../categories";
 import {
   DatabaseAdapter,
   PlaidLink,
@@ -13,6 +14,11 @@ import {
   User,
   PasskeyCredential,
   Session,
+  CashflowBreakdownFilters,
+  CashflowBreakdownData,
+  MonthComparisonItem,
+  CategoryBreakdownItem,
+  SubcategoryItem,
 } from "./types";
 
 const GRADIENT_PALETTES = [
@@ -369,12 +375,16 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     });
 
     const categories: CategorySummary[] = categoryGroups.map((cg) => {
+      const catName = cg.category || "Uncategorized";
+      const meta = getCategoryMeta(catName);
       const amt = cg._sum.amount ?? 0;
       return {
-        category: cg.category || "Uncategorized",
+        category: catName,
         amount: amt,
         percentage: totalSpend > 0 ? Math.round((amt / totalSpend) * 100) : 0,
         count: cg._count._all,
+        highLevelCategory: meta.highLevelCategory,
+        icon: meta.icon,
       };
     });
 
@@ -449,6 +459,541 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       netCashflow: totalIncome - totalSpend,
       categories,
       accounts: accountSummaries,
+    };
+  }
+
+  async getCashflowBreakdown(
+    filters: CashflowBreakdownFilters
+  ): Promise<CashflowBreakdownData> {
+    await this.init();
+
+    // 1. Fetch user accounts
+    const userAccounts = await this.getAccounts({ userId: filters.userId });
+    const accountFilterList = userAccounts.map((a) => ({
+      id: a.id,
+      name: a.name,
+      mask: a.mask,
+      type: a.type,
+      currentBalance: a.current_balance,
+    }));
+
+    const activeAccountIds = filters.accountIds && filters.accountIds.length > 0
+      ? filters.accountIds.filter((a) => a !== "all")
+      : filters.accountId && filters.accountId !== "all"
+      ? [filters.accountId]
+      : [];
+
+    const isAccountFiltered = activeAccountIds.length > 0;
+    const filteredAccountNames = isAccountFiltered
+      ? activeAccountIds.map((id) => {
+          const acc = accountFilterList.find((a) => a.id === id);
+          return acc ? acc.name : "Account";
+        })
+      : [];
+    const filteredAccountName = isAccountFiltered
+      ? filteredAccountNames.length === 1
+        ? filteredAccountNames[0]
+        : filteredAccountNames.length <= 2
+        ? filteredAccountNames.join(", ")
+        : `${filteredAccountNames[0]} +${filteredAccountNames.length - 1} more`
+      : undefined;
+
+    // 2. Base where clause for transactions
+    const baseWhere: Prisma.TransactionWhereInput = {
+      account: { userId: filters.userId },
+    };
+    if (activeAccountIds.length === 1) {
+      baseWhere.accountId = activeAccountIds[0];
+    } else if (activeAccountIds.length > 1) {
+      baseWhere.accountId = { in: activeAccountIds };
+    }
+
+    // 3. Find all available months, years, and categories from user's transactions
+    const [dateRecords, userCategoryRecords] = await Promise.all([
+      this.prisma.transaction.findMany({
+        where: baseWhere,
+        select: { date: true, category: true },
+        distinct: ["date"],
+        orderBy: { date: "desc" },
+      }),
+      this.prisma.transaction.findMany({
+        where: {
+          account: { userId: filters.userId },
+          category: { not: null },
+        },
+        select: { category: true },
+        distinct: ["category"],
+      }),
+    ]);
+
+    const monthSet = new Set<string>();
+    const yearSet = new Set<string>();
+    const catSet = new Set<string>();
+
+    for (const d of dateRecords) {
+      if (d.date && d.date.length >= 7) {
+        monthSet.add(d.date.substring(0, 7));
+        yearSet.add(d.date.substring(0, 4));
+      }
+      if (d.category) {
+        catSet.add(d.category);
+      }
+    }
+
+    for (const c of userCategoryRecords) {
+      if (c.category) catSet.add(c.category);
+    }
+
+    const now = new Date();
+    const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const currentYearStr = String(now.getFullYear());
+
+    if (monthSet.size === 0) {
+      monthSet.add(currentMonthStr);
+    }
+    if (yearSet.size === 0) {
+      yearSet.add(currentYearStr);
+    }
+
+    const availableMonths = Array.from(monthSet).sort().reverse();
+    const availableYears = Array.from(yearSet).sort().reverse();
+    const allCategories = Array.from(catSet).sort();
+
+    // 4. Resolve timeframe and active period
+    const timeframe: "monthly" | "yearly" = filters.timeframe === "yearly" ? "yearly" : "monthly";
+    let selectedPeriod = "";
+    let periodLabel = "";
+    let periodStartDate: string | undefined;
+    let periodEndDate: string | undefined;
+
+    const monthNames = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December",
+    ];
+    const monthNamesShort = [
+      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+
+    if (timeframe === "yearly") {
+      selectedPeriod = filters.year || availableYears[0] || currentYearStr;
+      periodLabel =
+        selectedPeriod === currentYearStr
+          ? `${selectedPeriod} Year-to-Date`
+          : `${selectedPeriod} Annual Summary`;
+      periodStartDate = `${selectedPeriod}-01-01`;
+      periodEndDate = `${selectedPeriod}-12-31`;
+    } else {
+      selectedPeriod = filters.month || availableMonths[0] || currentMonthStr;
+      const [yStr, mStr] = selectedPeriod.split("-");
+      const mNum = parseInt(mStr, 10);
+      const mName = monthNames[mNum - 1] || mStr;
+      periodLabel = `${mName} ${yStr}`;
+      periodStartDate = `${selectedPeriod}-01`;
+      periodEndDate = `${selectedPeriod}-31`;
+    }
+
+    // Resolve category filters (single or multi-select)
+    const activeCategories = filters.categories && filters.categories.length > 0
+      ? filters.categories.filter((c) => c !== "all")
+      : filters.category && filters.category !== "all"
+      ? [filters.category]
+      : [];
+
+    const isCategoryFiltered = activeCategories.length > 0;
+    const filteredCategoryName = isCategoryFiltered
+      ? activeCategories.length === 1
+        ? activeCategories[0]
+        : activeCategories.length <= 2
+        ? activeCategories.join(", ")
+        : `${activeCategories[0]} +${activeCategories.length - 1} more`
+      : undefined;
+
+    const categoryCondition: Prisma.StringFilter | string | undefined =
+      activeCategories.length === 1
+        ? activeCategories[0]
+        : activeCategories.length > 1
+        ? { in: activeCategories }
+        : undefined;
+
+    // 5. Query transactions in active period
+    const periodWhere: Prisma.TransactionWhereInput = { ...baseWhere };
+    if (periodStartDate && periodEndDate) {
+      periodWhere.date = { gte: periodStartDate, lte: periodEndDate };
+    }
+    if (categoryCondition) {
+      periodWhere.category = categoryCondition;
+    }
+
+    const [spendAgg, incomeAgg] = await Promise.all([
+      this.prisma.transaction.aggregate({
+        where: { ...periodWhere, amount: { gt: 0 } },
+        _sum: { amount: true },
+      }),
+      this.prisma.transaction.aggregate({
+        where: { ...periodWhere, amount: { lt: 0 } },
+        _sum: { amount: true },
+      }),
+    ]);
+
+    const cleanZero = (n: number) => (Math.abs(n) < 0.005 ? 0 : n);
+
+    const outflow = cleanZero(Math.round((spendAgg._sum.amount ?? 0) * 100) / 100);
+    const inflow = cleanZero(Math.round(Math.abs(incomeAgg._sum.amount ?? 0) * 100) / 100);
+    const net = cleanZero(Math.round((inflow - outflow) * 100) / 100);
+    const savingsRate = inflow > 0 ? cleanZero(Math.round(((inflow - outflow) / inflow) * 100)) : 0;
+
+    let categoryShareOfTotal: number | undefined;
+    if (isCategoryFiltered) {
+      const allSpendInPeriod = await this.prisma.transaction.aggregate({
+        where: {
+          ...baseWhere,
+          amount: { gt: 0 },
+          ...(periodStartDate && periodEndDate
+            ? { date: { gte: periodStartDate, lte: periodEndDate } }
+            : {}),
+        },
+        _sum: { amount: true },
+      });
+      const totalAllSpend = allSpendInPeriod._sum.amount ?? 0;
+      categoryShareOfTotal =
+        totalAllSpend > 0 ? cleanZero(Math.round((outflow / totalAllSpend) * 100)) : 0;
+    }
+
+    let monthlyAverageOutflow: number | undefined;
+    let yoyPaceChangePercent: number | null | undefined;
+    if (timeframe === "yearly") {
+      const selectedYearNum = parseInt(selectedPeriod, 10);
+      const isCurrentYear = selectedPeriod === currentYearStr;
+      const monthsElapsed = isCurrentYear ? now.getMonth() + 1 : 12;
+      monthlyAverageOutflow =
+        monthsElapsed > 0 ? cleanZero(Math.round((outflow / monthsElapsed) * 100) / 100) : 0;
+
+      const priorYearStr = String(selectedYearNum - 1);
+      const priorYearStart = `${priorYearStr}-01-01`;
+      const priorYearEnd = isCurrentYear
+        ? `${priorYearStr}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+        : `${priorYearStr}-12-31`;
+
+      const priorYearSpendAgg = await this.prisma.transaction.aggregate({
+        where: {
+          ...baseWhere,
+          ...(categoryCondition ? { category: categoryCondition } : {}),
+          amount: { gt: 0 },
+          date: { gte: priorYearStart, lte: priorYearEnd },
+        },
+        _sum: { amount: true },
+      });
+      const priorSpend = priorYearSpendAgg._sum.amount ?? 0;
+      if (priorSpend > 0) {
+        yoyPaceChangePercent =
+          cleanZero(Math.round(((outflow - priorSpend) / priorSpend) * 1000) / 10);
+      } else {
+        yoyPaceChangePercent = null;
+      }
+    }
+
+    // 6. Horizontal comparison track (Years in yearly mode, stable months in monthly mode)
+    let comparisonMonths: MonthComparisonItem[] = [];
+
+    const comparisonWhere: Prisma.TransactionWhereInput = { ...baseWhere };
+    if (categoryCondition) {
+      comparisonWhere.category = categoryCondition;
+    }
+
+    if (timeframe === "yearly") {
+      // Show YEARS in carousel when in yearly mode
+      const sortedYears = [...availableYears].sort();
+      const latestYearNum = parseInt(sortedYears[sortedYears.length - 1] || currentYearStr, 10);
+      const yearWindow: string[] = [];
+      for (let offset = 4; offset >= 0; offset--) {
+        yearWindow.push(String(latestYearNum - offset));
+      }
+      const targetYears = Array.from(new Set([...yearWindow, ...sortedYears])).sort().slice(-5);
+
+      const minYearDate = `${targetYears[0]}-01-01`;
+      const maxYearDate = `${targetYears[targetYears.length - 1]}-12-31`;
+
+      const txsInTarget = await this.prisma.transaction.findMany({
+        where: {
+          ...comparisonWhere,
+          date: { gte: minYearDate, lte: maxYearDate },
+        },
+        select: {
+          amount: true,
+          date: true,
+        },
+      });
+
+      const yearDataMap = new Map<string, { inSum: number; outSum: number; count: number }>();
+      for (const y of targetYears) {
+        yearDataMap.set(y, { inSum: 0, outSum: 0, count: 0 });
+      }
+
+      for (const tx of txsInTarget) {
+        const yKey = tx.date.substring(0, 4);
+        const entry = yearDataMap.get(yKey);
+        if (entry) {
+          entry.count++;
+          if (tx.amount > 0) {
+            entry.outSum += tx.amount;
+          } else if (tx.amount < 0) {
+            entry.inSum += Math.abs(tx.amount);
+          }
+        }
+      }
+
+      comparisonMonths = targetYears.map((y) => {
+        const yNum = parseInt(y, 10);
+        const entry = yearDataMap.get(y) || { inSum: 0, outSum: 0, count: 0 };
+        const inVal = cleanZero(Math.round(entry.inSum * 100) / 100);
+        const outVal = cleanZero(Math.round(entry.outSum * 100) / 100);
+        const netVal = cleanZero(Math.round((inVal - outVal) * 100) / 100);
+        const rate = inVal > 0 ? cleanZero(Math.round(((inVal - outVal) / inVal) * 100)) : 0;
+
+        return {
+          month: y,
+          label: y,
+          fullLabel: `Year ${y}`,
+          year: yNum,
+          inflow: inVal,
+          outflow: outVal,
+          net: netVal,
+          savingsRate: rate,
+          txCount: entry.count,
+        };
+      });
+    } else {
+      // Monthly: Stable chronological window ending at the latest available month
+      const sortedMonths = [...availableMonths].sort();
+      const latestMonthStr = sortedMonths[sortedMonths.length - 1] || currentMonthStr;
+      const [latY, latM] = latestMonthStr.split("-").map(Number);
+      const monthWindow: string[] = [];
+      for (let offset = 5; offset >= 0; offset--) {
+        const d = new Date(latY, latM - 1 - offset, 1);
+        monthWindow.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+      }
+      const targetMonths = Array.from(new Set([...monthWindow, ...sortedMonths])).sort().slice(-12);
+
+      const minTargetDate = `${targetMonths[0]}-01`;
+      const maxTargetDate = `${targetMonths[targetMonths.length - 1]}-31`;
+
+      const txsInTarget = await this.prisma.transaction.findMany({
+        where: {
+          ...comparisonWhere,
+          date: { gte: minTargetDate, lte: maxTargetDate },
+        },
+        select: {
+          amount: true,
+          date: true,
+        },
+      });
+
+      const monthDataMap = new Map<string, { inSum: number; outSum: number; count: number }>();
+      for (const m of targetMonths) {
+        monthDataMap.set(m, { inSum: 0, outSum: 0, count: 0 });
+      }
+
+      for (const tx of txsInTarget) {
+        const mKey = tx.date.substring(0, 7);
+        const entry = monthDataMap.get(mKey);
+        if (entry) {
+          entry.count++;
+          if (tx.amount > 0) {
+            entry.outSum += tx.amount;
+          } else if (tx.amount < 0) {
+            entry.inSum += Math.abs(tx.amount);
+          }
+        }
+      }
+
+      comparisonMonths = targetMonths.map((m) => {
+        const [yStr, mStr] = m.split("-");
+        const yNum = parseInt(yStr, 10);
+        const mNum = parseInt(mStr, 10);
+        const entry = monthDataMap.get(m) || { inSum: 0, outSum: 0, count: 0 };
+        const inVal = cleanZero(Math.round(entry.inSum * 100) / 100);
+        const outVal = cleanZero(Math.round(entry.outSum * 100) / 100);
+        const netVal = cleanZero(Math.round((inVal - outVal) * 100) / 100);
+        const rate = inVal > 0 ? cleanZero(Math.round(((inVal - outVal) / inVal) * 100)) : 0;
+        const sLabel = monthNamesShort[mNum - 1] || mStr;
+
+        return {
+          month: m,
+          label: sLabel,
+          fullLabel: `${sLabel} ${yNum}`,
+          year: yNum,
+          monthNum: mNum,
+          inflow: inVal,
+          outflow: outVal,
+          net: netVal,
+          savingsRate: rate,
+          txCount: entry.count,
+        };
+      });
+    }
+
+    // 7. Categories Breakdown: Top Outflows and Top Inflows
+    let topOutflows: CategoryBreakdownItem[] = [];
+    let topInflows: CategoryBreakdownItem[] = [];
+
+    if (isCategoryFiltered && activeCategories.length === 1 && filteredCategoryName) {
+      const subcatGroups = await this.prisma.transaction.groupBy({
+        by: ["categoryDetailed"],
+        where: {
+          ...periodWhere,
+          amount: { gt: 0 },
+        },
+        _sum: { amount: true },
+        _count: { _all: true },
+        orderBy: { _sum: { amount: "desc" } },
+      });
+
+      const subcategories: SubcategoryItem[] = subcatGroups.map((sg) => {
+        const amt = Math.round((sg._sum.amount ?? 0) * 100) / 100;
+        const subName = sg.categoryDetailed || "General";
+        const meta = getCategoryMeta(subName);
+        return {
+          name: subName,
+          amount: amt,
+          percentage: outflow > 0 ? Math.round((amt / outflow) * 100) : 0,
+          count: sg._count._all,
+          highLevelCategory: meta.highLevelCategory,
+          icon: meta.icon,
+        };
+      });
+
+      const parentMeta = getCategoryMeta(filteredCategoryName);
+      topOutflows = [
+        {
+          category: filteredCategoryName,
+          amount: outflow,
+          percentage: 100,
+          count: subcategories.reduce((acc, s) => acc + s.count, 0),
+          highLevelCategory: parentMeta.highLevelCategory,
+          icon: parentMeta.icon,
+          subcategories,
+        },
+      ];
+    } else {
+      const [outGroups, inGroups] = await Promise.all([
+        this.prisma.transaction.groupBy({
+          by: ["category"],
+          where: { ...periodWhere, amount: { gt: 0 } },
+          _sum: { amount: true },
+          _count: { _all: true },
+          orderBy: { _sum: { amount: "desc" } },
+        }),
+        this.prisma.transaction.groupBy({
+          by: ["category"],
+          where: { ...periodWhere, amount: { lt: 0 } },
+          _sum: { amount: true },
+          _count: { _all: true },
+          orderBy: { _sum: { amount: "asc" } },
+        }),
+      ]);
+
+      const topOutflowNames = outGroups
+        .slice(0, 8)
+        .map((og) => og.category || "Uncategorized");
+
+      const detailedGroups = await this.prisma.transaction.groupBy({
+        by: ["category", "categoryDetailed"],
+        where: {
+          ...periodWhere,
+          amount: { gt: 0 },
+          category: { in: topOutflowNames },
+        },
+        _sum: { amount: true },
+        _count: { _all: true },
+        orderBy: { _sum: { amount: "desc" } },
+      });
+
+      const subcatMap = new Map<string, SubcategoryItem[]>();
+      for (const dg of detailedGroups) {
+        const catKey = dg.category || "Uncategorized";
+        if (!subcatMap.has(catKey)) subcatMap.set(catKey, []);
+        const catTotal =
+          outGroups.find((og) => (og.category || "Uncategorized") === catKey)?._sum.amount ??
+          1;
+        const amt = Math.round((dg._sum.amount ?? 0) * 100) / 100;
+        const subName = dg.categoryDetailed || "General";
+        const subMeta = getCategoryMeta(subName);
+        subcatMap.get(catKey)!.push({
+          name: subName,
+          amount: amt,
+          percentage: catTotal > 0 ? Math.round((amt / catTotal) * 100) : 0,
+          count: dg._count._all,
+          highLevelCategory: subMeta.highLevelCategory,
+          icon: subMeta.icon,
+        });
+      }
+
+      topOutflows = outGroups.map((og) => {
+        const catName = og.category || "Uncategorized";
+        const amt = Math.round((og._sum.amount ?? 0) * 100) / 100;
+        const meta = getCategoryMeta(catName);
+        return {
+          category: catName,
+          amount: amt,
+          percentage: outflow > 0 ? Math.round((amt / outflow) * 100) : 0,
+          count: og._count._all,
+          highLevelCategory: meta.highLevelCategory,
+          icon: meta.icon,
+          subcategories: subcatMap.get(catName) || [],
+        };
+      });
+
+      topInflows = inGroups.map((ig) => {
+        const catName = ig.category || "Income";
+        const amt = Math.round(Math.abs(ig._sum.amount ?? 0) * 100) / 100;
+        const meta = getCategoryMeta(catName);
+        return {
+          category: catName,
+          amount: amt,
+          percentage: inflow > 0 ? Math.round((amt / inflow) * 100) : 0,
+          count: ig._count._all,
+          highLevelCategory: meta.highLevelCategory,
+          icon: meta.icon,
+          subcategories: [],
+        };
+      });
+    }
+
+    const categoriesMeta: Record<string, { highLevelCategory: string; icon: string }> = {};
+    for (const cat of allCategories) {
+      const meta = getCategoryMeta(cat);
+      categoriesMeta[cat] = {
+        highLevelCategory: meta.highLevelCategory,
+        icon: meta.icon,
+      };
+    }
+
+    return {
+      timeframe,
+      selectedPeriod,
+      periodLabel,
+      availableMonths,
+      availableYears,
+      inflow,
+      outflow,
+      net,
+      savingsRate,
+      isCategoryFiltered,
+      filteredCategoryName,
+      filteredCategories: isCategoryFiltered ? activeCategories : undefined,
+      isAccountFiltered,
+      filteredAccountName,
+      filteredAccountIds: isAccountFiltered ? activeAccountIds : undefined,
+      categoryShareOfTotal,
+      monthlyAverageOutflow,
+      yoyPaceChangePercent,
+      comparisonMonths,
+      topOutflows,
+      topInflows,
+      accounts: accountFilterList,
+      allCategories,
+      categoriesMeta,
     };
   }
 
@@ -543,6 +1088,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
   }
 
   private mapTransaction(raw: any): Transaction {
+    const meta = getCategoryMeta(raw.category || raw.categoryDetailed);
     return {
       id: raw.id,
       account_id: raw.accountId,
@@ -556,6 +1102,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       merchant_name: raw.merchantName ?? null,
       category: raw.category ?? null,
       category_detailed: raw.categoryDetailed ?? null,
+      high_level_category: meta.highLevelCategory,
+      icon: meta.icon,
       pending: Boolean(raw.pending),
       payment_channel: raw.paymentChannel ?? null,
       iso_currency_code: raw.isoCurrencyCode ?? "USD",

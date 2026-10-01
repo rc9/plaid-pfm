@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { PrismaPostgresAdapter } from "../src/lib/db/prisma-postgres";
 import { Account, Transaction } from "../src/lib/db/types";
 import { seedDemoData } from "../src/lib/mock-data";
+import { getCategoryMeta } from "../src/lib/categories";
 
 const TEST_DATABASE_URL =
   process.env.POSTGRES_URL ||
@@ -227,9 +228,110 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     const groceryCat = stats.categories.find((c) => c.category === "Groceries");
     assert.ok(groceryCat);
     assert.equal(groceryCat?.amount, 85.5);
+    assert.equal(groceryCat?.icon, "food");
+    assert.equal(groceryCat?.highLevelCategory, "Food & Dining");
 
     // Account summaries
     assert.ok(stats.accounts.length >= 3);
+  });
+
+  await t.test("Cashflow Breakdown calculations and filters", async () => {
+    // 1. Monthly breakdown
+    const monthly = await adapter.getCashflowBreakdown({
+      userId: testUser.id,
+      timeframe: "monthly",
+      month: "2026-09",
+    });
+
+    assert.equal(monthly.timeframe, "monthly");
+    assert.equal(monthly.selectedPeriod, "2026-09");
+    assert.ok(monthly.inflow >= 4500);
+    assert.ok(monthly.outflow >= 130.5);
+    assert.ok(monthly.net > 0);
+    assert.ok(monthly.savingsRate > 0);
+    assert.ok(monthly.comparisonMonths.length >= 1);
+    assert.ok(monthly.topOutflows.length >= 2);
+    assert.ok(monthly.topInflows.length >= 1);
+    assert.ok(monthly.topOutflows[0].icon);
+    assert.ok(monthly.topOutflows[0].highLevelCategory);
+    assert.ok(monthly.topInflows[0].icon);
+    assert.ok(monthly.topInflows[0].highLevelCategory);
+    assert.ok(monthly.categoriesMeta);
+    assert.equal(monthly.categoriesMeta["Groceries"]?.icon, "food");
+    assert.equal(monthly.categoriesMeta["Groceries"]?.highLevelCategory, "Food & Dining");
+
+    // Check comparison month
+    const sepComp = monthly.comparisonMonths.find((m) => m.month === "2026-09");
+    assert.ok(sepComp);
+    assert.equal(sepComp?.label, "Sep");
+    assert.ok(sepComp?.outflow >= 130.5);
+
+    // 2. Yearly breakdown with Category filter
+    const yearlyFiltered = await adapter.getCashflowBreakdown({
+      userId: testUser.id,
+      timeframe: "yearly",
+      year: "2026",
+      category: "Groceries",
+    });
+
+    assert.equal(yearlyFiltered.timeframe, "yearly");
+    assert.equal(yearlyFiltered.isCategoryFiltered, true);
+    assert.equal(yearlyFiltered.filteredCategoryName, "Groceries");
+    assert.ok(yearlyFiltered.outflow >= 85.5);
+    assert.ok(yearlyFiltered.categoryShareOfTotal !== undefined);
+    assert.ok(yearlyFiltered.comparisonMonths.length >= 1);
+    const yrItem = yearlyFiltered.comparisonMonths.find((m) => m.month === "2026" || m.label === "2026");
+    assert.ok(yrItem);
+    assert.equal(yrItem?.label, "2026");
+    assert.ok(yrItem?.outflow >= 85.5);
+    assert.equal(yearlyFiltered.topOutflows.length, 1);
+    assert.equal(yearlyFiltered.topOutflows[0].category, "Groceries");
+    assert.equal(yearlyFiltered.topOutflows[0].icon, "food");
+    assert.equal(yearlyFiltered.topOutflows[0].highLevelCategory, "Food & Dining");
+
+    // 3. Filter by Account
+    const accFiltered = await adapter.getCashflowBreakdown({
+      userId: testUser.id,
+      accountId: "acc_pg_credit",
+    });
+
+    assert.equal(accFiltered.isAccountFiltered, true);
+    assert.ok(accFiltered.filteredAccountName);
+    assert.deepEqual(accFiltered.filteredAccountIds, ["acc_pg_credit"]);
+    assert.ok(accFiltered.outflow >= 130.5);
+    assert.ok(accFiltered.accounts.length >= 1);
+    const sepAccComp = accFiltered.comparisonMonths.find((m) => m.month === "2026-09");
+    assert.ok(sepAccComp);
+    assert.ok(sepAccComp?.outflow >= 130.5);
+
+    // 4. Multi-select Accounts
+    const multiAccFiltered = await adapter.getCashflowBreakdown({
+      userId: testUser.id,
+      accountIds: ["acc_pg_credit", "acc_pg_depository"],
+    });
+    assert.equal(multiAccFiltered.isAccountFiltered, true);
+    assert.deepEqual(multiAccFiltered.filteredAccountIds, ["acc_pg_credit", "acc_pg_depository"]);
+    assert.ok(multiAccFiltered.outflow >= 130.5);
+    assert.ok(multiAccFiltered.inflow >= 4500);
+    const sepMultiComp = multiAccFiltered.comparisonMonths.find((m) => m.month === "2026-09");
+    assert.ok(sepMultiComp);
+    assert.ok(sepMultiComp?.outflow >= 130.5);
+    assert.ok(sepMultiComp?.inflow >= 4500);
+
+    // 5. Multi-select Categories
+    const multiCatFiltered = await adapter.getCashflowBreakdown({
+      userId: testUser.id,
+      timeframe: "monthly",
+      month: "2026-09",
+      categories: ["Groceries", "Dining"],
+    });
+    assert.equal(multiCatFiltered.isCategoryFiltered, true);
+    assert.deepEqual(multiCatFiltered.filteredCategories, ["Groceries", "Dining"]);
+    assert.equal(multiCatFiltered.filteredCategoryName, "Groceries, Dining");
+    assert.ok(multiCatFiltered.outflow >= 130.5);
+    const sepCatComp = multiCatFiltered.comparisonMonths.find((m) => m.month === "2026-09");
+    assert.ok(sepCatComp);
+    assert.ok(sepCatComp?.outflow >= 130.5);
   });
 
   await t.test("Cascade delete on PlaidLink", async () => {
@@ -243,5 +345,31 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
 
     const txs = await adapter.getTransactions({ accountId: "acc_pg_credit", userId: testUser.id });
     assert.equal(txs.total, 0);
+  });
+
+  await t.test("Category Taxonomy & Icon Mapping", async () => {
+    // Plaid PFC mapping
+    assert.equal(getCategoryMeta("FOOD_AND_DRINK").icon, "food");
+    assert.equal(getCategoryMeta("FOOD_AND_DRINK_RESTAURANT").icon, "food");
+    assert.equal(getCategoryMeta("RENT_AND_UTILITIES").icon, "housing");
+    assert.equal(getCategoryMeta("TRANSPORTATION").icon, "transport");
+    assert.equal(getCategoryMeta("GENERAL_MERCHANDISE").icon, "shopping");
+    assert.equal(getCategoryMeta("MEDICAL").icon, "health");
+    assert.equal(getCategoryMeta("INVESTMENTS").icon, "investment");
+    assert.equal(getCategoryMeta("LOAN_PAYMENTS").icon, "loan");
+
+    // Free text / granular categories
+    assert.equal(getCategoryMeta("Food & Dining").icon, "food");
+    assert.equal(getCategoryMeta("Groceries").icon, "food");
+    assert.equal(getCategoryMeta("Housing & Real Estate").icon, "housing");
+    assert.equal(getCategoryMeta("Auto Loan Payment").icon, "loan");
+    assert.equal(getCategoryMeta("Uber").icon, "transport");
+    assert.equal(getCategoryMeta("Tech").icon, "shopping");
+    assert.equal(getCategoryMeta("Netflix").icon, "entertainment");
+    assert.equal(getCategoryMeta("Gym").icon, "health");
+    assert.equal(getCategoryMeta("Direct Deposit").icon, "income");
+    assert.equal(getCategoryMeta("High-Yield Interest").icon, "savings");
+    assert.equal(getCategoryMeta(null).icon, "general");
+    assert.equal(getCategoryMeta("Unknown").icon, "general");
   });
 });

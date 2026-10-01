@@ -21,7 +21,25 @@ import {
   TrendingUp,
   PiggyBank,
   Landmark,
+  type LucideIcon,
 } from "lucide-react";
+import { getCategoryMeta } from "@/lib/categories";
+
+const CATEGORY_STYLES: Record<string, { icon: LucideIcon; color: string; bg: string }> = {
+  food: { icon: Utensils, color: "text-amber-400", bg: "bg-amber-500/15" },
+  travel: { icon: Plane, color: "text-sky-400", bg: "bg-sky-500/15" },
+  shopping: { icon: ShoppingBag, color: "text-rose-400", bg: "bg-rose-500/15" },
+  tech: { icon: Laptop, color: "text-cyan-400", bg: "bg-cyan-500/15" },
+  transport: { icon: Car, color: "text-orange-400", bg: "bg-orange-500/15" },
+  entertainment: { icon: Film, color: "text-purple-400", bg: "bg-purple-500/15" },
+  health: { icon: Dumbbell, color: "text-emerald-400", bg: "bg-emerald-500/15" },
+  housing: { icon: Home, color: "text-rose-400", bg: "bg-rose-500/15" },
+  loan: { icon: Landmark, color: "text-amber-400", bg: "bg-amber-500/15" },
+  investment: { icon: TrendingUp, color: "text-violet-400", bg: "bg-violet-500/15" },
+  savings: { icon: PiggyBank, color: "text-emerald-400", bg: "bg-emerald-500/15" },
+  income: { icon: DollarSign, color: "text-emerald-300", bg: "bg-emerald-400/20" },
+  general: { icon: CreditCard, color: "text-indigo-400", bg: "bg-indigo-500/15" },
+};
 
 interface TransactionsLedgerProps {
   transactions: Transaction[];
@@ -102,45 +120,12 @@ export function TransactionsLedger({
     return () => window.removeEventListener("resize", updatePill);
   }, [typeFilter]);
 
-  const getCategoryIcon = (category: string | null) => {
-    const cat = (category || "").toLowerCase();
-    if (cat.includes("food") || cat.includes("dining") || cat.includes("coffee") || cat.includes("restaurant")) {
-      return { icon: Utensils, color: "text-amber-400", bg: "bg-amber-500/15" };
+  const getCategoryIcon = (iconOrCat: string | null, category?: string | null) => {
+    if (iconOrCat && CATEGORY_STYLES[iconOrCat.toLowerCase()]) {
+      return CATEGORY_STYLES[iconOrCat.toLowerCase()];
     }
-    if (cat.includes("travel") || cat.includes("air") || cat.includes("hotel")) {
-      return { icon: Plane, color: "text-sky-400", bg: "bg-sky-500/15" };
-    }
-    if (cat.includes("groceries") || cat.includes("market") || cat.includes("shopping")) {
-      return { icon: ShoppingBag, color: "text-rose-400", bg: "bg-rose-500/15" };
-    }
-    if (cat.includes("tech") || cat.includes("electronic") || cat.includes("software")) {
-      return { icon: Laptop, color: "text-cyan-400", bg: "bg-cyan-500/15" };
-    }
-    if (cat.includes("uber") || cat.includes("transit") || cat.includes("transport")) {
-      return { icon: Car, color: "text-orange-400", bg: "bg-orange-500/15" };
-    }
-    if (cat.includes("entertainment") || cat.includes("movie") || cat.includes("subscription")) {
-      return { icon: Film, color: "text-purple-400", bg: "bg-purple-500/15" };
-    }
-    if (cat.includes("fitness") || cat.includes("gym") || cat.includes("health")) {
-      return { icon: Dumbbell, color: "text-emerald-400", bg: "bg-emerald-500/15" };
-    }
-    if (cat.includes("mortgage") || cat.includes("housing") || cat.includes("rent")) {
-      return { icon: Home, color: "text-rose-400", bg: "bg-rose-500/15" };
-    }
-    if (cat.includes("loan") || cat.includes("debt") || cat.includes("student") || cat.includes("auto")) {
-      return { icon: Landmark, color: "text-amber-400", bg: "bg-amber-500/15" };
-    }
-    if (cat.includes("invest") || cat.includes("dividend") || cat.includes("stock") || cat.includes("401k") || cat.includes("crypto") || cat.includes("retirement")) {
-      return { icon: TrendingUp, color: "text-violet-400", bg: "bg-violet-500/15" };
-    }
-    if (cat.includes("interest") || cat.includes("yield") || cat.includes("savings")) {
-      return { icon: PiggyBank, color: "text-emerald-400", bg: "bg-emerald-500/15" };
-    }
-    if (cat.includes("income") || cat.includes("salary") || cat.includes("deposit") || cat.includes("payroll")) {
-      return { icon: DollarSign, color: "text-emerald-300", bg: "bg-emerald-400/20" };
-    }
-    return { icon: CreditCard, color: "text-indigo-400", bg: "bg-indigo-500/15" };
+    const meta = getCategoryMeta(category || iconOrCat);
+    return CATEGORY_STYLES[meta.icon] || CATEGORY_STYLES.general;
   };
 
   const formatCurrency = (amount: number) => {
@@ -339,7 +324,7 @@ export function TransactionsLedger({
           </div>
         ) : (
           transactions.map((tx) => {
-            const { icon: Icon, color, bg } = getCategoryIcon(tx.category);
+            const { icon: Icon, color, bg } = getCategoryIcon(tx.icon || null, tx.category);
             const isExpense = tx.amount > 0;
             const isSelected = selectedTx?.id === tx.id;
 

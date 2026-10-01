@@ -35,6 +35,18 @@ export default function manifest(): MetadataRoute.Manifest {
         type: 'image/png',
         purpose: 'maskable',
       },
+      {
+        src: '/icon-1024.png',
+        sizes: '1024x1024',
+        type: 'image/png',
+        purpose: 'any',
+      },
+      {
+        src: '/icon-1024.png',
+        sizes: '1024x1024',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
     ],
     categories: ['finance', 'productivity'],
   };

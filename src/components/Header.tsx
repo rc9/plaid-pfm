@@ -16,9 +16,10 @@ import {
 
 interface HeaderProps {
   onRefresh: () => void;
+  onNavigateToProfile?: () => void;
 }
 
-export function Header({ onRefresh }: HeaderProps) {
+export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
   const { user } = useAuth();
   const [syncing, setSyncing] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -81,7 +82,7 @@ export function Header({ onRefresh }: HeaderProps) {
 
   return (
     <>
-      <header className="w-full flex flex-col md:flex-row md:items-center justify-between gap-4 py-6 border-b border-white/5">
+      <header className="w-full flex items-center justify-between gap-4 py-4 sm:py-6 border-b border-white/5">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-cyan-400 via-indigo-500 to-pink-500 p-[2px] shadow-lg shadow-cyan-500/20">
             <div className="w-full h-full bg-[#0D111F] rounded-[14px] flex items-center justify-center">
@@ -103,13 +104,29 @@ export function Header({ onRefresh }: HeaderProps) {
                   PostgreSQL
                 </span>
               </div>
-              <span>•</span>
-              <span>Real-time Financial Sync</span>
+              <span className="hidden sm:inline">•</span>
+              <span className="hidden sm:inline">Real-time Financial Sync</span>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        {/* On mobile: profile icon button to navigate to Profile */}
+        {user && onNavigateToProfile && (
+          <button
+            onClick={onNavigateToProfile}
+            className="sm:hidden p-1.5 rounded-2xl glass-card text-white/80 hover:text-white transition-all active:scale-95 cursor-pointer"
+            title="Profile & Settings"
+          >
+            <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-cyan-400 via-indigo-500 to-pink-500 p-[1.5px] flex items-center justify-center">
+              <div className="w-full h-full bg-[#0D111F] rounded-[9px] flex items-center justify-center text-[11px] text-cyan-300 font-bold">
+                {user.name ? user.name[0].toUpperCase() : user.email[0].toUpperCase()}
+              </div>
+            </div>
+          </button>
+        )}
+
+        {/* On desktop: Plaid connection, data sync, settings, and user button */}
+        <div className="hidden sm:flex flex-wrap items-center gap-2.5">
           {user && (
             <>
               <button

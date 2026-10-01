@@ -46,11 +46,12 @@ export function OverviewMetrics({
   }
 
   const formatCurrency = (amount: number) => {
+    const safeAmount = Math.abs(amount) < 0.5 ? 0 : amount;
     return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: "USD",
       maximumFractionDigits: 0,
-    }).format(amount);
+    }).format(safeAmount);
   };
 
   const isNetPositive = stats.netCashflow >= 0;
@@ -242,7 +243,7 @@ export function OverviewMetrics({
                 isNetPositive ? "text-cyan-300" : "text-amber-300"
               }`}
             >
-              {isNetPositive ? "+" : ""}
+              {stats.netCashflow > 0 ? "+" : ""}
               {formatCurrency(stats.netCashflow)}
             </div>
             <div className="flex items-center gap-1 mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-white/50 truncate">

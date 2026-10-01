@@ -44,6 +44,8 @@ export interface Transaction {
   merchant_name: string | null;
   category: string | null;
   category_detailed: string | null;
+  high_level_category?: string;
+  icon?: string;
   pending: boolean;
   payment_channel: string | null;
   iso_currency_code: string | null;
@@ -73,6 +75,8 @@ export interface CategorySummary {
   amount: number;
   percentage: number;
   count: number;
+  highLevelCategory?: string;
+  icon?: string;
 }
 
 export interface AccountSummary {
@@ -111,6 +115,92 @@ export interface FinancialStats {
   accounts: AccountSummary[];
 }
 
+export interface MonthComparisonItem {
+  month: string; // "YYYY-MM" or "YYYY"
+  label: string; // "Sep" or "2026"
+  fullLabel: string; // "Sep 2026" or "Year 2026"
+  year: number; // 2026
+  monthNum?: number; // 1-12
+  inflow: number;
+  outflow: number;
+  net: number;
+  savingsRate: number;
+  txCount: number;
+}
+
+export interface SubcategoryItem {
+  name: string;
+  amount: number;
+  percentage: number;
+  count: number;
+  highLevelCategory?: string;
+  icon?: string;
+}
+
+export interface CategoryBreakdownItem {
+  category: string;
+  amount: number;
+  percentage: number;
+  count: number;
+  highLevelCategory?: string;
+  icon?: string;
+  subcategories: SubcategoryItem[];
+}
+
+export interface CashflowBreakdownFilters {
+  userId: string;
+  timeframe?: "monthly" | "yearly";
+  month?: string; // "YYYY-MM"
+  year?: string; // "YYYY"
+  accountId?: string;
+  accountIds?: string[];
+  category?: string;
+  categories?: string[];
+}
+
+export interface CashflowBreakdownData {
+  timeframe: "monthly" | "yearly";
+  selectedPeriod: string; // "2026-09" | "2026"
+  periodLabel: string; // "September 2026" | "2026 Year-to-Date"
+  availableMonths: string[]; // ["2026-09", "2026-08", ...]
+  availableYears: string[]; // ["2026", "2025", ...]
+  
+  // High-level cashflow
+  inflow: number;
+  outflow: number;
+  net: number;
+  savingsRate: number;
+  
+  // Contextual metrics for filtered category, account, or yearly view
+  isCategoryFiltered: boolean;
+  filteredCategoryName?: string;
+  filteredCategories?: string[];
+  isAccountFiltered?: boolean;
+  filteredAccountName?: string;
+  filteredAccountIds?: string[];
+  categoryShareOfTotal?: number; // % of total spend in period
+  monthlyAverageOutflow?: number; // for yearly
+  yoyPaceChangePercent?: number | null; // vs prior year
+  
+  // Horizontal comparison track
+  comparisonMonths: MonthComparisonItem[];
+  
+  // Categorical breakdowns
+  topOutflows: CategoryBreakdownItem[];
+  topInflows: CategoryBreakdownItem[];
+  
+  // Filter metadata
+  accounts: {
+    id: string;
+    name: string;
+    mask: string | null;
+    type: string;
+    currentBalance: number;
+  }[];
+  allCategories: string[];
+  categoriesMeta?: Record<string, { highLevelCategory: string; icon: string }>;
+}
+
 export interface DatabaseAdapter {
   init(): Promise<void>;
   
@@ -129,6 +219,7 @@ export interface DatabaseAdapter {
   // Transactions
   getTransactions(filters: TransactionFilters): Promise<{ transactions: Transaction[]; total: number }>;
   getTransactionStats(filters: { userId: string; accountId?: string; accountType?: string; startDate?: string; endDate?: string }): Promise<FinancialStats>;
+  getCashflowBreakdown(filters: CashflowBreakdownFilters): Promise<CashflowBreakdownData>;
   upsertTransactions(transactions: Omit<Transaction, 'created_at' | 'updated_at'>[]): Promise<void>;
   deleteTransactions(transactionIds: string[]): Promise<void>;
 

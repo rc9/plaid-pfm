@@ -901,31 +901,6 @@
                   "fontWeight": "normal"
                 }
               ]
-            },
-            {
-              "type": "frame",
-              "id": "PaGRT",
-              "name": "Overall Tab",
-              "width": "fill_container",
-              "cornerRadius": 100,
-              "padding": [
-                6,
-                12
-              ],
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "RO2to",
-                  "name": "Label",
-                  "fill": "$text-secondary",
-                  "content": "Overall",
-                  "fontFamily": "$font-main",
-                  "fontSize": 13,
-                  "fontWeight": "normal"
-                }
-              ]
             }
           ]
         },
@@ -1028,30 +1003,6 @@
                   "icon": "keyboard_arrow_down",
                   "library": "Material Symbols Rounded",
                   "fill": "$text-secondary"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "VQlWN",
-              "name": "Date Chip",
-              "fill": "$bg-nav",
-              "cornerRadius": 100,
-              "padding": [
-                6,
-                10
-              ],
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "K906x",
-                  "name": "Text",
-                  "fill": "$accent-cyan",
-                  "content": "‹ Sep 2026 ›",
-                  "fontFamily": "$font-main",
-                  "fontSize": 11,
-                  "fontWeight": "bold"
                 }
               ]
             }
@@ -1281,16 +1232,6 @@
                   "fontFamily": "$font-main",
                   "fontSize": 14,
                   "fontWeight": "bold"
-                },
-                {
-                  "type": "text",
-                  "id": "vooLo",
-                  "name": "Scroll Hint",
-                  "fill": "$text-secondary",
-                  "content": "Scroll ➔",
-                  "fontFamily": "$font-main",
-                  "fontSize": 11,
-                  "fontWeight": "normal"
                 }
               ]
             },
@@ -2334,31 +2275,6 @@
                   "fontWeight": "bold"
                 }
               ]
-            },
-            {
-              "type": "frame",
-              "id": "LsBMn",
-              "name": "Overall Tab",
-              "width": "fill_container",
-              "cornerRadius": 100,
-              "padding": [
-                6,
-                12
-              ],
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "Qi9ua",
-                  "name": "Label",
-                  "fill": "$text-secondary",
-                  "content": "Overall",
-                  "fontFamily": "$font-main",
-                  "fontSize": 13,
-                  "fontWeight": "normal"
-                }
-              ]
             }
           ]
         },
@@ -2461,30 +2377,6 @@
                   "icon": "keyboard_arrow_down",
                   "library": "Material Symbols Rounded",
                   "fill": "$accent-orange"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "nCCsM",
-              "name": "Year Chip",
-              "fill": "$bg-nav",
-              "cornerRadius": 100,
-              "padding": [
-                6,
-                8
-              ],
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "Rw7bH",
-                  "name": "Text",
-                  "fill": "$text-secondary",
-                  "content": "2026 YTD",
-                  "fontFamily": "$font-main",
-                  "fontSize": 11,
-                  "fontWeight": "bold"
                 }
               ]
             }
@@ -2680,20 +2572,10 @@
                   "id": "b7mnjR",
                   "name": "Title",
                   "fill": "$text-primary",
-                  "content": "Monthly Breakdown (Food)",
+                  "content": "Year-Over-Year Comparison",
                   "fontFamily": "$font-main",
                   "fontSize": 14,
                   "fontWeight": "bold"
-                },
-                {
-                  "type": "text",
-                  "id": "rvDy9",
-                  "name": "Scroll Hint",
-                  "fill": "$text-secondary",
-                  "content": "Scroll ➔",
-                  "fontFamily": "$font-main",
-                  "fontSize": 11,
-                  "fontWeight": "normal"
                 }
               ]
             },
@@ -2707,7 +2589,7 @@
                 {
                   "type": "frame",
                   "id": "t4vok4",
-                  "name": "Card May",
+                  "name": "Card 2022",
                   "width": "fill_container",
                   "fill": "$bg-nav",
                   "cornerRadius": 14,
@@ -2724,9 +2606,9 @@
                     {
                       "type": "text",
                       "id": "c1kYC",
-                      "name": "Month Name",
+                      "name": "Year Name",
                       "fill": "$text-secondary",
-                      "content": "May",
+                      "content": "2022",
                       "fontFamily": "$font-main",
                       "fontSize": 11,
                       "fontWeight": "normal"
@@ -2736,17 +2618,27 @@
                       "id": "VrBaw",
                       "name": "Bar Container",
                       "height": 44,
+                      "gap": 4,
                       "justifyContent": "center",
                       "alignItems": "end",
                       "children": [
                         {
                           "type": "rectangle",
                           "cornerRadius": 4,
-                          "id": "g5tts",
-                          "name": "Spend Bar",
-                          "fill": "#ff9a4488",
-                          "width": 14,
+                          "id": "g5tts_in",
+                          "name": "In Bar",
+                          "fill": "$accent-green",
+                          "width": 8,
                           "height": 36
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 4,
+                          "id": "g5tts",
+                          "name": "Out Bar",
+                          "fill": "$accent-pink",
+                          "width": 8,
+                          "height": 28
                         }
                       ]
                     },
@@ -2755,7 +2647,7 @@
                       "id": "sGfwz",
                       "name": "Val",
                       "fill": "$text-primary",
-                      "content": "$740",
+                      "content": "$5.1k",
                       "fontFamily": "$font-main",
                       "fontSize": 10,
                       "fontWeight": "bold"
@@ -2765,7 +2657,7 @@
                 {
                   "type": "frame",
                   "id": "EjEjP",
-                  "name": "Card Jun",
+                  "name": "Card 2023",
                   "width": "fill_container",
                   "fill": "$bg-nav",
                   "cornerRadius": 14,
@@ -2782,9 +2674,9 @@
                     {
                       "type": "text",
                       "id": "tjzzx",
-                      "name": "Month Name",
+                      "name": "Year Name",
                       "fill": "$text-secondary",
-                      "content": "Jun",
+                      "content": "2023",
                       "fontFamily": "$font-main",
                       "fontSize": 11,
                       "fontWeight": "normal"
@@ -2794,16 +2686,26 @@
                       "id": "T19pq",
                       "name": "Bar Container",
                       "height": 44,
+                      "gap": 4,
                       "justifyContent": "center",
                       "alignItems": "end",
                       "children": [
                         {
                           "type": "rectangle",
                           "cornerRadius": 4,
+                          "id": "j1TQfJ_in",
+                          "name": "In Bar",
+                          "fill": "$accent-green",
+                          "width": 8,
+                          "height": 38
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 4,
                           "id": "j1TQfJ",
-                          "name": "Spend Bar",
-                          "fill": "#ff9a4488",
-                          "width": 14,
+                          "name": "Out Bar",
+                          "fill": "$accent-pink",
+                          "width": 8,
                           "height": 32
                         }
                       ]
@@ -2813,7 +2715,7 @@
                       "id": "ueOQl",
                       "name": "Val",
                       "fill": "$text-primary",
-                      "content": "$680",
+                      "content": "$5.8k",
                       "fontFamily": "$font-main",
                       "fontSize": 10,
                       "fontWeight": "bold"
@@ -2823,7 +2725,7 @@
                 {
                   "type": "frame",
                   "id": "aJ4pN",
-                  "name": "Card Jul",
+                  "name": "Card 2024",
                   "width": "fill_container",
                   "fill": "$bg-nav",
                   "cornerRadius": 14,
@@ -2840,9 +2742,9 @@
                     {
                       "type": "text",
                       "id": "Zj8Go",
-                      "name": "Month Name",
+                      "name": "Year Name",
                       "fill": "$text-secondary",
-                      "content": "Jul",
+                      "content": "2024",
                       "fontFamily": "$font-main",
                       "fontSize": 11,
                       "fontWeight": "normal"
@@ -2852,17 +2754,27 @@
                       "id": "P5rVg",
                       "name": "Bar Container",
                       "height": 44,
+                      "gap": 4,
                       "justifyContent": "center",
                       "alignItems": "end",
                       "children": [
                         {
                           "type": "rectangle",
                           "cornerRadius": 4,
+                          "id": "flR5Y_in",
+                          "name": "In Bar",
+                          "fill": "$accent-green",
+                          "width": 8,
+                          "height": 40
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 4,
                           "id": "flR5Y",
-                          "name": "Spend Bar",
-                          "fill": "#ff9a4488",
-                          "width": 14,
-                          "height": 42
+                          "name": "Out Bar",
+                          "fill": "$accent-pink",
+                          "width": 8,
+                          "height": 34
                         }
                       ]
                     },
@@ -2871,7 +2783,7 @@
                       "id": "dHDu1",
                       "name": "Val",
                       "fill": "$text-primary",
-                      "content": "$820",
+                      "content": "$6.1k",
                       "fontFamily": "$font-main",
                       "fontSize": 10,
                       "fontWeight": "bold"
@@ -2881,7 +2793,7 @@
                 {
                   "type": "frame",
                   "id": "tRMzu",
-                  "name": "Card Aug",
+                  "name": "Card 2025",
                   "width": "fill_container",
                   "fill": "$bg-nav",
                   "cornerRadius": 14,
@@ -2898,9 +2810,9 @@
                     {
                       "type": "text",
                       "id": "EqfSE",
-                      "name": "Month Name",
+                      "name": "Year Name",
                       "fill": "$text-secondary",
-                      "content": "Aug",
+                      "content": "2025",
                       "fontFamily": "$font-main",
                       "fontSize": 11,
                       "fontWeight": "normal"
@@ -2910,17 +2822,27 @@
                       "id": "kIXHW",
                       "name": "Bar Container",
                       "height": 44,
+                      "gap": 4,
                       "justifyContent": "center",
                       "alignItems": "end",
                       "children": [
                         {
                           "type": "rectangle",
                           "cornerRadius": 4,
+                          "id": "aKK9b_in",
+                          "name": "In Bar",
+                          "fill": "$accent-green",
+                          "width": 8,
+                          "height": 42
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 4,
                           "id": "aKK9b",
-                          "name": "Spend Bar",
-                          "fill": "#ff9a4488",
-                          "width": 14,
-                          "height": 28
+                          "name": "Out Bar",
+                          "fill": "$accent-pink",
+                          "width": 8,
+                          "height": 38
                         }
                       ]
                     },
@@ -2929,7 +2851,7 @@
                       "id": "wKwAH",
                       "name": "Val",
                       "fill": "$text-primary",
-                      "content": "$610",
+                      "content": "$6.7k",
                       "fontFamily": "$font-main",
                       "fontSize": 10,
                       "fontWeight": "bold"
@@ -2939,7 +2861,7 @@
                 {
                   "type": "frame",
                   "id": "Nws9N",
-                  "name": "Card Sep",
+                  "name": "Card 2026",
                   "width": "fill_container",
                   "fill": "$bg-card",
                   "cornerRadius": 14,
@@ -2956,9 +2878,9 @@
                     {
                       "type": "text",
                       "id": "XxnNH",
-                      "name": "Month Name",
+                      "name": "Year Name",
                       "fill": "$accent-orange",
-                      "content": "Sep",
+                      "content": "2026",
                       "fontFamily": "$font-main",
                       "fontSize": 11,
                       "fontWeight": "bold"
@@ -2968,17 +2890,27 @@
                       "id": "CxPGJ",
                       "name": "Bar Container",
                       "height": 44,
+                      "gap": 4,
                       "justifyContent": "center",
                       "alignItems": "end",
                       "children": [
                         {
                           "type": "rectangle",
                           "cornerRadius": 4,
+                          "id": "uaCqQ_in",
+                          "name": "In Bar",
+                          "fill": "$accent-green",
+                          "width": 8,
+                          "height": 44
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 4,
                           "id": "uaCqQ",
-                          "name": "Spend Bar",
+                          "name": "Out Bar",
                           "fill": "$accent-orange",
-                          "width": 14,
-                          "height": 32
+                          "width": 8,
+                          "height": 36
                         }
                       ]
                     },
@@ -2987,7 +2919,7 @@
                       "id": "KJ8oW",
                       "name": "Val",
                       "fill": "$accent-orange",
-                      "content": "$680",
+                      "content": "$6.4k",
                       "fontFamily": "$font-main",
                       "fontSize": 10,
                       "fontWeight": "bold"
@@ -3736,31 +3668,6 @@
                           "fontWeight": "normal"
                         }
                       ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "kKPij",
-                      "name": "Pill All Time",
-                      "fill": "$bg-nav",
-                      "cornerRadius": 100,
-                      "stroke": "$border-subtle",
-                      "strokeWidth": 1,
-                      "padding": [
-                        6,
-                        12
-                      ],
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "UkBwX",
-                          "name": "Text",
-                          "fill": "$text-primary",
-                          "content": "All Time",
-                          "fontFamily": "$font-main",
-                          "fontSize": 11,
-                          "fontWeight": "normal"
-                        }
-                      ]
                     }
                   ]
                 }
@@ -4099,6 +4006,713 @@
                   "fontFamily": "$font-main",
                   "fontSize": 14,
                   "fontWeight": "bold"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "accFrame1",
+      "x": 670,
+      "y": 227,
+      "name": "Accounts - Overview",
+      "clip": true,
+      "width": 390,
+      "height": 844,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 16,
+      "padding": 20,
+      "children": [
+        {
+          "type": "frame",
+          "id": "accHdr",
+          "name": "Header",
+          "width": "fill_container",
+          "gap": 16,
+          "justifyContent": "space_between",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "accHdrLeft",
+              "name": "Title Container",
+              "layout": "vertical",
+              "gap": 2,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "accTitle",
+                  "name": "Title",
+                  "fill": "$text-primary",
+                  "content": "Accounts",
+                  "fontFamily": "$font-main",
+                  "fontSize": 22,
+                  "fontWeight": "bold"
+                },
+                {
+                  "type": "text",
+                  "id": "accSub",
+                  "name": "Subtitle",
+                  "fill": "$text-secondary",
+                  "content": "4 connected accounts",
+                  "fontFamily": "$font-main",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "accHdrActions",
+              "name": "Header Actions",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "accSyncBtn",
+                  "name": "Sync Button",
+                  "fill": "$bg-card",
+                  "cornerRadius": 12,
+                  "padding": 8,
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "accSyncIco",
+                      "name": "Sync Icon",
+                      "width": 18,
+                      "height": 18,
+                      "icon": "sync",
+                      "library": "Material Symbols Rounded",
+                      "fill": "$accent-cyan"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "accAddBtn",
+                  "name": "Link Button",
+                  "fill": "$accent-cyan",
+                  "cornerRadius": 12,
+                  "padding": [
+                    8,
+                    12
+                  ],
+                  "gap": 4,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "accAddIco",
+                      "name": "Add Icon",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "add",
+                      "library": "Material Symbols Rounded",
+                      "fill": "#0d101e"
+                    },
+                    {
+                      "type": "text",
+                      "id": "accAddTxt",
+                      "name": "Add Text",
+                      "fill": "#0d101e",
+                      "content": "Link",
+                      "fontFamily": "$font-main",
+                      "fontSize": 12,
+                      "fontWeight": "bold"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "accNetWorthCard",
+          "name": "Net Worth Summary Card",
+          "width": "fill_container",
+          "fill": {
+            "type": "gradient",
+            "gradientType": "linear",
+            "enabled": true,
+            "rotation": 45,
+            "size": {
+              "height": 1
+            },
+            "colors": [
+              {
+                "color": "$accent-cyan",
+                "position": 0
+              },
+              {
+                "color": "#00b259",
+                "position": 1
+              }
+            ]
+          },
+          "cornerRadius": 20,
+          "layout": "vertical",
+          "gap": 12,
+          "padding": 18,
+          "children": [
+            {
+              "type": "frame",
+              "id": "accNWRow1",
+              "name": "Label & Status",
+              "width": "fill_container",
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "accNWLbl",
+                  "name": "Label",
+                  "opacity": 0.85,
+                  "fill": "#ffffff",
+                  "content": "Total Net Worth",
+                  "fontFamily": "$font-main",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "accNWTag",
+                  "name": "Tag",
+                  "fill": "#ffffff",
+                  "content": "+4.2% this month",
+                  "fontFamily": "$font-main",
+                  "fontSize": 10,
+                  "fontWeight": "bold"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "accNWAmt",
+              "name": "Amount",
+              "fill": "#ffffff",
+              "content": ",562.00",
+              "fontFamily": "$font-main",
+              "fontSize": 28,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "frame",
+              "id": "accNWBreakdown",
+              "name": "Assets vs Debt",
+              "width": "fill_container",
+              "justifyContent": "space_between",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "accAssetsLbl",
+                  "name": "Assets",
+                  "fill": "#ffffff",
+                  "opacity": 0.9,
+                  "content": "Assets: ,330",
+                  "fontFamily": "$font-main",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "accDebtLbl",
+                  "name": "Debt",
+                  "fill": "#ffffff",
+                  "opacity": 0.9,
+                  "content": "Liabilities: ,768",
+                  "fontFamily": "$font-main",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "accPillars",
+          "name": "Pillar Filter Bar",
+          "width": "fill_container",
+          "gap": 6,
+          "children": [
+            {
+              "type": "frame",
+              "id": "accPilAll",
+              "name": "Pill All Active",
+              "fill": "$bg-card",
+              "stroke": {
+                "fill": "$accent-cyan",
+                "strokeWidth": 1
+              },
+              "cornerRadius": 12,
+              "padding": [
+                6,
+                12
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "accPilAllTxt",
+                  "name": "Text",
+                  "fill": "$accent-cyan",
+                  "content": "All (4)",
+                  "fontFamily": "$font-main",
+                  "fontSize": 11,
+                  "fontWeight": "bold"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "accPilCash",
+              "name": "Pill Cash",
+              "fill": "$bg-card",
+              "cornerRadius": 12,
+              "padding": [
+                6,
+                10
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "accPilCashTxt",
+                  "name": "Text",
+                  "fill": "$text-secondary",
+                  "content": "Cash (2)",
+                  "fontFamily": "$font-main",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "accPilCredit",
+              "name": "Pill Credit",
+              "fill": "$bg-card",
+              "cornerRadius": 12,
+              "padding": [
+                6,
+                10
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "accPilCredTxt",
+                  "name": "Text",
+                  "fill": "$text-secondary",
+                  "content": "Cards (1)",
+                  "fontFamily": "$font-main",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "accPilInvest",
+              "name": "Pill Invest",
+              "fill": "$bg-card",
+              "cornerRadius": 12,
+              "padding": [
+                6,
+                10
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "accPilInvTxt",
+                  "name": "Text",
+                  "fill": "$text-secondary",
+                  "content": "Invest (1)",
+                  "fontFamily": "$font-main",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "accList",
+          "name": "Account Cards List",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 10,
+          "children": [
+            {
+              "type": "frame",
+              "id": "accCard1",
+              "name": "Account Checking",
+              "width": "fill_container",
+              "fill": "$bg-card",
+              "cornerRadius": 16,
+              "padding": 14,
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "accCard1Left",
+                  "name": "Info",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "accCard1Name",
+                      "name": "Name",
+                      "fill": "$text-primary",
+                      "content": "Everyday Checking",
+                      "fontFamily": "$font-main",
+                      "fontSize": 13,
+                      "fontWeight": "bold"
+                    },
+                    {
+                      "type": "text",
+                      "id": "accCard1Sub",
+                      "name": "Sub",
+                      "fill": "$text-secondary",
+                      "content": "Primary Checking •••• 1003",
+                      "fontFamily": "$font-main",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "accCard1Bal",
+                  "name": "Balance",
+                  "fill": "$accent-cyan",
+                  "content": ",425.28",
+                  "fontFamily": "$font-main",
+                  "fontSize": 15,
+                  "fontWeight": "bold"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "accCard2",
+              "name": "Account Savings",
+              "width": "fill_container",
+              "fill": "$bg-card",
+              "cornerRadius": 16,
+              "padding": 14,
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "accCard2Left",
+                  "name": "Info",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "accCard2Name",
+                      "name": "Name",
+                      "fill": "$text-primary",
+                      "content": "Household Checking",
+                      "fontFamily": "$font-main",
+                      "fontSize": 13,
+                      "fontWeight": "bold"
+                    },
+                    {
+                      "type": "text",
+                      "id": "accCard2Sub",
+                      "name": "Sub",
+                      "fill": "$text-secondary",
+                      "content": "High-Yield Savings •••• 3102",
+                      "fontFamily": "$font-main",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "accCard2Bal",
+                  "name": "Balance",
+                  "fill": "$accent-cyan",
+                  "content": ",210.18",
+                  "fontFamily": "$font-main",
+                  "fontSize": 15,
+                  "fontWeight": "bold"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "accCard3",
+              "name": "Account Credit",
+              "width": "fill_container",
+              "fill": "$bg-card",
+              "cornerRadius": 16,
+              "padding": 14,
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "accCard3Left",
+                  "name": "Info",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "accCard3Name",
+                      "name": "Name",
+                      "fill": "$text-primary",
+                      "content": "Personal Rewards Card",
+                      "fontFamily": "$font-main",
+                      "fontSize": 13,
+                      "fontWeight": "bold"
+                    },
+                    {
+                      "type": "text",
+                      "id": "accCard3Sub",
+                      "name": "Sub",
+                      "fill": "$accent-pink",
+                      "content": "Limit ,000 • 13% used",
+                      "fontFamily": "$font-main",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "accCard3Bal",
+                  "name": "Balance",
+                  "fill": "$accent-pink",
+                  "content": ",268.45",
+                  "fontFamily": "$font-main",
+                  "fontSize": 15,
+                  "fontWeight": "bold"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "accCard4",
+              "name": "Account IRA",
+              "width": "fill_container",
+              "fill": "$bg-card",
+              "cornerRadius": 16,
+              "padding": 14,
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "accCard4Left",
+                  "name": "Info",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "accCard4Name",
+                      "name": "Name",
+                      "fill": "$text-primary",
+                      "content": "IRA Brokerage",
+                      "fontFamily": "$font-main",
+                      "fontSize": 13,
+                      "fontWeight": "bold"
+                    },
+                    {
+                      "type": "text",
+                      "id": "accCard4Sub",
+                      "name": "Sub",
+                      "fill": "$text-secondary",
+                      "content": "Taxable Brokerage •••• 3303",
+                      "fontFamily": "$font-main",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "accCard4Bal",
+                  "name": "Balance",
+                  "fill": "#00e676",
+                  "content": ".00",
+                  "fontFamily": "$font-main",
+                  "fontSize": 15,
+                  "fontWeight": "bold"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "accBNav",
+          "name": "Bottom Navigation Bar",
+          "width": "fill_container",
+          "fill": "$bg-nav",
+          "cornerRadius": 20,
+          "padding": [
+            10,
+            16
+          ],
+          "justifyContent": "space_around",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "accNavOvr",
+              "name": "Nav Item Overview",
+              "layout": "vertical",
+              "gap": 3,
+              "padding": [
+                2,
+                8
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "accNavOvrIco",
+                  "name": "Icon",
+                  "width": 20,
+                  "height": 20,
+                  "icon": "dashboard",
+                  "library": "Material Symbols Rounded",
+                  "fill": "$text-secondary"
+                },
+                {
+                  "type": "text",
+                  "id": "accNavOvrTxt",
+                  "name": "Label",
+                  "fill": "$text-secondary",
+                  "content": "Overview",
+                  "fontFamily": "$font-main",
+                  "fontSize": 10,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "accNavBrk",
+              "name": "Nav Item Breakdown",
+              "layout": "vertical",
+              "gap": 3,
+              "padding": [
+                2,
+                8
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "accNavBrkIco",
+                  "name": "Icon",
+                  "width": 20,
+                  "height": 20,
+                  "icon": "bar_chart",
+                  "library": "Material Symbols Rounded",
+                  "fill": "$text-secondary"
+                },
+                {
+                  "type": "text",
+                  "id": "accNavBrkTxt",
+                  "name": "Label",
+                  "fill": "$text-secondary",
+                  "content": "Breakdown",
+                  "fontFamily": "$font-main",
+                  "fontSize": 10,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "accNavAcc",
+              "name": "Nav Item Accounts",
+              "layout": "vertical",
+              "gap": 3,
+              "padding": [
+                2,
+                8
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "accNavAccIco",
+                  "name": "Icon",
+                  "width": 20,
+                  "height": 20,
+                  "icon": "account_balance_wallet",
+                  "library": "Material Symbols Rounded",
+                  "fill": "$accent-cyan"
+                },
+                {
+                  "type": "text",
+                  "id": "accNavAccTxt",
+                  "name": "Label",
+                  "fill": "$accent-cyan",
+                  "content": "Accounts",
+                  "fontFamily": "$font-main",
+                  "fontSize": 10,
+                  "fontWeight": "bold"
+                },
+                {
+                  "type": "rectangle",
+                  "cornerRadius": 2,
+                  "id": "accNavAccDot",
+                  "name": "Active Dot",
+                  "fill": "$accent-cyan",
+                  "width": 4,
+                  "height": 4
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "accNavProf",
+              "name": "Nav Item Profile",
+              "layout": "vertical",
+              "gap": 3,
+              "padding": [
+                2,
+                8
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "accNavProfIco",
+                  "name": "Icon",
+                  "width": 20,
+                  "height": 20,
+                  "icon": "person",
+                  "library": "Material Symbols Rounded",
+                  "fill": "$text-secondary"
+                },
+                {
+                  "type": "text",
+                  "id": "accNavProfTxt",
+                  "name": "Label",
+                  "fill": "$text-secondary",
+                  "content": "Profile",
+                  "fontFamily": "$font-main",
+                  "fontSize": 10,
+                  "fontWeight": "normal"
                 }
               ]
             }
