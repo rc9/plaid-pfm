@@ -605,19 +605,19 @@ export function CashflowBreakdown({
                     ? m.month === (selectedYear || data.selectedPeriod)
                     : false;
 
-                // Scale bar heights based on maxComparisonVal (max 48px height)
-                const inBarH = Math.max(
-                  4,
-                  Math.min(48, Math.round(((m.inflow || 0) / maxComparisonVal) * 48))
-                );
-                const outBarH = Math.max(
-                  4,
-                  Math.min(48, Math.round(((m.outflow || 0) / maxComparisonVal) * 48))
-                );
-
                 const safeNet = Math.abs(m.net) < 0.005 ? 0 : m.net;
                 const safeOutflow = Math.abs(m.outflow) < 0.005 ? 0 : m.outflow;
                 const safeInflow = Math.abs(m.inflow) < 0.005 ? 0 : m.inflow;
+
+                // Scale bar heights based on maxComparisonVal (max 48px, minimum 4px if >0, 1px if 0)
+                const inBarH =
+                  safeInflow <= 0
+                    ? 1
+                    : Math.max(4, Math.min(48, Math.round((safeInflow / maxComparisonVal) * 48)));
+                const outBarH =
+                  safeOutflow <= 0
+                    ? 1
+                    : Math.max(4, Math.min(48, Math.round((safeOutflow / maxComparisonVal) * 48)));
 
                 const isCatFiltered = data.isCategoryFiltered || selectedCategories.length > 0;
                 const isAccFiltered = Boolean(data.isAccountFiltered) || selectedAccountIds.length > 0;
