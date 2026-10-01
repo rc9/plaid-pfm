@@ -21,12 +21,31 @@ import {
   Tv,
   Activity,
   DollarSign,
+  Plane,
+  PiggyBank,
+  Landmark,
   RefreshCw,
   RotateCcw,
+  type LucideIcon,
 } from "lucide-react";
 import { CashflowBreakdownData } from "@/lib/db/types";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
+
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
+  food: Utensils,
+  housing: Home,
+  transport: Car,
+  shopping: ShoppingBag,
+  entertainment: Tv,
+  health: Activity,
+  income: DollarSign,
+  travel: Plane,
+  investment: TrendingUp,
+  savings: PiggyBank,
+  loan: Landmark,
+  general: Layers,
+};
 
 interface CashflowBreakdownProps {
   userId?: string;
@@ -188,31 +207,10 @@ export function CashflowBreakdown({
     return `${selectedCategories.length} Categories`;
   }, [selectedCategories]);
 
-  // Icon mapping for categories
-  const getCategoryIcon = (categoryName: string) => {
-    const lower = categoryName.toLowerCase();
-    if (lower.includes("food") || lower.includes("dining") || lower.includes("restaurant") || lower.includes("grocer")) {
-      return Utensils;
-    }
-    if (lower.includes("housing") || lower.includes("rent") || lower.includes("mortgage") || lower.includes("real estate")) {
-      return Home;
-    }
-    if (lower.includes("transport") || lower.includes("auto") || lower.includes("car") || lower.includes("gas") || lower.includes("uber")) {
-      return Car;
-    }
-    if (lower.includes("shop") || lower.includes("tech") || lower.includes("electronics") || lower.includes("amazon")) {
-      return ShoppingBag;
-    }
-    if (lower.includes("entertainment") || lower.includes("stream") || lower.includes("netflix")) {
-      return Tv;
-    }
-    if (lower.includes("health") || lower.includes("fitness") || lower.includes("gym") || lower.includes("medical")) {
-      return Activity;
-    }
-    if (lower.includes("income") || lower.includes("salary") || lower.includes("wage") || lower.includes("deposit") || lower.includes("payroll")) {
-      return DollarSign;
-    }
-    return Layers;
+  // Icon mapping for categories (using backend icon identifiers)
+  const getCategoryIcon = (iconKey?: string | null): LucideIcon => {
+    if (!iconKey) return Layers;
+    return CATEGORY_ICONS[iconKey.toLowerCase().trim()] || Layers;
   };
 
   const getCategoryColor = (index: number) => {
@@ -805,6 +803,7 @@ export function CashflowBreakdown({
                 data.topOutflows[0]?.subcategories.length > 0 ? (
                   data.topOutflows[0].subcategories.map((sub, idx) => {
                     const color = getCategoryColor(idx);
+                    const SubIcon = getCategoryIcon(sub.icon || data.categoriesMeta?.[sub.name]?.icon || sub.name);
                     return (
                       <div
                         key={sub.name}
@@ -812,7 +811,7 @@ export function CashflowBreakdown({
                       >
                         <div className="flex items-center gap-3 flex-1 min-w-0">
                           <div className={`p-2 rounded-xl ${color.bg} ${color.text} flex-shrink-0`}>
-                            <Layers className="w-4 h-4" />
+                            <SubIcon className="w-4 h-4" />
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between mb-1">
@@ -848,7 +847,7 @@ export function CashflowBreakdown({
                 // Full Categorical List
                 (categoryTab === "outflow" ? data.topOutflows : data.topInflows).map(
                   (cat, idx) => {
-                    const Icon = getCategoryIcon(cat.category);
+                    const Icon = getCategoryIcon(cat.icon || data.categoriesMeta?.[cat.category]?.icon || cat.category);
                     const color = getCategoryColor(idx);
                     return (
                       <div
@@ -1050,6 +1049,7 @@ export function CashflowBreakdown({
                 </button>
                 {data?.allCategories.map((c) => {
                   const isSelected = selectedCategories.includes(c);
+                  const Icon = getCategoryIcon(data?.categoriesMeta?.[c]?.icon || c);
                   return (
                     <button
                       key={c}
@@ -1060,13 +1060,14 @@ export function CashflowBreakdown({
                           setSelectedCategories([...selectedCategories, c]);
                         }
                       }}
-                      className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+                      className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all flex items-center gap-1.5 ${
                         isSelected
                           ? "bg-amber-500/20 border-amber-400 text-amber-300"
                           : "bg-[#15182b] border-white/5 text-slate-400 hover:text-white"
                       }`}
                     >
-                      {c}
+                      <Icon className="w-3.5 h-3.5 opacity-70" />
+                      <span>{c}</span>
                     </button>
                   );
                 })}

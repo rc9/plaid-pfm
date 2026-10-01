@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { PrismaPostgresAdapter } from "../src/lib/db/prisma-postgres";
 import { Account, Transaction } from "../src/lib/db/types";
 import { seedDemoData } from "../src/lib/mock-data";
+import { getCategoryMeta } from "../src/lib/categories";
 
 const TEST_DATABASE_URL =
   process.env.POSTGRES_URL ||
@@ -227,6 +228,8 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     const groceryCat = stats.categories.find((c) => c.category === "Groceries");
     assert.ok(groceryCat);
     assert.equal(groceryCat?.amount, 85.5);
+    assert.equal(groceryCat?.icon, "food");
+    assert.equal(groceryCat?.highLevelCategory, "Food & Dining");
 
     // Account summaries
     assert.ok(stats.accounts.length >= 3);
@@ -249,6 +252,13 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.ok(monthly.comparisonMonths.length >= 1);
     assert.ok(monthly.topOutflows.length >= 2);
     assert.ok(monthly.topInflows.length >= 1);
+    assert.ok(monthly.topOutflows[0].icon);
+    assert.ok(monthly.topOutflows[0].highLevelCategory);
+    assert.ok(monthly.topInflows[0].icon);
+    assert.ok(monthly.topInflows[0].highLevelCategory);
+    assert.ok(monthly.categoriesMeta);
+    assert.equal(monthly.categoriesMeta["Groceries"]?.icon, "food");
+    assert.equal(monthly.categoriesMeta["Groceries"]?.highLevelCategory, "Food & Dining");
 
     // Check comparison month
     const sepComp = monthly.comparisonMonths.find((m) => m.month === "2026-09");
@@ -276,6 +286,8 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.ok(yrItem?.outflow >= 85.5);
     assert.equal(yearlyFiltered.topOutflows.length, 1);
     assert.equal(yearlyFiltered.topOutflows[0].category, "Groceries");
+    assert.equal(yearlyFiltered.topOutflows[0].icon, "food");
+    assert.equal(yearlyFiltered.topOutflows[0].highLevelCategory, "Food & Dining");
 
     // 3. Filter by Account
     const accFiltered = await adapter.getCashflowBreakdown({
@@ -333,5 +345,31 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
 
     const txs = await adapter.getTransactions({ accountId: "acc_pg_credit", userId: testUser.id });
     assert.equal(txs.total, 0);
+  });
+
+  await t.test("Category Taxonomy & Icon Mapping", async () => {
+    // Plaid PFC mapping
+    assert.equal(getCategoryMeta("FOOD_AND_DRINK").icon, "food");
+    assert.equal(getCategoryMeta("FOOD_AND_DRINK_RESTAURANT").icon, "food");
+    assert.equal(getCategoryMeta("RENT_AND_UTILITIES").icon, "housing");
+    assert.equal(getCategoryMeta("TRANSPORTATION").icon, "transport");
+    assert.equal(getCategoryMeta("GENERAL_MERCHANDISE").icon, "shopping");
+    assert.equal(getCategoryMeta("MEDICAL").icon, "health");
+    assert.equal(getCategoryMeta("INVESTMENTS").icon, "investment");
+    assert.equal(getCategoryMeta("LOAN_PAYMENTS").icon, "loan");
+
+    // Free text / granular categories
+    assert.equal(getCategoryMeta("Food & Dining").icon, "food");
+    assert.equal(getCategoryMeta("Groceries").icon, "food");
+    assert.equal(getCategoryMeta("Housing & Real Estate").icon, "housing");
+    assert.equal(getCategoryMeta("Auto Loan Payment").icon, "loan");
+    assert.equal(getCategoryMeta("Uber").icon, "transport");
+    assert.equal(getCategoryMeta("Tech").icon, "shopping");
+    assert.equal(getCategoryMeta("Netflix").icon, "entertainment");
+    assert.equal(getCategoryMeta("Gym").icon, "health");
+    assert.equal(getCategoryMeta("Direct Deposit").icon, "income");
+    assert.equal(getCategoryMeta("High-Yield Interest").icon, "savings");
+    assert.equal(getCategoryMeta(null).icon, "general");
+    assert.equal(getCategoryMeta("Unknown").icon, "general");
   });
 });

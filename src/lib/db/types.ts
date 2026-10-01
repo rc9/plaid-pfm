@@ -44,6 +44,8 @@ export interface Transaction {
   merchant_name: string | null;
   category: string | null;
   category_detailed: string | null;
+  high_level_category?: string;
+  icon?: string;
   pending: boolean;
   payment_channel: string | null;
   iso_currency_code: string | null;
@@ -73,6 +75,8 @@ export interface CategorySummary {
   amount: number;
   percentage: number;
   count: number;
+  highLevelCategory?: string;
+  icon?: string;
 }
 
 export interface AccountSummary {
@@ -129,6 +133,8 @@ export interface SubcategoryItem {
   amount: number;
   percentage: number;
   count: number;
+  highLevelCategory?: string;
+  icon?: string;
 }
 
 export interface CategoryBreakdownItem {
@@ -136,6 +142,8 @@ export interface CategoryBreakdownItem {
   amount: number;
   percentage: number;
   count: number;
+  highLevelCategory?: string;
+  icon?: string;
   subcategories: SubcategoryItem[];
 }
 
@@ -190,6 +198,7 @@ export interface CashflowBreakdownData {
     currentBalance: number;
   }[];
   allCategories: string[];
+  categoriesMeta?: Record<string, { highLevelCategory: string; icon: string }>;
 }
 
 export interface DatabaseAdapter {

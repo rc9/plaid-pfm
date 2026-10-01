@@ -1,6 +1,7 @@
 import { PrismaClient, Prisma } from "@prisma/client";
 import { getPrismaClient } from "@/lib/prisma";
 import crypto from "crypto";
+import { getCategoryMeta } from "../categories";
 import {
   DatabaseAdapter,
   PlaidLink,
@@ -374,12 +375,16 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     });
 
     const categories: CategorySummary[] = categoryGroups.map((cg) => {
+      const catName = cg.category || "Uncategorized";
+      const meta = getCategoryMeta(catName);
       const amt = cg._sum.amount ?? 0;
       return {
-        category: cg.category || "Uncategorized",
+        category: catName,
         amount: amt,
         percentage: totalSpend > 0 ? Math.round((amt / totalSpend) * 100) : 0,
         count: cg._count._all,
+        highLevelCategory: meta.highLevelCategory,
+        icon: meta.icon,
       };
     });
 
@@ -846,20 +851,27 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
 
       const subcategories: SubcategoryItem[] = subcatGroups.map((sg) => {
         const amt = Math.round((sg._sum.amount ?? 0) * 100) / 100;
+        const subName = sg.categoryDetailed || "General";
+        const meta = getCategoryMeta(subName);
         return {
-          name: sg.categoryDetailed || "General",
+          name: subName,
           amount: amt,
           percentage: outflow > 0 ? Math.round((amt / outflow) * 100) : 0,
           count: sg._count._all,
+          highLevelCategory: meta.highLevelCategory,
+          icon: meta.icon,
         };
       });
 
+      const parentMeta = getCategoryMeta(filteredCategoryName);
       topOutflows = [
         {
           category: filteredCategoryName,
           amount: outflow,
           percentage: 100,
           count: subcategories.reduce((acc, s) => acc + s.count, 0),
+          highLevelCategory: parentMeta.highLevelCategory,
+          icon: parentMeta.icon,
           subcategories,
         },
       ];
@@ -905,22 +917,29 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           outGroups.find((og) => (og.category || "Uncategorized") === catKey)?._sum.amount ??
           1;
         const amt = Math.round((dg._sum.amount ?? 0) * 100) / 100;
+        const subName = dg.categoryDetailed || "General";
+        const subMeta = getCategoryMeta(subName);
         subcatMap.get(catKey)!.push({
-          name: dg.categoryDetailed || "General",
+          name: subName,
           amount: amt,
           percentage: catTotal > 0 ? Math.round((amt / catTotal) * 100) : 0,
           count: dg._count._all,
+          highLevelCategory: subMeta.highLevelCategory,
+          icon: subMeta.icon,
         });
       }
 
       topOutflows = outGroups.map((og) => {
         const catName = og.category || "Uncategorized";
         const amt = Math.round((og._sum.amount ?? 0) * 100) / 100;
+        const meta = getCategoryMeta(catName);
         return {
           category: catName,
           amount: amt,
           percentage: outflow > 0 ? Math.round((amt / outflow) * 100) : 0,
           count: og._count._all,
+          highLevelCategory: meta.highLevelCategory,
+          icon: meta.icon,
           subcategories: subcatMap.get(catName) || [],
         };
       });
@@ -928,14 +947,26 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       topInflows = inGroups.map((ig) => {
         const catName = ig.category || "Income";
         const amt = Math.round(Math.abs(ig._sum.amount ?? 0) * 100) / 100;
+        const meta = getCategoryMeta(catName);
         return {
           category: catName,
           amount: amt,
           percentage: inflow > 0 ? Math.round((amt / inflow) * 100) : 0,
           count: ig._count._all,
+          highLevelCategory: meta.highLevelCategory,
+          icon: meta.icon,
           subcategories: [],
         };
       });
+    }
+
+    const categoriesMeta: Record<string, { highLevelCategory: string; icon: string }> = {};
+    for (const cat of allCategories) {
+      const meta = getCategoryMeta(cat);
+      categoriesMeta[cat] = {
+        highLevelCategory: meta.highLevelCategory,
+        icon: meta.icon,
+      };
     }
 
     return {
@@ -962,6 +993,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       topInflows,
       accounts: accountFilterList,
       allCategories,
+      categoriesMeta,
     };
   }
 
@@ -1056,6 +1088,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
   }
 
   private mapTransaction(raw: any): Transaction {
+    const meta = getCategoryMeta(raw.category || raw.categoryDetailed);
     return {
       id: raw.id,
       account_id: raw.accountId,
@@ -1069,6 +1102,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       merchant_name: raw.merchantName ?? null,
       category: raw.category ?? null,
       category_detailed: raw.categoryDetailed ?? null,
+      high_level_category: meta.highLevelCategory,
+      icon: meta.icon,
       pending: Boolean(raw.pending),
       payment_channel: raw.paymentChannel ?? null,
       iso_currency_code: raw.isoCurrencyCode ?? "USD",
