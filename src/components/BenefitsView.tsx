@@ -198,24 +198,39 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
               />
             </div>
 
-            {/* Bottom KPI Badges */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 border-t border-white/5 text-xs">
-              <div className="flex items-center gap-2 text-slate-300">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>
-                  <strong className="text-white">{data.completedPerksCount}</strong> perks maximized
+            {/* Bottom KPI Badges: Fits all 3 (perks, expiring, benefits) on mobile and desktop */}
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-3 pt-2.5 border-t border-white/5 text-[11px] sm:text-xs">
+              <div
+                className="flex items-center gap-1.5 sm:gap-2 text-slate-300 min-w-0"
+                title={`${data.completedPerksCount} perks maximized`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" />
+                <span className="truncate">
+                  <strong className="text-white">{data.completedPerksCount}</strong>{" "}
+                  <span className="hidden sm:inline">perks maximized</span>
+                  <span className="sm:hidden">perks</span>
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-slate-300">
-                <Clock className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>
-                  <strong className="text-amber-300">{data.expiringThisMonthCount}</strong> expiring soon
+              <div
+                className="flex items-center gap-1.5 sm:gap-2 text-slate-300 min-w-0"
+                title={`${data.expiringThisMonthCount} perks expiring soon`}
+              >
+                <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />
+                <span className="truncate">
+                  <strong className="text-amber-300">{data.expiringThisMonthCount}</strong>{" "}
+                  <span className="hidden sm:inline">expiring soon</span>
+                  <span className="sm:hidden">expiring</span>
                 </span>
               </div>
-              <div className="hidden sm:flex items-center gap-2 text-slate-300">
-                <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" />
-                <span>
-                  <strong className="text-white">{data.activePerksCount}</strong> ongoing benefits
+              <div
+                className="flex items-center gap-1.5 sm:gap-2 text-slate-300 min-w-0"
+                title={`${data.activePerksCount} ongoing benefits`}
+              >
+                <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-400 shrink-0" />
+                <span className="truncate">
+                  <strong className="text-white">{data.activePerksCount}</strong>{" "}
+                  <span className="hidden sm:inline">ongoing benefits</span>
+                  <span className="sm:hidden">benefits</span>
                 </span>
               </div>
             </div>
@@ -232,7 +247,7 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
                   </h2>
                 </div>
                 <span className="text-[11px] font-semibold text-amber-400/90 bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-full">
-                  ⚡ One-Time • Non-recurring
+                  ⚡ Non-recurring
                 </span>
               </div>
 
