@@ -167,25 +167,30 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
           {/* 1. Value Realized Hero Banner */}
           <div className="rounded-2xl glass-card border border-white/10 p-5 sm:p-6 bg-gradient-to-br from-[#1e233d] to-[#141728] shadow-xl relative overflow-hidden">
             <div className="absolute top-0 right-0 w-80 h-80 bg-cyan-500/5 rounded-full blur-3xl pointer-events-none" />
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
-              <div>
-                <span className="text-xs font-semibold text-slate-400 tracking-wider uppercase">
+            <div className="flex items-start sm:items-center justify-between gap-3 sm:gap-4 mb-4">
+              <div className="min-w-0">
+                <span className="text-[11px] sm:text-xs font-semibold text-slate-400 tracking-wider uppercase">
                   Annual Realized Value ({new Date().getFullYear()})
                 </span>
-                <div className="flex items-baseline gap-2.5 mt-1">
-                  <span className="text-2xl sm:text-3xl font-extrabold text-white">
+                <div className="flex flex-wrap items-baseline gap-1.5 sm:gap-2.5 mt-1">
+                  <span className="text-2xl sm:text-3xl font-extrabold text-white shrink-0">
                     +{formatWholeDollar(data.totalRealizedRounded)}
                   </span>
-                  <span className="text-sm font-medium text-slate-400">
+                  <span className="text-xs sm:text-sm font-medium text-slate-400">
                     of {formatWholeDollar(data.totalTargetRounded)} available
                   </span>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center gap-1.5">
-                  <TrendingUp className="w-3.5 h-3.5" />
-                  <span>{data.realizedPercentage}% Unlocked</span>
+              <div className="shrink-0 pt-0.5 sm:pt-0">
+                <span
+                  className="px-2.5 py-1 sm:px-3 rounded-full text-xs font-bold bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center gap-1 sm:gap-1.5"
+                  title={`${data.realizedPercentage}% Unlocked`}
+                >
+                  <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {data.realizedPercentage}%<span className="hidden sm:inline"> Unlocked</span>
+                  </span>
                 </span>
               </div>
             </div>
