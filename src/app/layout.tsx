@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { PwaRegistration } from "@/components/PwaRegistration";
+import { ScrollbarManager } from "@/components/ScrollbarManager";
 import { AuthProvider } from "@/context/AuthContext";
 import "./globals.css";
 
@@ -58,6 +59,7 @@ export default function RootLayout({
         <AuthProvider>
           {children}
           <PwaRegistration />
+          <ScrollbarManager />
         </AuthProvider>
       </body>
     </html>

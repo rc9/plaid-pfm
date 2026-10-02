@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { BenefitsDashboardData, EvaluatedCardBenefits, EvaluatedBenefit } from "@/lib/benefits/types";
 import { TabHeader } from "./TabHeader";
+import { SlidingToggle } from "./SlidingToggle";
 
 interface BenefitsViewProps {
   onBackToOverview?: () => void;
@@ -345,25 +346,21 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
             </div>
 
             {/* Benefit type toggle */}
-            <div className="flex items-center gap-1 bg-[#15182b] p-1 rounded-xl border border-white/10 self-start sm:self-auto">
-              {[
-                { id: "all", label: "All" },
-                { id: "credit", label: "Credits" },
-                { id: "spend_threshold", label: "Thresholds" },
-                { id: "signup_bonus", label: "Signups" },
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => setBenefitTypeFilter(t.id as any)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
-                    benefitTypeFilter === t.id
-                      ? "bg-cyan-500/20 text-cyan-300 border border-cyan-400/30"
-                      : "text-slate-400 hover:text-white"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
+            <div className="self-start sm:self-auto">
+              <SlidingToggle
+                value={benefitTypeFilter}
+                onChange={(val) => setBenefitTypeFilter(val as any)}
+                options={[
+                  { id: "all", label: "All" },
+                  { id: "credit", label: "Credits" },
+                  { id: "spend_threshold", label: "Thresholds" },
+                  { id: "signup_bonus", label: "Signups" },
+                ]}
+                size="sm"
+                shape="rounded"
+                activeColor="cyan"
+                aria-label="Filter by benefit type"
+              />
             </div>
           </div>
 

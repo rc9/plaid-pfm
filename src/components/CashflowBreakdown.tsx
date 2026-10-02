@@ -32,6 +32,7 @@ import { CashflowBreakdownData } from "@/lib/db/types";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
 import { TabHeader } from "./TabHeader";
+import { SlidingToggle } from "./SlidingToggle";
 
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
   food: Utensils,
@@ -270,28 +271,19 @@ export function CashflowBreakdown({
       />
 
       {/* 2. Timeframe Switcher (Segmented Control) */}
-      <div className="w-full bg-[#15182b]/90 p-1 rounded-full flex items-center border border-white/10 shadow-inner backdrop-blur-md">
-        <button
-          onClick={() => handleTimeframeChange("monthly")}
-          className={`flex-1 py-2 sm:py-2.5 px-3 text-xs sm:text-sm font-semibold rounded-full transition-all text-center select-none active:scale-[0.98] ${
-            timeframe === "monthly"
-              ? "bg-[#262b48] text-cyan-300 shadow-md shadow-cyan-950/40 border border-cyan-400/30 font-bold"
-              : "text-slate-400 hover:text-white hover:bg-white/5"
-          }`}
-        >
-          Monthly
-        </button>
-        <button
-          onClick={() => handleTimeframeChange("yearly")}
-          className={`flex-1 py-2 sm:py-2.5 px-3 text-xs sm:text-sm font-semibold rounded-full transition-all text-center select-none active:scale-[0.98] ${
-            timeframe === "yearly"
-              ? "bg-[#262b48] text-cyan-300 shadow-md shadow-cyan-950/40 border border-cyan-400/30 font-bold"
-              : "text-slate-400 hover:text-white hover:bg-white/5"
-          }`}
-        >
-          Yearly
-        </button>
-      </div>
+      <SlidingToggle
+        value={timeframe}
+        onChange={handleTimeframeChange}
+        options={[
+          { id: "monthly", label: "Monthly" },
+          { id: "yearly", label: "Yearly" },
+        ]}
+        fullWidth
+        size="lg"
+        shape="pill"
+        activeColor="cyan"
+        aria-label="Timeframe horizon"
+      />
 
       {/* 3. Filter Chips Bar */}
       <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -759,28 +751,17 @@ export function CashflowBreakdown({
               </h2>
 
               {!data.isCategoryFiltered && (
-                <div className="bg-[#15182b] p-0.5 rounded-full flex border border-white/5">
-                  <button
-                    onClick={() => setCategoryTab("outflow")}
-                    className={`px-3 py-1 text-xs font-semibold rounded-full transition-all ${
-                      categoryTab === "outflow"
-                        ? "bg-[#262b48] text-pink-400 shadow-sm"
-                        : "text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    Outflow
-                  </button>
-                  <button
-                    onClick={() => setCategoryTab("inflow")}
-                    className={`px-3 py-1 text-xs font-semibold rounded-full transition-all ${
-                      categoryTab === "inflow"
-                        ? "bg-[#262b48] text-emerald-400 shadow-sm"
-                        : "text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    Inflow
-                  </button>
-                </div>
+                <SlidingToggle
+                  value={categoryTab}
+                  onChange={(val) => setCategoryTab(val as "outflow" | "inflow")}
+                  options={[
+                    { id: "outflow", label: "Outflow", activeColor: "pink" },
+                    { id: "inflow", label: "Inflow", activeColor: "emerald" },
+                  ]}
+                  size="sm"
+                  shape="pill"
+                  aria-label="Category flow type"
+                />
               )}
             </div>
 
@@ -931,21 +912,18 @@ export function CashflowBreakdown({
             {/* Time Horizon Selector */}
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-300">Time Horizon</label>
-              <div className="grid grid-cols-2 gap-2">
-                {(["monthly", "yearly"] as const).map((tf) => (
-                  <button
-                    key={tf}
-                    onClick={() => handleTimeframeChange(tf)}
-                    className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-center capitalize ${
-                      timeframe === tf
-                        ? "bg-cyan-500/20 border-cyan-400 text-cyan-300 shadow-sm"
-                        : "bg-[#15182b] border-white/5 text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    {tf}
-                  </button>
-                ))}
-              </div>
+              <SlidingToggle
+                value={timeframe}
+                onChange={handleTimeframeChange}
+                options={[
+                  { id: "monthly", label: "Monthly" },
+                  { id: "yearly", label: "Yearly" },
+                ]}
+                fullWidth
+                size="md"
+                shape="rounded"
+                activeColor="cyan"
+              />
             </div>
 
             {/* Filter by Account */}
