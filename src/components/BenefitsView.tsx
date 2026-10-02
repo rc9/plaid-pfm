@@ -198,10 +198,10 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
             </div>
 
             {/* Glowing Progress Track */}
-            <div className="w-full bg-[#111424] h-2.5 rounded-full overflow-hidden p-0.5 border border-white/5 mb-4">
+            <div className="w-full bg-[#111424] h-2.5 rounded-full overflow-hidden border border-white/10 mb-4">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-teal-400 to-emerald-400 transition-all duration-700 shadow-sm shadow-cyan-400/50"
-                style={{ width: `${Math.max(4, Math.min(100, data.realizedPercentage))}%` }}
+                style={{ width: `${Math.min(100, Math.max(data.realizedPercentage > 0 ? 4 : 0, data.realizedPercentage))}%` }}
               />
             </div>
 
@@ -296,10 +296,10 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
                       </div>
 
                       {/* Progress Bar */}
-                      <div className="w-full bg-[#0d0f1a] h-2 rounded-full overflow-hidden p-0.5 border border-white/5 mb-3">
+                      <div className="w-full bg-[#0d0f1a] h-2.5 rounded-full overflow-hidden border border-white/10 mb-3">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-amber-400 via-orange-400 to-pink-500 transition-all duration-500"
-                          style={{ width: `${Math.max(3, Math.min(100, benefit.percentage))}%` }}
+                          className="h-full rounded-full bg-gradient-to-r from-amber-400 via-orange-400 to-pink-500 transition-all duration-500 shadow-sm shadow-amber-400/30"
+                          style={{ width: `${Math.min(100, Math.max(benefit.percentage > 0 ? 3 : 0, benefit.percentage))}%` }}
                         />
                       </div>
 
@@ -583,18 +583,23 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
                             </div>
 
                             {/* Progress Bar */}
-                            <div className="w-full bg-[#0c0e17] h-1.5 rounded-full overflow-hidden p-0.5 border border-white/5">
+                            <div className="w-full bg-[#0c0e17] h-2 rounded-full overflow-hidden border border-white/10">
                               <div
                                 className={`h-full rounded-full transition-all duration-500 ${
                                   isCompleted
                                     ? "bg-emerald-400 shadow-sm shadow-emerald-400/50"
                                     : isPartiallyUsed
-                                    ? "bg-gradient-to-r from-amber-400 to-orange-400"
+                                    ? "bg-gradient-to-r from-amber-400 to-orange-400 shadow-sm shadow-amber-400/30"
                                     : isExpired
                                     ? "bg-slate-700/60"
-                                    : "bg-gradient-to-r from-cyan-400 to-indigo-500"
+                                    : "bg-gradient-to-r from-cyan-400 to-indigo-500 shadow-sm shadow-cyan-400/30"
                                 }`}
-                                style={{ width: `${Math.max(2, Math.min(100, benefit.percentage))}%` }}
+                                style={{
+                                  width: `${Math.min(
+                                    100,
+                                    Math.max(benefit.percentage > 0 ? 3 : 0, benefit.percentage)
+                                  )}%`,
+                                }}
                               />
                             </div>
                           </div>
