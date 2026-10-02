@@ -7,6 +7,7 @@ import { AccountCards, AccountTypeFilter } from "@/components/AccountCards";
 import { OverviewMetrics } from "@/components/OverviewMetrics";
 import { TransactionsLedger } from "@/components/TransactionsLedger";
 import { CashflowBreakdown } from "@/components/CashflowBreakdown";
+import { BenefitsView } from "@/components/BenefitsView";
 import { AccountsView } from "@/components/AccountsView";
 import { ProfileView } from "@/components/ProfileView";
 import { BottomNav, NavTab } from "@/components/BottomNav";
@@ -15,7 +16,7 @@ import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
 import { useAuth } from "@/context/AuthContext";
 import { AuthDialog } from "@/components/AuthDialog";
-import { Fingerprint, LayoutDashboard, BarChart3, Wallet } from "lucide-react";
+import { Fingerprint, LayoutDashboard, BarChart3, Sparkles, Wallet } from "lucide-react";
 
 export default function Home() {
   const { user, loading: authLoading } = useAuth();
@@ -303,6 +304,17 @@ export default function Home() {
                 <span>Cashflow Breakdown</span>
               </button>
               <button
+                onClick={() => setActiveTab("benefits")}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
+                  activeTab === "benefits"
+                    ? "bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 shadow-sm"
+                    : "text-slate-400 hover:text-white hover:bg-white/5"
+                }`}
+              >
+                <Sparkles className="w-4 h-4 text-cyan-400" />
+                <span>Card Benefits</span>
+              </button>
+              <button
                 onClick={() => setActiveTab("accounts")}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
                   activeTab === "accounts"
@@ -319,6 +331,11 @@ export default function Home() {
               <CashflowBreakdown
                 userId={user?.id || ""}
                 initialAccountId={selectedAccountId}
+                onBackToOverview={() => setActiveTab("overview")}
+                isOffline={isOffline}
+              />
+            ) : activeTab === "benefits" ? (
+              <BenefitsView
                 onBackToOverview={() => setActiveTab("overview")}
                 isOffline={isOffline}
               />

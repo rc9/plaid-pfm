@@ -1,3 +1,6 @@
+import { BenefitsDashboardData } from "../benefits/types";
+export type { BenefitsDashboardData };
+
 export interface PlaidLink {
   id: string;
   access_token: string;
@@ -240,6 +243,10 @@ export interface DatabaseAdapter {
   getSessionByToken(token: string): Promise<(Session & { user: User }) | null>;
   deleteSession(token: string): Promise<void>;
   deleteUserSessions(userId: string): Promise<void>;
+
+  // Credit Card Benefits
+  evaluateAndSaveUserBenefits(userId: string): Promise<void>;
+  getEvaluatedBenefitsDashboard(userId: string): Promise<BenefitsDashboardData>;
 }
 
 export interface User {

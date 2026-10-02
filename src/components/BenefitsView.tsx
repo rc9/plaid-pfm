@@ -1,0 +1,642 @@
+"use client";
+
+import React, { useState, useEffect, useMemo } from "react";
+import {
+  Sparkles,
+  Zap,
+  CheckCircle2,
+  Clock,
+  RotateCw,
+  Award,
+  CreditCard,
+  Plane,
+  UtensilsCrossed,
+  ShoppingBag,
+  Tv,
+  Car,
+  Info,
+  X,
+  ShieldCheck,
+  TrendingUp,
+  ArrowLeft,
+} from "lucide-react";
+import { BenefitsDashboardData, EvaluatedCardBenefits, EvaluatedBenefit } from "@/lib/benefits/types";
+
+interface BenefitsViewProps {
+  onBackToOverview?: () => void;
+  isOffline?: boolean;
+}
+
+/** Formats number rounded to whole dollars to save room */
+function formatWholeDollar(amount: number): string {
+  const rounded = Math.round(amount);
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+  }).format(rounded);
+}
+
+/** Helper icon selector based on benefit rule name/id */
+function getBenefitIcon(id: string, name: string) {
+  const lower = (id + " " + name).toLowerCase();
+  if (lower.includes("dining") || lower.includes("restaurant") || lower.includes("food")) {
+    return UtensilsCrossed;
+  }
+  if (lower.includes("uber") || lower.includes("ride") || lower.includes("transit") || lower.includes("taxi")) {
+    return Car;
+  }
+  if (lower.includes("flight") || lower.includes("airline") || lower.includes("travel")) {
+    return Plane;
+  }
+  if (lower.includes("entertainment") || lower.includes("streaming") || lower.includes("disney")) {
+    return Tv;
+  }
+  if (lower.includes("saks") || lower.includes("walmart") || lower.includes("amazon") || lower.includes("shopping")) {
+    return ShoppingBag;
+  }
+  if (lower.includes("pqp") || lower.includes("status") || lower.includes("threshold") || lower.includes("points")) {
+    return Award;
+  }
+  return Sparkles;
+}
+
+export function BenefitsView({ onBackToOverview, isOffline }: BenefitsViewProps) {
+  const [data, setData] = useState<BenefitsDashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [selectedCardId, setSelectedCardId] = useState<string>("all");
+  const [benefitTypeFilter, setBenefitTypeFilter] = useState<"all" | "credit" | "spend_threshold" | "signup_bonus">("all");
+  const [inspectingBenefit, setInspectingBenefit] = useState<{
+    benefit: EvaluatedBenefit;
+    cardName: string;
+    accountMask: string | null;
+  } | null>(null);
+
+  const fetchBenefits = async (recalculate: boolean = false) => {
+    try {
+      if (recalculate) setRefreshing(true);
+      else setLoading(true);
+
+      const url = recalculate ? "/api/benefits?recalculate=true" : "/api/benefits";
+      const res = await fetch(url);
+      const json = await res.json();
+      if (res.ok) {
+        setData(json);
+      }
+    } catch (err) {
+      console.error("Failed to load benefits:", err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchBenefits();
+  }, []);
+
+  // Filter cards by card selector
+  const filteredCards = useMemo(() => {
+    if (!data) return [];
+    if (selectedCardId === "all") return data.cards;
+    return data.cards.filter((c) => c.account.id === selectedCardId);
+  }, [data, selectedCardId]);
+
+  // Extract all signup bonuses to spotlight at the top
+  const allSignupBonuses = useMemo(() => {
+    if (!data) return [];
+    const bonuses: { card: EvaluatedCardBenefits; benefit: EvaluatedBenefit }[] = [];
+    for (const card of data.cards) {
+      for (const b of card.benefits) {
+        if (b.rule.type === "signup_bonus" && b.status !== "expired") {
+          bonuses.push({ card, benefit: b });
+        }
+      }
+    }
+    return bonuses;
+  }, [data]);
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-300 pb-12">
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-3">
+            {onBackToOverview && (
+              <button
+                onClick={onBackToOverview}
+                className="p-1.5 -ml-1 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 active:scale-95 transition-all"
+                title="Back to Overview"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+            )}
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+              <CreditCard className="w-6 h-6 text-cyan-400" />
+              <span>Card Benefits & Limits</span>
+            </h1>
+            {data?.lastSyncedAt && (
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-cyan-500/10 border border-cyan-500/20 text-cyan-300">
+                <RotateCw className="w-3 h-3 text-cyan-400" />
+                <span>Cursor: {data.lastSyncedAt}</span>
+              </span>
+            )}
+          </div>
+          <p className="text-xs sm:text-sm text-slate-400 mt-1">
+            Track periodic spending limits, annual purchase credits, and non-recurring welcome bonus goals.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => fetchBenefits(true)}
+            disabled={refreshing || isOffline}
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl glass-card text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 active:scale-95 transition-all disabled:opacity-50"
+            title="Re-evaluate benefit rules against new transactions"
+          >
+            <RotateCw className={`w-3.5 h-3.5 text-cyan-400 ${refreshing ? "animate-spin" : ""}`} />
+            <span>{refreshing ? "Evaluating..." : "Re-evaluate"}</span>
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="rounded-2xl glass-card p-12 text-center border border-white/5 space-y-4">
+          <div className="w-10 h-10 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm text-slate-400">Loading credit card benefits & limits...</p>
+        </div>
+      ) : !data || data.cards.length === 0 ? (
+        <div className="rounded-2xl glass-card p-8 sm:p-12 text-center border border-white/5 max-w-xl mx-auto space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center mx-auto text-cyan-400">
+            <CreditCard className="w-6 h-6" />
+          </div>
+          <h3 className="text-base sm:text-lg font-bold text-white">No Linked Credit Cards Found</h3>
+          <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
+            Connect your Amex, Chase, or United credit card accounts in Plaid to automatically track dining credits, travel credits, and spend thresholds.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* 1. Value Realized Hero Banner */}
+          <div className="rounded-2xl glass-card border border-white/10 p-5 sm:p-6 bg-gradient-to-br from-[#1e233d] to-[#141728] shadow-xl relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-80 h-80 bg-cyan-500/5 rounded-full blur-3xl pointer-events-none" />
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+              <div>
+                <span className="text-xs font-semibold text-slate-400 tracking-wider uppercase">
+                  Annual Realized Value ({new Date().getFullYear()})
+                </span>
+                <div className="flex items-baseline gap-2.5 mt-1">
+                  <span className="text-2xl sm:text-3xl font-extrabold text-white">
+                    +{formatWholeDollar(data.totalRealizedRounded)}
+                  </span>
+                  <span className="text-sm font-medium text-slate-400">
+                    of {formatWholeDollar(data.totalTargetRounded)} available
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center gap-1.5">
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <span>{data.realizedPercentage}% Unlocked</span>
+                </span>
+              </div>
+            </div>
+
+            {/* Glowing Progress Track */}
+            <div className="w-full bg-[#111424] h-2.5 rounded-full overflow-hidden p-0.5 border border-white/5 mb-4">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-teal-400 to-emerald-400 transition-all duration-700 shadow-sm shadow-cyan-400/50"
+                style={{ width: `${Math.max(4, Math.min(100, data.realizedPercentage))}%` }}
+              />
+            </div>
+
+            {/* Bottom KPI Badges */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 border-t border-white/5 text-xs">
+              <div className="flex items-center gap-2 text-slate-300">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>
+                  <strong className="text-white">{data.completedPerksCount}</strong> perks maximized
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-slate-300">
+                <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>
+                  <strong className="text-amber-300">{data.expiringThisMonthCount}</strong> expiring soon
+                </span>
+              </div>
+              <div className="hidden sm:flex items-center gap-2 text-slate-300">
+                <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span>
+                  <strong className="text-white">{data.activePerksCount}</strong> ongoing benefits
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* 2. Active Signup Bonus Spotlight Card (Non-recurring time-limited highlight) */}
+          {allSignupBonuses.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-amber-400" />
+                  <h2 className="text-sm font-bold text-white tracking-wide uppercase">
+                    Active Welcome Bonuses
+                  </h2>
+                </div>
+                <span className="text-[11px] font-semibold text-amber-400/90 bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-full">
+                  ⚡ One-Time • Non-recurring
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {allSignupBonuses.map(({ card, benefit }) => {
+                  return (
+                    <div
+                      key={benefit.rule.id}
+                      className="rounded-2xl glass-card border border-amber-500/30 p-4 sm:p-5 bg-gradient-to-br from-[#241f2f] via-[#1c1828] to-[#151322] shadow-lg relative overflow-hidden group hover:border-amber-400/50 transition-all"
+                    >
+                      <div className="flex items-start justify-between gap-3 mb-2">
+                        <div>
+                          <div className="text-xs text-slate-400 flex items-center gap-1.5">
+                            <span>{card.cardConfig.name}</span>
+                            {card.account.mask && <span className="text-slate-500">• {card.account.mask}</span>}
+                          </div>
+                          <h3 className="text-base font-bold text-white mt-0.5">
+                            {benefit.rule.rewardDescription || benefit.rule.name}
+                          </h3>
+                        </div>
+
+                        <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0 flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          <span>{benefit.daysRemaining}d left</span>
+                        </span>
+                      </div>
+
+                      {/* Spend Progress */}
+                      <div className="flex items-baseline justify-between text-xs my-2">
+                        <span className="text-slate-300">
+                          <strong className="text-white text-sm">
+                            {formatWholeDollar(benefit.spentAmountRounded)}
+                          </strong>{" "}
+                          spent of {formatWholeDollar(benefit.limitRounded)} goal
+                        </span>
+                        <span className="font-bold text-cyan-300">
+                          {formatWholeDollar(benefit.remainingAmountRounded)} to go
+                        </span>
+                      </div>
+
+                      {/* Progress Bar */}
+                      <div className="w-full bg-[#0d0f1a] h-2 rounded-full overflow-hidden p-0.5 border border-white/5 mb-3">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-amber-400 via-orange-400 to-pink-500 transition-all duration-500"
+                          style={{ width: `${Math.max(3, Math.min(100, benefit.percentage))}%` }}
+                        />
+                      </div>
+
+                      {/* Footer with Daily Pace */}
+                      <div className="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-white/5">
+                        <span>
+                          {benefit.dailyPaceNeededRounded ? (
+                            <>
+                              Needed:{" "}
+                              <strong className="text-amber-300">
+                                ~{formatWholeDollar(benefit.dailyPaceNeededRounded)}/day
+                              </strong>
+                            </>
+                          ) : (
+                            <span className="text-emerald-400 font-semibold">Goal Completed! 🎉</span>
+                          )}
+                        </span>
+                        <button
+                          onClick={() =>
+                            setInspectingBenefit({
+                              benefit,
+                              cardName: card.cardConfig.name,
+                              accountMask: card.account.mask,
+                            })
+                          }
+                          className="text-cyan-400 hover:text-cyan-300 font-medium flex items-center gap-1"
+                        >
+                          <span>Rules</span>
+                          <Info className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 3. Filters Bar: Card Pills & Benefit Type Switcher */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+            {/* Card selector pills */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+              <button
+                onClick={() => setSelectedCardId("all")}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                  selectedCardId === "all"
+                    ? "bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 shadow-sm"
+                    : "text-slate-400 hover:text-white bg-white/5"
+                }`}
+              >
+                All Cards ({data.cards.length})
+              </button>
+              {data.cards.map((c) => (
+                <button
+                  key={c.account.id}
+                  onClick={() => setSelectedCardId(c.account.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                    selectedCardId === c.account.id
+                      ? "bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 shadow-sm"
+                      : "text-slate-400 hover:text-white bg-white/5"
+                  }`}
+                >
+                  {c.cardConfig.name.split(" ")[0]} {c.account.mask ? `(${c.account.mask})` : ""}
+                </button>
+              ))}
+            </div>
+
+            {/* Benefit type toggle */}
+            <div className="flex items-center gap-1 bg-[#15182b] p-1 rounded-xl border border-white/10 self-start sm:self-auto">
+              {[
+                { id: "all", label: "All" },
+                { id: "credit", label: "Credits" },
+                { id: "spend_threshold", label: "Thresholds" },
+                { id: "signup_bonus", label: "Signups" },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setBenefitTypeFilter(t.id as any)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
+                    benefitTypeFilter === t.id
+                      ? "bg-cyan-500/20 text-cyan-300 border border-cyan-400/30"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 4. Cards & Benefits List */}
+          <div className="space-y-6">
+            {filteredCards.map((card) => {
+              const cardBenefits = card.benefits.filter((b) => {
+                if (benefitTypeFilter === "all") return true;
+                return b.rule.type === benefitTypeFilter;
+              });
+
+              if (cardBenefits.length === 0) return null;
+
+              return (
+                <div key={card.account.id} className="rounded-2xl glass-card border border-white/10 p-5 space-y-4">
+                  {/* Card Header */}
+                  <div className="flex items-center justify-between border-b border-white/5 pb-3">
+                    <div className="flex items-center gap-2.5">
+                      <div
+                        className={`w-3 h-8 rounded-full bg-gradient-to-b ${
+                          card.cardConfig.cardGradient || "from-cyan-400 to-indigo-600"
+                        }`}
+                      />
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-base font-bold text-white">{card.cardConfig.name}</h3>
+                          {card.account.mask && (
+                            <span className="text-xs text-slate-400 font-mono bg-white/5 px-2 py-0.5 rounded-md">
+                              {card.account.mask}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-xs text-slate-400">{card.account.name}</span>
+                      </div>
+                    </div>
+
+                    <div className="text-right">
+                      <div className="text-xs text-slate-400">Card Realized</div>
+                      <div className="text-sm font-bold text-emerald-400">
+                        {formatWholeDollar(card.totalRealizedRounded)} / {formatWholeDollar(card.totalLimitRounded)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Benefits Grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    {cardBenefits.map((benefit) => {
+                      const Icon = getBenefitIcon(benefit.rule.id, benefit.rule.name);
+                      const isCompleted = benefit.status === "completed";
+                      const isExpired = benefit.status === "expired";
+
+                      return (
+                        <div
+                          key={benefit.rule.id}
+                          className="rounded-xl bg-[#15182b]/80 border border-white/5 p-3.5 flex flex-col justify-between hover:border-white/15 transition-all group"
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-2 mb-2">
+                              <div className="flex items-center gap-2.5">
+                                <div
+                                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                    isCompleted
+                                      ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/25"
+                                      : "bg-cyan-500/10 text-cyan-400 border border-cyan-500/20"
+                                  }`}
+                                >
+                                  <Icon className="w-4 h-4" />
+                                </div>
+                                <div>
+                                  <h4 className="text-xs sm:text-sm font-bold text-white group-hover:text-cyan-300 transition-colors">
+                                    {benefit.rule.name}
+                                  </h4>
+                                  <span className="text-[10px] text-slate-400 capitalize">
+                                    {benefit.rule.period === "one_time" ? "Signup Offer" : `${benefit.rule.period} limit`}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Status Badge */}
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                  isCompleted
+                                    ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                                    : isExpired
+                                    ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
+                                    : "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"
+                                }`}
+                              >
+                                {isCompleted ? "100% Used" : isExpired ? "Expired" : `${benefit.percentage}% Done`}
+                              </span>
+                            </div>
+
+                            {/* Progress & Numbers rounded to whole dollars */}
+                            <div className="flex items-baseline justify-between text-xs my-2 font-mono">
+                              <span className="text-slate-300">
+                                <strong
+                                  className={isCompleted ? "text-emerald-400" : "text-white"}
+                                >
+                                  {formatWholeDollar(benefit.spentAmountRounded)}
+                                </strong>{" "}
+                                / {formatWholeDollar(benefit.limitRounded)}
+                              </span>
+                              <span className="text-[11px] text-slate-400">
+                                {isCompleted
+                                  ? "Maximized"
+                                  : `${formatWholeDollar(benefit.remainingAmountRounded)} left`}
+                              </span>
+                            </div>
+
+                            {/* Progress Bar */}
+                            <div className="w-full bg-[#0c0e17] h-1.5 rounded-full overflow-hidden p-0.5 border border-white/5">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${
+                                  isCompleted
+                                    ? "bg-emerald-400 shadow-sm shadow-emerald-400/50"
+                                    : "bg-gradient-to-r from-cyan-400 to-indigo-500"
+                                }`}
+                                style={{ width: `${Math.max(2, Math.min(100, benefit.percentage))}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Footer */}
+                          <div className="flex items-center justify-between text-[11px] text-slate-400 mt-3 pt-2 border-t border-white/5">
+                            <span className="truncate max-w-[200px]">
+                              {benefit.rule.period === "one_time"
+                                ? `${benefit.daysRemaining}d remaining`
+                                : `Resets in ${benefit.daysRemaining}d`}
+                            </span>
+                            <button
+                              onClick={() =>
+                                setInspectingBenefit({
+                                  benefit,
+                                  cardName: card.cardConfig.name,
+                                  accountMask: card.account.mask,
+                                })
+                              }
+                              className="text-cyan-400 hover:text-cyan-300 text-[10px] font-semibold flex items-center gap-1 active:scale-95 transition-all"
+                            >
+                              <span>Criteria</span>
+                              <Info className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {/* 5. Rule & Criteria Inspector Modal */}
+      {inspectingBenefit && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in">
+          <div className="w-full max-w-lg rounded-2xl glass-card border border-white/10 bg-[#161a2e] p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+              <div>
+                <span className="text-xs text-cyan-400 font-semibold uppercase tracking-wider">
+                  Benefit Policy & Criteria
+                </span>
+                <h3 className="text-lg font-bold text-white mt-0.5">{inspectingBenefit.benefit.rule.name}</h3>
+                <p className="text-xs text-slate-400">
+                  {inspectingBenefit.cardName} {inspectingBenefit.accountMask ? `(••• ${inspectingBenefit.accountMask})` : ""}
+                </p>
+              </div>
+              <button
+                onClick={() => setInspectingBenefit(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Description */}
+            {inspectingBenefit.benefit.rule.description && (
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed bg-[#101322] p-3 rounded-xl border border-white/5">
+                {inspectingBenefit.benefit.rule.description}
+              </p>
+            )}
+
+            {/* Details */}
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-[#121526] p-2.5 rounded-xl border border-white/5">
+                <span className="text-slate-400 block mb-0.5">Reset Period</span>
+                <span className="font-semibold text-white capitalize">{inspectingBenefit.benefit.rule.period}</span>
+              </div>
+              <div className="bg-[#121526] p-2.5 rounded-xl border border-white/5">
+                <span className="text-slate-400 block mb-0.5">Limit Target</span>
+                <span className="font-semibold text-white">
+                  {formatWholeDollar(inspectingBenefit.benefit.limitRounded)}
+                </span>
+              </div>
+              <div className="bg-[#121526] p-2.5 rounded-xl border border-white/5">
+                <span className="text-slate-400 block mb-0.5">Current Progress</span>
+                <span className="font-semibold text-cyan-300">
+                  {formatWholeDollar(inspectingBenefit.benefit.spentAmountRounded)} ({inspectingBenefit.benefit.percentage}%)
+                </span>
+              </div>
+              <div className="bg-[#121526] p-2.5 rounded-xl border border-white/5">
+                <span className="text-slate-400 block mb-0.5">Time Remaining</span>
+                <span className="font-semibold text-amber-300">
+                  {inspectingBenefit.benefit.daysRemaining} days left
+                </span>
+              </div>
+            </div>
+
+            {/* Matcher Criteria */}
+            <div className="space-y-2">
+              <span className="text-xs font-semibold text-slate-400">Plaid Transaction Matching Criteria</span>
+              <div className="space-y-1.5 text-xs">
+                {inspectingBenefit.benefit.rule.criteria.merchants && (
+                  <div className="bg-[#101322] p-2.5 rounded-xl border border-white/5">
+                    <span className="text-slate-400 block text-[11px] mb-1">Qualifying Merchants:</span>
+                    <div className="flex flex-wrap gap-1">
+                      {inspectingBenefit.benefit.rule.criteria.merchants.map((m) => (
+                        <span key={m} className="px-2 py-0.5 rounded-md bg-cyan-500/10 text-cyan-300 text-[11px]">
+                          {m}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {inspectingBenefit.benefit.rule.criteria.highLevelCategories && (
+                  <div className="bg-[#101322] p-2.5 rounded-xl border border-white/5">
+                    <span className="text-slate-400 block text-[11px] mb-1">High-Level Categories:</span>
+                    <div className="flex flex-wrap gap-1">
+                      {inspectingBenefit.benefit.rule.criteria.highLevelCategories.map((c) => (
+                        <span key={c} className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-300 text-[11px]">
+                          {c}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="bg-[#101322] p-2.5 rounded-xl border border-white/5 flex items-center gap-2 text-slate-400 text-[11px]">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>Automatically excludes credit card payments, transfers, and cash advances.</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-2">
+              <button
+                onClick={() => setInspectingBenefit(null)}
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-900 font-bold text-xs hover:opacity-95 active:scale-95 transition-all"
+              >
+                Close Rule
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

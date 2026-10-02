@@ -19,7 +19,9 @@ import {
   MonthComparisonItem,
   CategoryBreakdownItem,
   SubcategoryItem,
+  BenefitsDashboardData,
 } from "./types";
+import { evaluateAllUserBenefits, getEvaluatedBenefitsDashboard } from "../benefits/evaluator";
 
 const GRADIENT_PALETTES = [
   "from-cyan-400 via-teal-500 to-emerald-500",
@@ -1542,5 +1544,15 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       created_at: createdAt instanceof Date ? createdAt.toISOString() : String(createdAt),
       user_agent: userAgent ?? null,
     };
+  }
+
+  async evaluateAndSaveUserBenefits(userId: string): Promise<void> {
+    await this.init();
+    await evaluateAllUserBenefits(userId);
+  }
+
+  async getEvaluatedBenefitsDashboard(userId: string): Promise<BenefitsDashboardData> {
+    await this.init();
+    return getEvaluatedBenefitsDashboard(userId);
   }
 }

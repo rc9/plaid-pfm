@@ -100,6 +100,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Incremental evaluation of credit card benefits against periodic limits & thresholds
+    try {
+      await db.evaluateAndSaveUserBenefits(user.id);
+    } catch (err: any) {
+      console.error("Error evaluating benefits after Plaid sync:", err?.message);
+    }
+
     return NextResponse.json({
       success: true,
       synced: {
