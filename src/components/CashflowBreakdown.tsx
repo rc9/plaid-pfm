@@ -173,21 +173,23 @@ export function CashflowBreakdown({
     }
   };
 
-  // Currency Formatter
+  // Currency Formatter (whole dollars, no cents)
   const formatCurrency = (amount: number, compact: boolean = false) => {
-    const safeAmount = Math.abs(amount) < 0.005 ? 0 : amount;
+    const rounded = Math.round(amount);
+    const safeAmount = Object.is(rounded, -0) || rounded === 0 ? 0 : rounded;
     if (compact) {
       const abs = Math.abs(safeAmount);
       if (abs >= 1000) {
-        return `${safeAmount < 0 ? "-" : ""}$${(abs / 1000).toFixed(1)}k`;
+        const kValue = (abs / 1000).toFixed(1).replace(/\.0$/, "");
+        return `${safeAmount < 0 ? "-" : ""}$${kValue}k`;
       }
-      const rounded = Math.round(abs);
-      return `${safeAmount < 0 && rounded > 0 ? "-" : ""}$${rounded}`;
+      return `${safeAmount < 0 && abs > 0 ? "-" : ""}$${abs}`;
     }
     return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: "USD",
-      maximumFractionDigits: 2,
+      maximumFractionDigits: 0,
+      minimumFractionDigits: 0,
     }).format(safeAmount);
   };
 
@@ -710,12 +712,12 @@ export function CashflowBreakdown({
                       <div
                         style={{ height: `${inBarH}px` }}
                         className="w-2.5 rounded-full bg-emerald-400 transition-all"
-                        title={`Inflow: $${(m.inflow || 0).toFixed(2)}`}
+                        title={`Inflow: ${formatCurrency(m.inflow || 0)}`}
                       />
                       <div
                         style={{ height: `${outBarH}px` }}
                         className="w-2.5 rounded-full bg-rose-500 transition-all"
-                        title={`Outflow: $${(m.outflow || 0).toFixed(2)}`}
+                        title={`Outflow: ${formatCurrency(m.outflow || 0)}`}
                       />
                     </div>
 
