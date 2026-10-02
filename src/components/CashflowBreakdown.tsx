@@ -238,7 +238,7 @@ export function CashflowBreakdown({
   }, [data]);
 
   return (
-    <div className="space-y-4 max-w-4xl mx-auto pb-20 sm:pb-8">
+    <div className="space-y-6 pb-20 sm:pb-8">
       {/* 1. Header Navigation & Filter Button */}
       <TabHeader
         title="Cashflow Breakdown"
