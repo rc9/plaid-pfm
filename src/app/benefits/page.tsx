@@ -47,7 +47,7 @@ export default function BenefitsPage() {
             <AuthDialog isOpen={isAuthDialogOpen} onClose={() => setIsAuthDialogOpen(false)} />
           </div>
         ) : (
-          <BenefitsView onBackToOverview={() => router.push("/")} />
+          <BenefitsView />
         )}
       </main>
 

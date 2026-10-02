@@ -331,12 +331,10 @@ export default function Home() {
               <CashflowBreakdown
                 userId={user?.id || ""}
                 initialAccountId={selectedAccountId}
-                onBackToOverview={() => setActiveTab("overview")}
                 isOffline={isOffline}
               />
             ) : activeTab === "benefits" ? (
               <BenefitsView
-                onBackToOverview={() => setActiveTab("overview")}
                 isOffline={isOffline}
               />
             ) : activeTab === "accounts" ? (
@@ -374,7 +372,6 @@ export default function Home() {
             ) : activeTab === "profile" ? (
               <ProfileView
                 onRefresh={refreshAll}
-                onBackToOverview={() => setActiveTab("overview")}
               />
             ) : (
               <>

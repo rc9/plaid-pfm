@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef, useLayoutEffect } from "react";
 import {
-  ArrowLeft,
+  BarChart3,
   ChevronDown,
   SlidersHorizontal,
   TrendingUp,
@@ -31,6 +31,7 @@ import {
 import { CashflowBreakdownData } from "@/lib/db/types";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
+import { TabHeader } from "./TabHeader";
 
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
   food: Utensils,
@@ -57,7 +58,7 @@ interface CashflowBreakdownProps {
 export function CashflowBreakdown({
   userId = "",
   initialAccountId = "all",
-  onBackToOverview,
+  onBackToOverview: _onBackToOverview,
   isOffline = false,
 }: CashflowBreakdownProps) {
   // Horizon & Filter state
@@ -239,47 +240,34 @@ export function CashflowBreakdown({
   return (
     <div className="space-y-4 max-w-4xl mx-auto pb-20 sm:pb-8">
       {/* 1. Header Navigation & Filter Button */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          {onBackToOverview && (
-            <button
-              onClick={onBackToOverview}
-              className="p-2 rounded-xl glass-card hover:bg-white/10 text-slate-300 hover:text-white transition-all active:scale-95"
-              title="Back to Overview"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-          )}
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-              <span>Cashflow Breakdown</span>
-              {isOffline && (
-                <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                  Offline
-                </span>
-              )}
-            </h1>
-            <p className="text-xs text-slate-400 hidden sm:block">
-              Analyze cash inflow, outflow, and net trends across accounts and categories.
-            </p>
-          </div>
-        </div>
-
-        <button
-          onClick={() => setIsFilterModalOpen(true)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-all ${
-            selectedAccountIds.length > 0 || selectedCategories.length > 0
-              ? "bg-cyan-500/20 border-cyan-400/50 text-cyan-300"
-              : "glass-card border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
-          }`}
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
-          <span>Filters</span>
-          {(selectedAccountIds.length > 0 || selectedCategories.length > 0) && (
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-          )}
-        </button>
-      </div>
+      <TabHeader
+        title="Cashflow Breakdown"
+        icon={BarChart3}
+        description="Analyze cash inflow, outflow, and net trends across accounts and categories."
+        badge={
+          isOffline ? (
+            <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+              Offline
+            </span>
+          ) : undefined
+        }
+        actions={
+          <button
+            onClick={() => setIsFilterModalOpen(true)}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+              selectedAccountIds.length > 0 || selectedCategories.length > 0
+                ? "bg-cyan-500/20 border-cyan-400/50 text-cyan-300"
+                : "glass-card border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Filters</span>
+            {(selectedAccountIds.length > 0 || selectedCategories.length > 0) && (
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+            )}
+          </button>
+        }
+      />
 
       {/* 2. Timeframe Switcher (Segmented Control) */}
       <div className="w-full bg-[#15182b]/90 p-1 rounded-full flex items-center border border-white/10 shadow-inner backdrop-blur-md">

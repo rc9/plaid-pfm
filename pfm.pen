@@ -846,12 +846,12 @@
             {
               "type": "icon",
               "id": "naTJK",
-              "name": "Back Icon",
+              "name": "Tab Icon",
               "width": 24,
               "height": 24,
-              "icon": "arrow_back",
+              "icon": "bar_chart",
               "library": "Material Symbols Rounded",
-              "fill": "$text-secondary"
+              "fill": "$accent-cyan"
             },
             {
               "type": "text",
@@ -2313,12 +2313,12 @@
             {
               "type": "icon",
               "id": "w7PG7",
-              "name": "Back Icon",
+              "name": "Tab Icon",
               "width": 24,
               "height": 24,
-              "icon": "arrow_back",
+              "icon": "bar_chart",
               "library": "Material Symbols Rounded",
-              "fill": "$text-secondary"
+              "fill": "$accent-cyan"
             },
             {
               "type": "text",
