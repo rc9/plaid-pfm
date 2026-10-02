@@ -506,11 +506,13 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
                       <div className="text-sm font-bold text-emerald-400">
                         +{formatWholeDollar(totalCardRealized)} / {formatWholeDollar(totalCardLimit)}
                       </div>
-                      {isPrevious && (
+                      {isPrevious ? (
                         <div className="text-[10px] text-slate-400">
                           {completedCyclesCount} / {cardBenefits.length} maxed
                         </div>
-                      )}
+                      ) :
+                          <div className="text-[10px]"></div>
+                      }
                     </div>
                   </div>
 
