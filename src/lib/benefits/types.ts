@@ -59,6 +59,7 @@ export interface EvaluatedBenefit {
   status: 'active' | 'completed' | 'expired';
   periodStart: string;
   periodEnd: string;
+  periodLabel?: string;
   daysRemaining: number;
   isOneTime: boolean;
   dailyPaceNeededRounded?: number;
@@ -75,6 +76,7 @@ export interface EvaluatedCardBenefits {
   };
   cardConfig: CardConfig;
   benefits: EvaluatedBenefit[];
+  previousBenefits: EvaluatedBenefit[];
   totalRealizedRounded: number;
   totalLimitRounded: number;
 }
@@ -88,4 +90,7 @@ export interface BenefitsDashboardData {
   expiringThisMonthCount: number;
   cards: EvaluatedCardBenefits[];
   lastSyncedAt?: string | null;
+  totalPreviousRealizedRounded?: number;
+  totalPreviousTargetRounded?: number;
+  previousCompletedCount?: number;
 }

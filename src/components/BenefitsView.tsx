@@ -68,7 +68,9 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedCardId, setSelectedCardId] = useState<string>("all");
-  const [benefitTypeFilter, setBenefitTypeFilter] = useState<"all" | "credit" | "spend_threshold" | "signup_bonus">("all");
+  const [benefitTypeFilter, setBenefitTypeFilter] = useState<
+    "all" | "credit" | "spend_threshold" | "signup_bonus" | "previous"
+  >("all");
   const [inspectingBenefit, setInspectingBenefit] = useState<{
     benefit: EvaluatedBenefit;
     cardName: string;
@@ -207,13 +209,13 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
             <div className="grid grid-cols-3 gap-1.5 sm:gap-3 pt-2.5 border-t border-white/5 text-[11px] sm:text-xs">
               <div
                 className="flex items-center gap-1.5 sm:gap-2 text-slate-300 min-w-0"
-                title={`${data.completedPerksCount} perks maximized`}
+                title={`${data.completedPerksCount} perks maxed`}
               >
                 <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" />
                 <span className="truncate">
                   <strong className="text-white">{data.completedPerksCount}</strong>{" "}
-                  <span className="hidden sm:inline">perks maximized</span>
-                  <span className="sm:hidden">perks</span>
+                  <span className="hidden sm:inline">perks maxed</span>
+                  <span className="sm:hidden">maxed</span>
                 </span>
               </div>
               <div
@@ -242,7 +244,7 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
           </div>
 
           {/* 2. Active Signup Bonus Spotlight Card (Non-recurring time-limited highlight) */}
-          {allSignupBonuses.length > 0 && (
+          {allSignupBonuses.length > 0 && benefitTypeFilter !== "previous" && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -366,7 +368,7 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
             </div>
 
             {/* Benefit type toggle */}
-            <div className="self-start sm:self-auto">
+            <div className="self-start sm:self-auto overflow-x-auto no-scrollbar max-w-full">
               <SlidingToggle
                 value={benefitTypeFilter}
                 onChange={(val) => setBenefitTypeFilter(val as any)}
@@ -375,6 +377,7 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
                   { id: "credit", label: "Credits" },
                   { id: "spend_threshold", label: "Thresholds" },
                   { id: "signup_bonus", label: "Signups" },
+                  { id: "previous", label: "Previous" },
                 ]}
                 size="sm"
                 shape="rounded"
@@ -387,12 +390,57 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
           {/* 4. Cards & Benefits List */}
           <div className="space-y-6">
             {filteredCards.map((card) => {
-              const cardBenefits = card.benefits.filter((b) => {
-                if (benefitTypeFilter === "all") return true;
-                return b.rule.type === benefitTypeFilter;
-              });
+              const isPrevious = benefitTypeFilter === "previous";
+              const cardBenefits = isPrevious
+                ? card.previousBenefits || []
+                : card.benefits.filter((b) => {
+                    if (benefitTypeFilter === "all") return true;
+                    return b.rule.type === benefitTypeFilter;
+                  });
 
-              if (cardBenefits.length === 0) return null;
+              if (cardBenefits.length === 0) {
+                if (isPrevious) {
+                  return (
+                    <div key={card.account.id} className="rounded-2xl glass-card border border-white/10 p-5 space-y-4">
+                      {/* Card Header */}
+                      <div className="flex items-center justify-between border-b border-white/5 pb-3">
+                        <div className="flex items-center gap-2.5">
+                          <div
+                            className={`w-3 h-8 rounded-full bg-gradient-to-b ${
+                              card.cardConfig.cardGradient || "from-cyan-400 to-indigo-600"
+                            }`}
+                          />
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-base font-bold text-white">{card.cardConfig.name}</h3>
+                              {card.account.mask && (
+                                <span className="text-xs text-slate-400 font-mono bg-white/5 px-2 py-0.5 rounded-md">
+                                  {card.account.mask}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-xs text-slate-400">{card.account.name}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="py-8 text-center text-xs text-slate-400">
+                        No previous benefit cycles recorded for this card yet.
+                      </div>
+                    </div>
+                  );
+                }
+                return null;
+              }
+
+              const totalCardRealized = isPrevious
+                ? cardBenefits.reduce((sum, b) => sum + Math.min(b.spentAmountRounded, b.limitRounded), 0)
+                : card.totalRealizedRounded;
+              const totalCardLimit = isPrevious
+                ? cardBenefits.reduce((sum, b) => sum + b.limitRounded, 0)
+                : card.totalLimitRounded;
+              const completedCyclesCount = isPrevious
+                ? cardBenefits.filter((b) => b.status === "completed").length
+                : 0;
 
               return (
                 <div key={card.account.id} className="rounded-2xl glass-card border border-white/10 p-5 space-y-4">
@@ -418,10 +466,17 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
                     </div>
 
                     <div className="text-right">
-                      <div className="text-xs text-slate-400">Card Realized</div>
-                      <div className="text-sm font-bold text-emerald-400">
-                        {formatWholeDollar(card.totalRealizedRounded)} / {formatWholeDollar(card.totalLimitRounded)}
+                      <div className="text-xs text-slate-400">
+                        {isPrevious ? "Past Realized" : "Card Realized"}
                       </div>
+                      <div className="text-sm font-bold text-emerald-400">
+                        +{formatWholeDollar(totalCardRealized)} / {formatWholeDollar(totalCardLimit)}
+                      </div>
+                      {isPrevious && (
+                        <div className="text-[10px] text-slate-400">
+                          {completedCyclesCount} of {cardBenefits.length} cycles maximized
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -431,45 +486,72 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
                       const Icon = getBenefitIcon(benefit.rule.id, benefit.rule.name);
                       const isCompleted = benefit.status === "completed";
                       const isExpired = benefit.status === "expired";
+                      const isPartiallyUsed = !isCompleted && benefit.spentAmountRounded > 0;
 
                       return (
                         <div
-                          key={benefit.rule.id}
+                          key={`${benefit.rule.id}-${benefit.periodStart}`}
                           className="rounded-xl bg-[#15182b]/80 border border-white/5 p-3.5 flex flex-col justify-between hover:border-white/15 transition-all group"
                         >
                           <div>
                             <div className="flex items-start justify-between gap-2 mb-2">
-                              <div className="flex items-center gap-2.5">
+                              <div className="flex items-center gap-2.5 min-w-0">
                                 <div
                                   className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                                     isCompleted
                                       ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/25"
+                                      : isPartiallyUsed
+                                      ? "bg-amber-500/15 text-amber-400 border border-amber-500/25"
+                                      : isExpired
+                                      ? "bg-slate-500/10 text-slate-400 border border-white/10"
                                       : "bg-cyan-500/10 text-cyan-400 border border-cyan-500/20"
                                   }`}
                                 >
                                   <Icon className="w-4 h-4" />
                                 </div>
-                                <div>
-                                  <h4 className="text-xs sm:text-sm font-bold text-white group-hover:text-cyan-300 transition-colors">
+                                <div className="min-w-0">
+                                  <h4 className="text-xs sm:text-sm font-bold text-white group-hover:text-cyan-300 transition-colors truncate">
                                     {benefit.rule.name}
                                   </h4>
-                                  <span className="text-[10px] text-slate-400 capitalize">
-                                    {benefit.rule.period === "one_time" ? "Signup Offer" : `${benefit.rule.period} limit`}
-                                  </span>
+                                  <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                                    {benefit.periodLabel && (
+                                      <span className="font-semibold text-cyan-300/90">{benefit.periodLabel}</span>
+                                    )}
+                                    {benefit.periodLabel && <span>•</span>}
+                                    <span className="capitalize">
+                                      {benefit.rule.period === "one_time" ? "Signup Offer" : `${benefit.rule.period} limit`}
+                                    </span>
+                                  </div>
                                 </div>
                               </div>
 
                               {/* Status Badge */}
                               <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 flex items-center gap-1 ${
                                   isCompleted
                                     ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                                    : isPartiallyUsed
+                                    ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
                                     : isExpired
-                                    ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
+                                    ? "bg-slate-500/15 text-slate-400 border border-white/10"
                                     : "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"
                                 }`}
                               >
-                                {isCompleted ? "100% Used" : isExpired ? "Expired" : `${benefit.percentage}% Done`}
+                                {isCompleted ? (
+                                  <>
+                                    <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                                    <span>Maxed (100%)</span>
+                                  </>
+                                ) : isPartiallyUsed ? (
+                                  <>
+                                    <Clock className="w-3 h-3 text-amber-400" />
+                                    <span>{benefit.percentage}% Used</span>
+                                  </>
+                                ) : isExpired ? (
+                                  <span>Unused (0%)</span>
+                                ) : (
+                                  `${benefit.percentage}% Done`
+                                )}
                               </span>
                             </div>
 
@@ -477,7 +559,13 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
                             <div className="flex items-baseline justify-between text-xs my-2 font-mono">
                               <span className="text-slate-300">
                                 <strong
-                                  className={isCompleted ? "text-emerald-400" : "text-white"}
+                                  className={
+                                    isCompleted
+                                      ? "text-emerald-400"
+                                      : isPartiallyUsed
+                                      ? "text-amber-300"
+                                      : "text-white"
+                                  }
                                 >
                                   {formatWholeDollar(benefit.spentAmountRounded)}
                                 </strong>{" "}
@@ -485,7 +573,11 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
                               </span>
                               <span className="text-[11px] text-slate-400">
                                 {isCompleted
-                                  ? "Maximized"
+                                  ? "Maxed"
+                                  : isPartiallyUsed
+                                  ? `${formatWholeDollar(benefit.remainingAmountRounded)} unused`
+                                  : isExpired
+                                  ? "Missed"
                                   : `${formatWholeDollar(benefit.remainingAmountRounded)} left`}
                               </span>
                             </div>
@@ -496,6 +588,10 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
                                 className={`h-full rounded-full transition-all duration-500 ${
                                   isCompleted
                                     ? "bg-emerald-400 shadow-sm shadow-emerald-400/50"
+                                    : isPartiallyUsed
+                                    ? "bg-gradient-to-r from-amber-400 to-orange-400"
+                                    : isExpired
+                                    ? "bg-slate-700/60"
                                     : "bg-gradient-to-r from-cyan-400 to-indigo-500"
                                 }`}
                                 style={{ width: `${Math.max(2, Math.min(100, benefit.percentage))}%` }}
@@ -505,8 +601,15 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
 
                           {/* Footer */}
                           <div className="flex items-center justify-between text-[11px] text-slate-400 mt-3 pt-2 border-t border-white/5">
-                            <span className="truncate max-w-[200px]">
-                              {benefit.rule.period === "one_time"
+                            <span className="truncate max-w-[200px] text-[10px]">
+                              {isPrevious
+                                ? `Ended ${new Date(benefit.periodEnd).toLocaleDateString("en-US", {
+                                    month: "short",
+                                    day: "numeric",
+                                    year: "numeric",
+                                    timeZone: "UTC",
+                                  })}`
+                                : benefit.rule.period === "one_time"
                                 ? `${benefit.daysRemaining}d remaining`
                                 : `Resets in ${benefit.daysRemaining}d`}
                             </span>

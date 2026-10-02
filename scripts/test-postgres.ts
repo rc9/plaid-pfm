@@ -679,6 +679,22 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.ok(goldWelcome, "Gold signup bonus evaluated");
     assert.ok(goldWelcome!.spentAmount > 0, "Gold signup bonus spend accumulated");
 
+    // Verify previous benefits and completion status
+    assert.ok(platCard!.previousBenefits.length > 0, "Platinum previous benefits calculated");
+    assert.ok(goldCard!.previousBenefits.length > 0, "Gold previous benefits calculated");
+
+    // Amex Gold has Shake Shack on Sept 29, 2026 ($52.41 >= $10 limit) -> Sep 2026 dining credit completed
+    const goldSepDining = goldCard!.previousBenefits.find(
+      (b) => b.rule.id === "amex_gold_dining" && b.periodLabel?.includes("Sep 2026")
+    );
+    assert.ok(goldSepDining, "Gold Sep 2026 dining credit exists in previous benefits");
+    assert.equal(goldSepDining?.status, "completed");
+    assert.equal(goldSepDining?.percentage, 100);
+
+    // Amex Platinum Uber has rides in past months (e.g. Aug, Jul, Jun, Apr)
+    const platPastUber = platCard!.previousBenefits.filter((b) => b.rule.id === "amex_plat_uber");
+    assert.ok(platPastUber.length >= 4, "Platinum has past Uber benefit cycles");
+
     // Clean up
     await prisma.accountBenefitState.deleteMany({
       where: { accountId: { in: [platAcc!.id, goldAcc!.id] } },
