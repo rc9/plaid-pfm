@@ -244,7 +244,7 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
           </div>
 
           {/* 2. Active Signup Bonus Spotlight Card (Non-recurring time-limited highlight) */}
-          {allSignupBonuses.length > 0 && benefitTypeFilter !== "previous" && (
+          {allSignupBonuses.length > 0 && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -533,24 +533,22 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
                                     : isPartiallyUsed
                                     ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
                                     : isExpired
-                                    ? "bg-slate-500/15 text-slate-400 border border-white/10"
+                                    ? "bg-red-500/15 text-red-400 border border-red-400/30"
                                     : "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"
                                 }`}
                               >
                                 {isCompleted ? (
                                   <>
-                                    <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                                    <span>Maxed (100%)</span>
+                                    <span>100%</span>
                                   </>
                                 ) : isPartiallyUsed ? (
                                   <>
-                                    <Clock className="w-3 h-3 text-amber-400" />
-                                    <span>{benefit.percentage}% Used</span>
+                                    <span>{benefit.percentage}%</span>
                                   </>
                                 ) : isExpired ? (
-                                  <span>Unused (0%)</span>
+                                  <span>Unused</span>
                                 ) : (
-                                  `${benefit.percentage}% Done`
+                                  `${benefit.percentage}%`
                                 )}
                               </span>
                             </div>
