@@ -144,7 +144,21 @@ export async function evaluateAccountBenefits(
   }
 
   for (const rule of cardConfig.benefits) {
-    const currentWindow = calculatePeriodWindow(rule, account.createdAt, now);
+    let effectiveCreatedAt = account.createdAt;
+    if (rule.period === 'one_time') {
+      const earliestTx = await prisma.transaction.findFirst({
+        where: { accountId: account.id },
+        orderBy: { date: 'asc' },
+        select: { date: true },
+      });
+      if (earliestTx?.date) {
+        const txDate = new Date(`${earliestTx.date}T00:00:00Z`);
+        if (txDate.getTime() < effectiveCreatedAt.getTime()) {
+          effectiveCreatedAt = txDate;
+        }
+      }
+    }
+    const currentWindow = calculatePeriodWindow(rule, effectiveCreatedAt, now);
 
     // Fetch existing state
     const existingState = await prisma.accountBenefitState.findUnique({

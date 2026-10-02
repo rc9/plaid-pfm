@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PrismaPostgresAdapter } from "../src/lib/db/prisma-postgres";
 import { Account, Transaction } from "../src/lib/db/types";
-import { seedDemoData } from "../src/lib/mock-data";
+import { seedDemoData, seedPlaidOverrideAccounts, SAMPLE_OVERRIDE_ACCOUNTS } from "../src/lib/mock-data";
 import { getCategoryMeta } from "../src/lib/categories";
 import { matchCardConfig, PRIORITIZED_CARD_CONFIGS } from "../src/lib/benefits/config";
 import {
@@ -633,6 +633,64 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     ]);
     await prisma.account.deleteMany({
       where: { id: questAccId },
+    });
+  });
+
+  await t.test("Seed Sample Override Accounts & Automatic Benefits Evaluation", async () => {
+    const ovrUser = await adapter.upsertUser({
+      email: "override_tester@egopfm.local",
+      name: "Override Tester",
+    });
+
+    const result = await seedPlaidOverrideAccounts(SAMPLE_OVERRIDE_ACCOUNTS, ovrUser.id);
+    assert.equal(result.accountsCount, 2);
+    assert.equal(result.transactionsCount, 24);
+
+    const accounts = await adapter.getAccounts({ userId: ovrUser.id });
+    assert.equal(accounts.length, 2);
+
+    const platAcc = accounts.find((a) => a.mask === "1001");
+    const goldAcc = accounts.find((a) => a.mask === "2002");
+    assert.ok(platAcc, "Platinum account exists");
+    assert.ok(goldAcc, "Gold account exists");
+    assert.equal(platAcc?.current_balance, 1842.67);
+    assert.equal(goldAcc?.current_balance, 967.21);
+
+    const dash = await adapter.getEvaluatedBenefitsDashboard(ovrUser.id);
+    assert.equal(dash.cards.length, 2);
+
+    const platCard = dash.cards.find((c) => c.account.mask === "1001");
+    const goldCard = dash.cards.find((c) => c.account.mask === "2002");
+    assert.ok(platCard, "Amex Platinum card matched in benefits dashboard");
+    assert.ok(goldCard, "Amex Gold card matched in benefits dashboard");
+
+    // Amex Platinum: check airline fee credit ($200 yearly limit, has Delta and United flight txs)
+    const airlineBenefit = platCard?.benefits.find((b) => b.rule.id === "amex_plat_airline_fee");
+    assert.ok(airlineBenefit, "Airline fee credit evaluated");
+    assert.ok(airlineBenefit!.spentAmount > 0, "Airline spend tracked");
+
+    // Amex Platinum: check Uber Cash (has Uber ride in Oct 2026)
+    const platUberBenefit = platCard?.benefits.find((b) => b.rule.id === "amex_plat_uber");
+    assert.ok(platUberBenefit, "Platinum Uber benefit evaluated");
+    assert.ok(platUberBenefit!.spentAmount > 0, "Uber spend in current month tracked");
+
+    // Amex Gold: check dining credit (Shake Shack tx on Sept 29, or signup bonus)
+    const goldWelcome = goldCard?.benefits.find((b) => b.rule.type === "signup_bonus");
+    assert.ok(goldWelcome, "Gold signup bonus evaluated");
+    assert.ok(goldWelcome!.spentAmount > 0, "Gold signup bonus spend accumulated");
+
+    // Clean up
+    await prisma.accountBenefitState.deleteMany({
+      where: { accountId: { in: [platAcc!.id, goldAcc!.id] } },
+    });
+    await prisma.transaction.deleteMany({
+      where: { accountId: { in: [platAcc!.id, goldAcc!.id] } },
+    });
+    await prisma.account.deleteMany({
+      where: { userId: ovrUser.id },
+    });
+    await prisma.plaidLink.deleteMany({
+      where: { userId: ovrUser.id },
     });
   });
 });

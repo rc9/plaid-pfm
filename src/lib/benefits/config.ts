@@ -127,6 +127,32 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         },
       },
       {
+        id: 'amex_plat_resy',
+        name: '$100 Semi-Annual Resy Credit',
+        description: 'Earn up to $50 in statement credits semiannually when you dine at eligible Resy restaurants or make bookings on Resy.',
+        period: 'semiannually',
+        limit: 50,
+        type: 'credit',
+        rewardDescription: '$50 Resy Credit',
+        criteria: {
+          merchants: ['resy'],
+          highLevelCategories: ['FOOD_AND_DRINK'],
+        },
+      },
+      {
+        id: 'amex_plat_hotel',
+        name: '$200 Annual Hotel Credit',
+        description: 'Get up to $200 back in statement credits each calendar year on prepaid Fine Hotels + Resorts® or The Hotel Collection bookings.',
+        period: 'yearly',
+        limit: 200,
+        type: 'credit',
+        rewardDescription: '$200 Hotel Credit',
+        criteria: {
+          merchants: ['marriott', 'hyatt', 'ritz-carlton', 'fhr', 'hotel collection', 'the ritz-carlton'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
         id: 'amex_plat_welcome',
         name: 'Platinum Welcome Offer',
         description: 'Earn 80,000 Membership Rewards points after spending $8,000 on eligible purchases in the first 6 months.',
