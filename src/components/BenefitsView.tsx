@@ -107,6 +107,58 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
     return data.cards.filter((c) => c.account.id === selectedCardId);
   }, [data, selectedCardId]);
 
+  const isPrevious = benefitTypeFilter === "previous";
+
+  // Filter cards to only those that have benefits matching the active benefit type filter
+  const cardsWithMatchingBenefits = useMemo(() => {
+    return filteredCards
+      .map((card) => {
+        const cardBenefits = isPrevious
+          ? card.previousBenefits || []
+          : card.benefits.filter((b) => {
+              if (benefitTypeFilter === "all") return true;
+              return b.rule.type === benefitTypeFilter;
+            });
+        return {
+          card,
+          benefits: cardBenefits,
+        };
+      })
+      .filter((item) => item.benefits.length > 0);
+  }, [filteredCards, isPrevious, benefitTypeFilter]);
+
+  const hasActiveFilters = selectedCardId !== "all" || benefitTypeFilter !== "all";
+
+  const emptyMessage = useMemo(() => {
+    const selectedCard =
+      selectedCardId !== "all" ? data?.cards.find((c) => c.account.id === selectedCardId) : null;
+    const cardName = selectedCard ? selectedCard.cardConfig.name : "your cards";
+
+    if (benefitTypeFilter === "previous") {
+      return selectedCard
+        ? `No previous benefit cycles recorded for ${cardName} yet.`
+        : "No previous benefit cycles recorded yet across your cards.";
+    }
+    if (benefitTypeFilter === "signup_bonus") {
+      return selectedCard
+        ? `No active welcome bonus offers found for ${cardName}.`
+        : "No active welcome bonus offers found across your cards.";
+    }
+    if (benefitTypeFilter === "spend_threshold") {
+      return selectedCard
+        ? `No spend threshold benefits found for ${cardName}.`
+        : "No spend threshold benefits found across your cards.";
+    }
+    if (benefitTypeFilter === "credit") {
+      return selectedCard
+        ? `No statement credits found for ${cardName}.`
+        : "No statement credits found across your cards.";
+    }
+    return selectedCard
+      ? `No benefits found for ${cardName}.`
+      : "No benefits match your current filter selection.";
+  }, [benefitTypeFilter, selectedCardId, data]);
+
   // Extract all signup bonuses to spotlight at the top
   const allSignupBonuses = useMemo(() => {
     if (!data) return [];
@@ -389,63 +441,45 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
 
           {/* 4. Cards & Benefits List */}
           <div className="space-y-6">
-            {filteredCards.map((card) => {
-              const isPrevious = benefitTypeFilter === "previous";
-              const cardBenefits = isPrevious
-                ? card.previousBenefits || []
-                : card.benefits.filter((b) => {
-                    if (benefitTypeFilter === "all") return true;
-                    return b.rule.type === benefitTypeFilter;
-                  });
+            {cardsWithMatchingBenefits.length === 0 ? (
+              <div className="rounded-2xl glass-card border border-white/10 p-8 sm:p-12 text-center space-y-4">
+                <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center mx-auto text-cyan-400">
+                  <CreditCard className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-base sm:text-lg font-bold text-white">No benefits found</h3>
+                  <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
+                    {emptyMessage}
+                  </p>
+                </div>
+                {hasActiveFilters && (
+                  <button
+                    onClick={() => {
+                      setSelectedCardId("all");
+                      setBenefitTypeFilter("all");
+                    }}
+                    className="px-4 py-2 rounded-xl bg-cyan-500/20 text-cyan-300 text-xs font-semibold hover:bg-cyan-500/30 transition-all cursor-pointer"
+                  >
+                    Reset Filters
+                  </button>
+                )}
+              </div>
+            ) : (
+              cardsWithMatchingBenefits.map(({ card, benefits: cardBenefits }) => {
+                const totalCardRealized = isPrevious
+                  ? cardBenefits.reduce((sum, b) => sum + Math.min(b.spentAmountRounded, b.limitRounded), 0)
+                  : card.totalRealizedRounded;
+                const totalCardLimit = isPrevious
+                  ? cardBenefits.reduce((sum, b) => sum + b.limitRounded, 0)
+                  : card.totalLimitRounded;
+                const completedCyclesCount = isPrevious
+                  ? cardBenefits.filter((b) => b.status === "completed").length
+                  : 0;
 
-              if (cardBenefits.length === 0) {
-                if (isPrevious) {
-                  return (
-                    <div key={card.account.id} className="rounded-2xl glass-card border border-white/10 p-5 space-y-4">
-                      {/* Card Header */}
-                      <div className="flex items-center justify-between border-b border-white/5 pb-3">
-                        <div className="flex items-center gap-2.5">
-                          <div
-                            className={`w-3 h-8 rounded-full bg-gradient-to-b ${
-                              card.cardConfig.cardGradient || "from-cyan-400 to-indigo-600"
-                            }`}
-                          />
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <h3 className="text-base font-bold text-white">{card.cardConfig.name}</h3>
-                              {card.account.mask && (
-                                <span className="text-xs text-slate-400 font-mono bg-white/5 px-2 py-0.5 rounded-md">
-                                  {card.account.mask}
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-xs text-slate-400">{card.account.name}</span>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="py-8 text-center text-xs text-slate-400">
-                        No previous benefit cycles recorded for this card yet.
-                      </div>
-                    </div>
-                  );
-                }
-                return null;
-              }
-
-              const totalCardRealized = isPrevious
-                ? cardBenefits.reduce((sum, b) => sum + Math.min(b.spentAmountRounded, b.limitRounded), 0)
-                : card.totalRealizedRounded;
-              const totalCardLimit = isPrevious
-                ? cardBenefits.reduce((sum, b) => sum + b.limitRounded, 0)
-                : card.totalLimitRounded;
-              const completedCyclesCount = isPrevious
-                ? cardBenefits.filter((b) => b.status === "completed").length
-                : 0;
-
-              return (
-                <div key={card.account.id} className="rounded-2xl glass-card border border-white/10 p-5 space-y-4">
-                  {/* Card Header */}
-                  <div className="flex items-center justify-between border-b border-white/5 pb-3">
+                return (
+                  <div key={card.account.id} className="rounded-2xl glass-card border border-white/10 p-5 space-y-4">
+                    {/* Card Header */}
+                    <div className="flex items-center justify-between border-b border-white/5 pb-3">
                     <div className="flex items-center gap-2.5">
                       <div
                         className={`w-3 h-8 rounded-full bg-gradient-to-b ${
@@ -636,8 +670,9 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
                   </div>
                 </div>
               );
-            })}
-          </div>
+            })
+          )}
+        </div>
         </>
       )}
 
