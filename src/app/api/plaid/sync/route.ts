@@ -5,6 +5,46 @@ import { Transaction } from "@/lib/db/types";
 import { requireAuth } from "@/lib/auth/session";
 import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 
+export async function GET(req: NextRequest) {
+  try {
+    const { user } = await requireAuth(req);
+
+    const links = await db.getPlaidLinks(user.id);
+    const accounts = await db.getAccounts({ userId: user.id });
+
+    let latestTimestamp: string | null = null;
+    let anyLinkError = false;
+
+    for (const link of links) {
+      if (link.status === "error" || link.status === "bad") {
+        anyLinkError = true;
+      }
+      if (link.updated_at) {
+        if (!latestTimestamp || new Date(link.updated_at).getTime() > new Date(latestTimestamp).getTime()) {
+          latestTimestamp = link.updated_at;
+        }
+      }
+    }
+
+    for (const acc of accounts) {
+      if (acc.updated_at) {
+        if (!latestTimestamp || new Date(acc.updated_at).getTime() > new Date(latestTimestamp).getTime()) {
+          latestTimestamp = acc.updated_at;
+        }
+      }
+    }
+
+    return NextResponse.json({
+      lastRefreshedAt: latestTimestamp,
+      lastSyncStatus: anyLinkError ? "error" : "success",
+    });
+  } catch (error: any) {
+    if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
+    console.error("Failed to get sync status:", error);
+    return NextResponse.json({ error: error.message || "Failed to get sync status" }, { status: 500 });
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const { user } = await requireAuth(req);
@@ -109,6 +149,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      lastRefreshedAt: new Date().toISOString(),
       synced: {
         added: totalAdded,
         modified: totalModified,

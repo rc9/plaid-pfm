@@ -1,11 +1,20 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { PlaidLinkButton } from "./PlaidLinkButton";
 import { PlaidSetupDialog } from "./PlaidSetupDialog";
 import { AuthDialog } from "./AuthDialog";
 import { useAuth } from "@/context/AuthContext";
-import { RefreshCw, Database, Sparkles, CreditCard, KeyRound, Settings, Fingerprint } from "lucide-react";
+import {
+  RefreshCw,
+  AlertTriangle,
+  AlertCircle,
+  Sparkles,
+  CreditCard,
+  KeyRound,
+  Settings,
+  Fingerprint,
+} from "lucide-react";
 import {
   fetchWithPlaidAuth,
   isPlaidConfiguredLocally,
@@ -26,6 +35,66 @@ export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
   const [isPlaidDialogOpen, setIsPlaidDialogOpen] = useState(false);
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
   const [isConfigured, setIsConfigured] = useState<boolean>(false);
+
+  // Sync refresh state
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<string | null>(null);
+  const [lastSyncFailed, setLastSyncFailed] = useState<boolean>(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const saveSyncMeta = useCallback(
+    (timestamp: string | null, failed: boolean, errorMsg: string | null) => {
+      if (!user) return;
+      try {
+        localStorage.setItem(
+          `sync_status_${user.id}`,
+          JSON.stringify({
+            lastRefreshedAt: timestamp,
+            lastSyncFailed: failed,
+            syncError: errorMsg,
+          })
+        );
+      } catch {}
+    },
+    [user]
+  );
+
+  const fetchSyncStatus = useCallback(async () => {
+    if (!user) return;
+
+    // 1. Read cached status from localStorage for immediate display
+    try {
+      const saved = localStorage.getItem(`sync_status_${user.id}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.lastRefreshedAt) setLastRefreshedAt(parsed.lastRefreshedAt);
+        if (typeof parsed.lastSyncFailed === "boolean") setLastSyncFailed(parsed.lastSyncFailed);
+        if (parsed.syncError) setSyncError(parsed.syncError);
+      }
+    } catch {}
+
+    // 2. Fetch latest status from server
+    try {
+      const res = await fetch("/api/plaid/sync");
+      if (res.ok) {
+        const data = await res.json();
+        if (data.lastRefreshedAt) {
+          setLastRefreshedAt((prev) => {
+            if (!prev) return data.lastRefreshedAt;
+            return new Date(data.lastRefreshedAt).getTime() > new Date(prev).getTime()
+              ? data.lastRefreshedAt
+              : prev;
+          });
+        }
+        if (data.lastSyncStatus === "error") {
+          setLastSyncFailed(true);
+        }
+      }
+    } catch {}
+  }, [user]);
+
+  useEffect(() => {
+    fetchSyncStatus();
+  }, [fetchSyncStatus]);
 
   useEffect(() => {
     if (!user) {
@@ -52,15 +121,27 @@ export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
   const handleSync = async () => {
     try {
       setSyncing(true);
+      setSyncError(null);
       const res = await fetchWithPlaidAuth("/api/plaid/sync", { method: "POST" });
       const data = await res.json();
       if (res.ok) {
+        const refreshed = data.lastRefreshedAt || new Date().toISOString();
+        setLastRefreshedAt(refreshed);
+        setLastSyncFailed(false);
+        setSyncError(null);
+        saveSyncMeta(refreshed, false, null);
         onRefresh();
       } else {
         console.error("Sync error:", data.error);
+        setLastSyncFailed(true);
+        setSyncError(data.error || "Sync failed");
+        saveSyncMeta(lastRefreshedAt, true, data.error || "Sync failed");
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Sync failed", err);
+      setLastSyncFailed(true);
+      setSyncError(err?.message || "Sync failed");
+      saveSyncMeta(lastRefreshedAt, true, err?.message || "Sync failed");
     } finally {
       setSyncing(false);
     }
@@ -69,15 +150,56 @@ export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
   const handleSeed = async () => {
     try {
       setSeeding(true);
+      setSyncError(null);
       const res = await fetch("/api/seed", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        const refreshed = data.lastRefreshedAt || new Date().toISOString();
+        setLastRefreshedAt(refreshed);
+        setLastSyncFailed(false);
+        setSyncError(null);
+        saveSyncMeta(refreshed, false, null);
         onRefresh();
+      } else {
+        setLastSyncFailed(true);
+        setSyncError(data.error || "Seed failed");
+        saveSyncMeta(lastRefreshedAt, true, data.error || "Seed failed");
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Seed failed", err);
+      setLastSyncFailed(true);
+      setSyncError(err?.message || "Seed failed");
+      saveSyncMeta(lastRefreshedAt, true, err?.message || "Seed failed");
     } finally {
       setSeeding(false);
     }
+  };
+
+  const [isMoreThanOneWeekOld, setIsMoreThanOneWeekOld] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!lastRefreshedAt) {
+      setIsMoreThanOneWeekOld(true);
+      return;
+    }
+    const d = new Date(lastRefreshedAt);
+    if (isNaN(d.getTime())) {
+      setIsMoreThanOneWeekOld(true);
+      return;
+    }
+    const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+    setIsMoreThanOneWeekOld(Date.now() - d.getTime() > ONE_WEEK_MS);
+  }, [lastRefreshedAt]);
+
+  const formatRefreshDate = (isoStr: string | null): string => {
+    if (!isoStr) return "Never";
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return "Unknown";
+    return d.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
   };
 
   return (
@@ -97,13 +219,46 @@ export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
               </span>
             </div>
             <div className="flex items-center gap-2 mt-0.5 text-xs text-white/50">
-              <div className="flex items-center gap-1.5 font-mono">
-                <Database className="w-3.5 h-3.5 text-cyan-400" />
-                <span>DB:</span>
-                <span className="text-cyan-300 font-medium uppercase">
-                  PostgreSQL
+              <button
+                type="button"
+                onClick={handleSync}
+                disabled={syncing}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-mono transition-all cursor-pointer select-none active:scale-[0.98] ${
+                  lastSyncFailed
+                    ? "bg-rose-500/10 border-rose-500/30 text-rose-300 hover:bg-rose-500/20"
+                    : isMoreThanOneWeekOld
+                    ? "bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20"
+                    : "bg-white/5 border-white/10 text-white/70 hover:bg-white/10 hover:text-white"
+                } disabled:opacity-60`}
+                title={
+                  lastSyncFailed
+                    ? syncError || "Last sync failed. Click to retry."
+                    : isMoreThanOneWeekOld
+                    ? "Data is more than 1 week old. Click to sync."
+                    : lastRefreshedAt
+                    ? `Data refreshed on ${new Date(lastRefreshedAt).toLocaleString()}. Click to sync.`
+                    : "Data not yet refreshed. Click to sync."
+                }
+              >
+                {syncing ? (
+                  <RefreshCw className="w-3.5 h-3.5 text-cyan-400 animate-spin flex-shrink-0" />
+                ) : lastSyncFailed ? (
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
+                ) : isMoreThanOneWeekOld ? (
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5 text-cyan-400 flex-shrink-0" />
+                )}
+                <span>
+                  {syncing
+                    ? "Syncing..."
+                    : lastSyncFailed
+                    ? `Sync failed${lastRefreshedAt ? ` (${formatRefreshDate(lastRefreshedAt)})` : ""}`
+                    : lastRefreshedAt
+                    ? `Refreshed: ${formatRefreshDate(lastRefreshedAt)}`
+                    : "Never refreshed"}
                 </span>
-              </div>
+              </button>
               <span className="hidden sm:inline">•</span>
               <span className="hidden sm:inline">Real-time Financial Sync</span>
             </div>
