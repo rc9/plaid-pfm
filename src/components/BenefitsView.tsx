@@ -508,7 +508,7 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
                       </div>
                       {isPrevious && (
                         <div className="text-[10px] text-slate-400">
-                          {completedCyclesCount} of {cardBenefits.length} cycles maximized
+                          {completedCyclesCount} / {cardBenefits.length} maxed
                         </div>
                       )}
                     </div>
