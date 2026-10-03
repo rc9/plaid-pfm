@@ -162,6 +162,36 @@ test("Dashboard Helpers - getAccountDisplayName", async (t) => {
     assert.equal(getAccountDisplayName(acc2), "Savings");
   });
 
+  await t.test("filters down to standard alphabet and removes extra ascii symbols like ® and ™", () => {
+    assert.equal(
+      getAccountDisplayName({ official_name: "Platinum Card®" }),
+      "Platinum Card"
+    );
+    assert.equal(
+      getAccountDisplayName({ official_name: "Ultimate Rewards®" }),
+      "Ultimate Rewards"
+    );
+    assert.equal(
+      getAccountDisplayName({ official_name: "Chase Sapphire Preferred® Card" }),
+      "Chase Sapphire Preferred Card"
+    );
+  });
+
+  await t.test("includes and standardizes SM in account display name", () => {
+    assert.equal(
+      getAccountDisplayName({ official_name: "UnitedSM Explorer Card" }),
+      "United SM Explorer Card"
+    );
+    assert.equal(
+      getAccountDisplayName({ official_name: "United QuestSM Card" }),
+      "United Quest SM Card"
+    );
+    assert.equal(
+      getAccountDisplayName({ official_name: "United Club℠ Infinite Card" }),
+      "United Club SM Infinite Card"
+    );
+  });
+
   await t.test("returns empty string when account is null or undefined", () => {
     assert.equal(getAccountDisplayName(null), "");
     assert.equal(getAccountDisplayName(undefined), "");

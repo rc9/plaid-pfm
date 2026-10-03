@@ -7,16 +7,16 @@ import {
 } from './config';
 
 test('Benefits Config - normalizeCardName', async (t) => {
-  await t.test('strips attached SM / ℠ servicemarks and trims', () => {
-    assert.equal(normalizeCardName('UnitedSM Explorer Card'), 'united explorer card');
-    assert.equal(normalizeCardName('United QuestSM Card'), 'united quest card');
-    assert.equal(normalizeCardName('United Club℠ Infinite Card'), 'united club infinite card');
+  await t.test('includes SM in standard alphabet and spaces attached SM / ℠', () => {
+    assert.equal(normalizeCardName('UnitedSM Explorer Card'), 'united sm explorer card');
+    assert.equal(normalizeCardName('United QuestSM Card'), 'united quest sm card');
+    assert.equal(normalizeCardName('United Club℠ Infinite Card'), 'united club sm infinite card');
   });
 
-  await t.test('strips registered trademark ® and trade mark ™ symbols', () => {
+  await t.test('filters down to standard alphabet and removes extra ascii symbols like ® and ™', () => {
     assert.equal(normalizeCardName('Platinum Card®'), 'platinum card');
     assert.equal(normalizeCardName('Ultimate Rewards®'), 'ultimate rewards');
-    assert.equal(normalizeCardName('Chase Sapphire Preferred®'), 'chase sapphire preferred');
+    assert.equal(normalizeCardName('Chase Sapphire Preferred® Card'), 'chase sapphire preferred card');
   });
 
   await t.test('cleans punctuation, extra spaces, and special symbols', () => {
