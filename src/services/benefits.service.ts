@@ -1,0 +1,518 @@
+import {
+  DatabaseAdapter,
+  AccountBenefitStateRecord,
+} from "@/lib/db/types";
+import { db as defaultDb } from "@/lib/db";
+import { matchCardConfig } from "@/lib/benefits/config";
+import {
+  calculatePeriodWindow,
+  calculatePreviousPeriodWindows,
+  transactionMatchesCriteria,
+  shouldReloadBenefitsForAccount,
+  BenefitStateTimestamp,
+  LatestTransactionTimestamp,
+} from "@/lib/benefits/evaluator";
+import {
+  EvaluatedBenefit,
+  EvaluatedCardBenefits,
+  BenefitsDashboardData,
+} from "@/lib/benefits/types";
+import { getCategoryMeta } from "@/lib/categories";
+
+export class BenefitsService {
+  constructor(private readonly db: DatabaseAdapter = defaultDb) {}
+
+  /**
+   * Evaluates credit card benefits for a single account and persists results into DB.
+   */
+  async evaluateAccountBenefits(
+    account: {
+      id: string;
+      name: string;
+      officialName?: string | null;
+      createdAt: Date | string;
+    },
+    now: Date = new Date()
+  ): Promise<void> {
+    const cardConfig = matchCardConfig(account.name, account.officialName);
+    if (!cardConfig || cardConfig.benefits.length === 0) {
+      return;
+    }
+
+    const accountCreatedAt =
+      account.createdAt instanceof Date ? account.createdAt : new Date(account.createdAt);
+
+    for (const rule of cardConfig.benefits) {
+      let effectiveCreatedAt = accountCreatedAt;
+      if (rule.period === "one_time") {
+        const earliestTx = await this.db.getEarliestTransactionForAccount(account.id);
+        if (earliestTx?.date) {
+          const txDate = new Date(`${earliestTx.date}T00:00:00Z`);
+          if (txDate.getTime() < effectiveCreatedAt.getTime()) {
+            effectiveCreatedAt = txDate;
+          }
+        }
+      }
+
+      const currentWindow = calculatePeriodWindow(rule, effectiveCreatedAt, now);
+
+      // Fetch existing state from DB
+      const existingState = await this.db.getAccountBenefitState(account.id, rule.id);
+
+      let periodStart = currentWindow.periodStart;
+      let periodEnd = currentWindow.periodEnd;
+
+      if (existingState) {
+        const existingStart = new Date(existingState.period_start);
+        const existingEnd = new Date(existingState.period_end);
+        const isPeriodStillActive =
+          now.getTime() >= existingStart.getTime() && now.getTime() <= existingEnd.getTime();
+
+        if (rule.period === "one_time" || isPeriodStillActive) {
+          periodStart = existingStart;
+          periodEnd = existingEnd;
+        }
+      }
+
+      const startIsoDate = periodStart.toISOString().split("T")[0];
+      const endIsoDate = periodEnd.toISOString().split("T")[0];
+
+      // Query candidate transactions within the active period
+      const periodTxs = await this.db.getTransactionsForAccount(account.id, {
+        startDate: startIsoDate,
+        endDate: endIsoDate,
+        orderByDate: "asc",
+      });
+
+      let totalSpent = 0;
+      let maxDate: string | null = null;
+
+      for (const tx of periodTxs) {
+        const highLevelCat = getCategoryMeta(tx.category || tx.category_detailed).highLevelCategory;
+        const matches = transactionMatchesCriteria(
+          {
+            name: tx.name,
+            merchantName: tx.merchant_name,
+            category: tx.category,
+            categoryDetailed: tx.category_detailed,
+            highLevelCategory: highLevelCat,
+          },
+          rule.criteria
+        );
+
+        if (matches) {
+          totalSpent += tx.amount;
+          if (!maxDate || tx.date > maxDate) {
+            maxDate = tx.date;
+          }
+        }
+      }
+
+      totalSpent = Math.max(0, totalSpent);
+
+      // Persist state to DB
+      await this.db.upsertAccountBenefitState({
+        account_id: account.id,
+        benefit_id: rule.id,
+        period_start: periodStart,
+        period_end: periodEnd,
+        spent_amount: totalSpent,
+        last_transaction_date_applied: maxDate,
+      });
+    }
+  }
+
+  /**
+   * Evaluates benefits for all credit card accounts belonging to a user.
+   */
+  async evaluateAllUserBenefits(userId: string, now: Date = new Date()): Promise<void> {
+    const allAccounts = await this.db.getAccounts({ userId });
+    const creditAccounts = allAccounts.filter((a) => {
+      const type = (a.type || "").toLowerCase();
+      const subtype = (a.subtype || "").toLowerCase();
+      return type === "credit" || subtype === "credit card";
+    });
+
+    for (const acc of creditAccounts) {
+      await this.evaluateAccountBenefits(
+        {
+          id: acc.id,
+          name: acc.name,
+          officialName: acc.official_name,
+          createdAt: acc.created_at,
+        },
+        now
+      );
+    }
+  }
+
+  /**
+   * Checks whether any credit card accounts for a user need benefits reloading.
+   * Compares the benefit update timestamp to the latest account transaction.
+   */
+  async checkUserBenefitsNeedReload(
+    userId: string,
+    now: Date = new Date()
+  ): Promise<{
+    shouldReload: boolean;
+    accountsToReload: Array<{ id: string; name: string }>;
+  }> {
+    const allAccounts = await this.db.getAccounts({ userId });
+    const creditAccounts = allAccounts.filter((a) => {
+      const type = (a.type || "").toLowerCase();
+      const subtype = (a.subtype || "").toLowerCase();
+      return type === "credit" || subtype === "credit card";
+    });
+
+    const accountsToReload: Array<{ id: string; name: string }> = [];
+
+    for (const acc of creditAccounts) {
+      const cardConfig = matchCardConfig(acc.name, acc.official_name);
+      if (!cardConfig) continue;
+
+      const states = await this.db.getAccountBenefitStates(acc.id);
+      const latestTx = await this.db.getLatestTransactionForAccount(acc.id);
+
+      const benefitStateTimestamps: BenefitStateTimestamp[] = states.map((s) => ({
+        updatedAt: s.updated_at,
+        lastTransactionDateApplied: s.last_transaction_date_applied,
+        periodEnd: s.period_end,
+      }));
+
+      const latestTxTimestamp: LatestTransactionTimestamp | null = latestTx
+        ? {
+            updatedAt: latestTx.updated_at,
+            createdAt: latestTx.created_at,
+            date: latestTx.date,
+          }
+        : null;
+
+      const needsReload = shouldReloadBenefitsForAccount(
+        benefitStateTimestamps,
+        latestTxTimestamp,
+        now
+      );
+
+      if (needsReload) {
+        accountsToReload.push({ id: acc.id, name: acc.name });
+      }
+    }
+
+    return {
+      shouldReload: accountsToReload.length > 0,
+      accountsToReload,
+    };
+  }
+
+  /**
+   * Checks if benefits should be reloaded and runs evaluation when required.
+   */
+  async checkAndReloadUserBenefits(
+    userId: string,
+    now: Date = new Date()
+  ): Promise<{
+    checked: boolean;
+    reloaded: boolean;
+    reloadedAccountIds: string[];
+  }> {
+    const { shouldReload, accountsToReload } = await this.checkUserBenefitsNeedReload(userId, now);
+    if (shouldReload) {
+      await this.evaluateAllUserBenefits(userId, now);
+      return {
+        checked: true,
+        reloaded: true,
+        reloadedAccountIds: accountsToReload.map((a) => a.id),
+      };
+    }
+    return {
+      checked: true,
+      reloaded: false,
+      reloadedAccountIds: [],
+    };
+  }
+
+  /**
+   * Loads evaluated card benefits for the dashboard UI, formatted to whole dollars.
+   */
+  async getEvaluatedBenefitsDashboard(
+    userId: string,
+    now: Date = new Date()
+  ): Promise<BenefitsDashboardData> {
+    const allAccounts = await this.db.getAccounts({ userId });
+    const creditAccounts = allAccounts
+      .filter((a) => {
+        const type = (a.type || "").toLowerCase();
+        const subtype = (a.subtype || "").toLowerCase();
+        return type === "credit" || subtype === "credit card";
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const allBenefitStates = await this.db.getAccountBenefitStatesByUser(userId);
+    const statesByAccount = new Map<string, AccountBenefitStateRecord[]>();
+    for (const state of allBenefitStates) {
+      const list = statesByAccount.get(state.account_id) || [];
+      list.push(state);
+      statesByAccount.set(state.account_id, list);
+    }
+
+    const evaluatedCards: EvaluatedCardBenefits[] = [];
+
+    let grandTotalRealized = 0;
+    let grandTotalTarget = 0;
+    let grandTotalPreviousRealized = 0;
+    let grandTotalPreviousTarget = 0;
+    let previousCompletedCount = 0;
+    let activePerksCount = 0;
+    let completedPerksCount = 0;
+    let expiringThisMonthCount = 0;
+    let latestSyncDate: string | null = null;
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+    for (const acc of creditAccounts) {
+      const cardConfig = matchCardConfig(acc.name, acc.official_name);
+      if (!cardConfig) continue;
+
+      const cardStates = statesByAccount.get(acc.id) || [];
+      const stateMap = new Map(cardStates.map((s) => [s.benefit_id, s]));
+
+      // Load transactions for this account for evaluating historical previous periods
+      const accountTxs = await this.db.getTransactionsForAccount(acc.id, {
+        orderByDate: "asc",
+      });
+
+      const earliestTxDate =
+        accountTxs.length > 0 ? new Date(`${accountTxs[0].date}T00:00:00Z`) : null;
+      const accountCreatedAt =
+        acc.created_at ? new Date(acc.created_at) : new Date();
+      const effectiveStartDate = earliestTxDate || accountCreatedAt;
+
+      const evaluatedBenefits: EvaluatedBenefit[] = [];
+      const previousBenefits: EvaluatedBenefit[] = [];
+
+      let cardRealized = 0;
+      let cardLimit = 0;
+
+      for (const rule of cardConfig.benefits) {
+        const state = stateMap.get(rule.id);
+        const spentRaw = state?.spent_amount ?? 0;
+        const window = state
+          ? { periodStart: new Date(state.period_start), periodEnd: new Date(state.period_end) }
+          : calculatePeriodWindow(rule, effectiveStartDate, now);
+
+        if (
+          state?.last_transaction_date_applied &&
+          (!latestSyncDate || state.last_transaction_date_applied > latestSyncDate)
+        ) {
+          latestSyncDate = state.last_transaction_date_applied;
+        }
+
+        // Round to whole dollars
+        const limitRounded = Math.round(rule.limit);
+        const spentAmountRounded = Math.round(spentRaw);
+        const remainingAmountRounded = Math.max(0, limitRounded - spentAmountRounded);
+        const percentage = Math.min(100, Math.round((spentRaw / rule.limit) * 100));
+
+        const isCompleted = spentRaw >= rule.limit;
+        const isExpired = now.getTime() > window.periodEnd.getTime();
+        const status = isCompleted ? "completed" : isExpired ? "expired" : "active";
+
+        const msRemaining = Math.max(0, window.periodEnd.getTime() - now.getTime());
+        const daysRemaining = Math.ceil(msRemaining / (1000 * 60 * 60 * 24));
+
+        if (daysRemaining <= 30 && status === "active") {
+          expiringThisMonthCount++;
+        }
+
+        if (status === "completed") {
+          completedPerksCount++;
+        } else if (status === "active") {
+          activePerksCount++;
+        }
+
+        let dailyPaceNeededRounded: number | undefined;
+        if (rule.type === "signup_bonus" && status === "active" && daysRemaining > 0) {
+          dailyPaceNeededRounded = Math.ceil(remainingAmountRounded / daysRemaining);
+        }
+
+        const realizedTowardLimit = Math.min(spentAmountRounded, limitRounded);
+        cardRealized += realizedTowardLimit;
+        cardLimit += limitRounded;
+
+        let periodLabel: string | undefined;
+        if (rule.period === "monthly") {
+          periodLabel = `${monthNames[window.periodStart.getUTCMonth()]} ${window.periodStart.getUTCFullYear()}`;
+        } else if (rule.period === "quarterly") {
+          periodLabel = `Q${Math.floor(window.periodStart.getUTCMonth() / 3) + 1} ${window.periodStart.getUTCFullYear()}`;
+        } else if (rule.period === "semiannually") {
+          const hNum = window.periodStart.getUTCMonth() < 6 ? 1 : 2;
+          periodLabel = `H${hNum} ${window.periodStart.getUTCFullYear()} (${hNum === 1 ? "Jan–Jun" : "Jul–Dec"})`;
+        } else if (rule.period === "yearly") {
+          periodLabel = `${window.periodStart.getUTCFullYear()}`;
+        } else if (rule.period === "one_time") {
+          periodLabel = "Welcome Offer";
+        }
+
+        evaluatedBenefits.push({
+          rule,
+          spentAmount: spentRaw,
+          spentAmountRounded,
+          limitRounded,
+          remainingAmountRounded,
+          percentage,
+          status,
+          periodStart: window.periodStart.toISOString(),
+          periodEnd: window.periodEnd.toISOString(),
+          periodLabel,
+          daysRemaining,
+          isOneTime: rule.period === "one_time",
+          dailyPaceNeededRounded,
+          lastTransactionDateApplied: state?.last_transaction_date_applied || null,
+        });
+
+        // Calculate Previous / Historical Benefit Cycles
+        const previousWindows = calculatePreviousPeriodWindows(rule, effectiveStartDate, now);
+        for (const pw of previousWindows) {
+          const startIso = pw.periodStart.toISOString().split("T")[0];
+          const endIso = pw.periodEnd.toISOString().split("T")[0];
+
+          let prevSpentRaw = 0;
+          let prevLastTxDate: string | null = null;
+          for (const tx of accountTxs) {
+            if (tx.date >= startIso && tx.date <= endIso) {
+              const highLevelCat = getCategoryMeta(tx.category || tx.category_detailed).highLevelCategory;
+              const matches = transactionMatchesCriteria(
+                {
+                  name: tx.name,
+                  merchantName: tx.merchant_name,
+                  category: tx.category,
+                  categoryDetailed: tx.category_detailed,
+                  highLevelCategory: highLevelCat,
+                },
+                rule.criteria
+              );
+              if (matches) {
+                prevSpentRaw += tx.amount;
+                if (!prevLastTxDate || tx.date > prevLastTxDate) {
+                  prevLastTxDate = tx.date;
+                }
+              }
+            }
+          }
+
+          const prevSpent = Math.max(0, prevSpentRaw);
+          const prevLimitRounded = Math.round(rule.limit);
+          const prevSpentRounded = Math.round(prevSpent);
+          const prevRemainingRounded = Math.max(0, prevLimitRounded - prevSpentRounded);
+          const prevPercentage = Math.min(100, Math.round((prevSpent / rule.limit) * 100));
+          const prevIsCompleted = prevSpent >= rule.limit;
+          const prevStatus: "completed" | "expired" = prevIsCompleted ? "completed" : "expired";
+
+          previousBenefits.push({
+            rule,
+            spentAmount: prevSpent,
+            spentAmountRounded: prevSpentRounded,
+            limitRounded: prevLimitRounded,
+            remainingAmountRounded: prevRemainingRounded,
+            percentage: prevPercentage,
+            status: prevStatus,
+            periodStart: pw.periodStart.toISOString(),
+            periodEnd: pw.periodEnd.toISOString(),
+            periodLabel: pw.periodLabel,
+            daysRemaining: 0,
+            isOneTime: rule.period === "one_time",
+            lastTransactionDateApplied: prevLastTxDate,
+          });
+        }
+
+        // Check if one_time signup bonus was completed early
+        if (rule.period === "one_time") {
+          const isAlreadyInPrevious = previousWindows.some((pw) => pw.periodLabel === "Welcome Offer");
+          if (!isAlreadyInPrevious && spentRaw >= rule.limit) {
+            previousBenefits.push({
+              rule,
+              spentAmount: spentRaw,
+              spentAmountRounded: Math.round(spentRaw),
+              limitRounded: Math.round(rule.limit),
+              remainingAmountRounded: 0,
+              percentage: 100,
+              status: "completed",
+              periodStart: (state ? new Date(state.period_start) : effectiveStartDate).toISOString(),
+              periodEnd: (state ? new Date(state.period_end) : now).toISOString(),
+              periodLabel: "Welcome Offer",
+              daysRemaining: 0,
+              isOneTime: true,
+              lastTransactionDateApplied: state?.last_transaction_date_applied || null,
+            });
+          }
+        }
+      }
+
+      // Sort previous benefits: most recent periodEnd first, then alphabetical by name
+      previousBenefits.sort((a, b) => {
+        const timeDiff = new Date(b.periodEnd).getTime() - new Date(a.periodEnd).getTime();
+        if (timeDiff !== 0) return timeDiff;
+        return a.rule.name.localeCompare(b.rule.name);
+      });
+
+      for (const pb of previousBenefits) {
+        grandTotalPreviousRealized += Math.min(pb.spentAmountRounded, pb.limitRounded);
+        grandTotalPreviousTarget += pb.limitRounded;
+        if (pb.status === "completed") {
+          previousCompletedCount++;
+        }
+      }
+
+      grandTotalRealized += cardRealized;
+      grandTotalTarget += cardLimit;
+
+      evaluatedCards.push({
+        account: {
+          id: acc.id,
+          name: acc.name,
+          officialName: acc.official_name,
+          mask: acc.mask,
+          colorGradient: acc.color_gradient || cardConfig.cardGradient || null,
+        },
+        cardConfig,
+        benefits: evaluatedBenefits,
+        previousBenefits,
+        totalRealizedRounded: cardRealized,
+        totalLimitRounded: cardLimit,
+      });
+    }
+
+    const realizedPercentage =
+      grandTotalTarget > 0 ? Math.min(100, Math.round((grandTotalRealized / grandTotalTarget) * 100)) : 0;
+
+    return {
+      totalRealizedRounded: grandTotalRealized,
+      totalTargetRounded: grandTotalTarget,
+      realizedPercentage,
+      activePerksCount,
+      completedPerksCount,
+      expiringThisMonthCount,
+      cards: evaluatedCards,
+      lastSyncedAt: latestSyncDate,
+      totalPreviousRealizedRounded: grandTotalPreviousRealized,
+      totalPreviousTargetRounded: grandTotalPreviousTarget,
+      previousCompletedCount,
+    };
+  }
+}
+
+export const benefitsService = new BenefitsService();
+
+export const checkAndReloadUserBenefits = (userId: string, now?: Date) =>
+  benefitsService.checkAndReloadUserBenefits(userId, now);
+
+export const checkUserBenefitsNeedReload = (userId: string, now?: Date) =>
+  benefitsService.checkUserBenefitsNeedReload(userId, now);
+
+export const evaluateAllUserBenefits = (userId: string, now?: Date) =>
+  benefitsService.evaluateAllUserBenefits(userId, now);
+
+export const evaluateAndSaveUserBenefits = (userId: string, now?: Date) =>
+  benefitsService.evaluateAllUserBenefits(userId, now);
+
+export const getEvaluatedBenefitsDashboard = (userId: string, now?: Date) =>
+  benefitsService.getEvaluatedBenefitsDashboard(userId, now);

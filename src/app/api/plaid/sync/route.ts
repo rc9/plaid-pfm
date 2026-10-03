@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { syncPlaidTransactions, fetchPlaidAccounts, getPlaidCredentialsFromRequest } from "@/lib/plaid";
 import { db } from "@/lib/db";
 import { Transaction } from "@/lib/db/types";
+import { benefitsService } from "@/services";
 import { requireAuth } from "@/lib/auth/session";
 import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 
@@ -68,7 +69,7 @@ export async function POST(req: NextRequest) {
       // Always compare the benefit update timestamp to the latest account transaction.
       let benefitsCheck = { checked: true, reloaded: false, reloadedAccountIds: [] as string[] };
       try {
-        benefitsCheck = await db.checkAndReloadUserBenefits(user.id);
+        benefitsCheck = await benefitsService.checkAndReloadUserBenefits(user.id);
       } catch (err: any) {
         console.error("Error checking/reloading benefits when no links to sync:", err?.message);
       }
@@ -159,7 +160,7 @@ export async function POST(req: NextRequest) {
     // Always compare the benefit update timestamp to the latest account transaction.
     let benefitsCheck = { checked: true, reloaded: false, reloadedAccountIds: [] as string[] };
     try {
-      benefitsCheck = await db.checkAndReloadUserBenefits(user.id);
+      benefitsCheck = await benefitsService.checkAndReloadUserBenefits(user.id);
     } catch (err: any) {
       console.error("Error checking/reloading benefits after Plaid sync:", err?.message);
     }

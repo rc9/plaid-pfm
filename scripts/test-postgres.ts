@@ -8,9 +8,8 @@ import { matchCardConfig, PRIORITIZED_CARD_CONFIGS } from "../src/lib/benefits/c
 import {
   calculatePeriodWindow,
   transactionMatchesCriteria,
-  evaluateAccountBenefits,
-  getEvaluatedBenefitsDashboard,
 } from "../src/lib/benefits/evaluator";
+import { BenefitsService } from "../src/services";
 
 const TEST_DATABASE_URL =
   process.env.POSTGRES_URL ||
@@ -568,11 +567,12 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       },
     ]);
 
-    // Run evaluation
-    await adapter.evaluateAndSaveUserBenefits(benefitsUser.id);
+    // Run evaluation via service layer
+    const benefitsService = new BenefitsService(adapter);
+    await benefitsService.evaluateAllUserBenefits(benefitsUser.id);
 
     // Verify dashboard data with whole dollar rounding
-    const dash = await adapter.getEvaluatedBenefitsDashboard(benefitsUser.id);
+    const dash = await benefitsService.getEvaluatedBenefitsDashboard(benefitsUser.id);
     assert.ok(dash.cards.length >= 1);
     const cardData = dash.cards.find((c) => c.account.id === questAccId);
     assert.ok(cardData);
@@ -612,8 +612,8 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       },
     ]);
 
-    await adapter.evaluateAndSaveUserBenefits(benefitsUser.id);
-    const dash2 = await adapter.getEvaluatedBenefitsDashboard(benefitsUser.id);
+    await benefitsService.evaluateAllUserBenefits(benefitsUser.id);
+    const dash2 = await benefitsService.getEvaluatedBenefitsDashboard(benefitsUser.id);
     const cardData2 = dash2.cards.find((c) => c.account.id === questAccId);
     const pqpBenefit2 = cardData2?.benefits.find((b) => b.rule.id === "quest_pqp_bonus");
 
@@ -656,7 +656,8 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.equal(platAcc?.current_balance, 1842.67);
     assert.equal(goldAcc?.current_balance, 967.21);
 
-    const dash = await adapter.getEvaluatedBenefitsDashboard(ovrUser.id);
+    const benefitsService = new BenefitsService(adapter);
+    const dash = await benefitsService.getEvaluatedBenefitsDashboard(ovrUser.id);
     assert.equal(dash.cards.length, 2);
 
     const platCard = dash.cards.find((c) => c.account.mask === "1001");
