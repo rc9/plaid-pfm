@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import { PlaidLinkButton } from "./PlaidLinkButton";
 import { PlaidSetupDialog } from "./PlaidSetupDialog";
 import { AuthDialog } from "./AuthDialog";
@@ -16,12 +16,12 @@ import {
   Fingerprint,
 } from "lucide-react";
 import {
-  fetchWithPlaidAuth,
   isPlaidConfiguredLocally,
   checkServerPlaidConfig,
   getClientPlaidConfig,
   PLAID_CONFIG_EVENT,
 } from "@/lib/client-plaid";
+import { usePlaidSync, useSeedDemo } from "@/hooks";
 
 interface HeaderProps {
   onRefresh: () => void;
@@ -30,71 +30,21 @@ interface HeaderProps {
 
 export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
   const { user } = useAuth();
-  const [syncing, setSyncing] = useState(false);
-  const [seeding, setSeeding] = useState(false);
   const [isPlaidDialogOpen, setIsPlaidDialogOpen] = useState(false);
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
   const [isConfigured, setIsConfigured] = useState<boolean>(false);
 
-  // Sync refresh state
-  const [lastRefreshedAt, setLastRefreshedAt] = useState<string | null>(null);
-  const [lastSyncFailed, setLastSyncFailed] = useState<boolean>(false);
-  const [syncError, setSyncError] = useState<string | null>(null);
+  const {
+    syncing,
+    lastRefreshedAt,
+    lastSyncFailed,
+    syncError,
+    isMoreThanOneWeekOld,
+    formatRefreshDate,
+    syncAccounts: handleSync,
+  } = usePlaidSync({ onRefresh });
 
-  const saveSyncMeta = useCallback(
-    (timestamp: string | null, failed: boolean, errorMsg: string | null) => {
-      if (!user) return;
-      try {
-        localStorage.setItem(
-          `sync_status_${user.id}`,
-          JSON.stringify({
-            lastRefreshedAt: timestamp,
-            lastSyncFailed: failed,
-            syncError: errorMsg,
-          })
-        );
-      } catch {}
-    },
-    [user]
-  );
-
-  const fetchSyncStatus = useCallback(async () => {
-    if (!user) return;
-
-    // 1. Read cached status from localStorage for immediate display
-    try {
-      const saved = localStorage.getItem(`sync_status_${user.id}`);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.lastRefreshedAt) setLastRefreshedAt(parsed.lastRefreshedAt);
-        if (typeof parsed.lastSyncFailed === "boolean") setLastSyncFailed(parsed.lastSyncFailed);
-        if (parsed.syncError) setSyncError(parsed.syncError);
-      }
-    } catch {}
-
-    // 2. Fetch latest status from server
-    try {
-      const res = await fetch("/api/plaid/sync");
-      if (res.ok) {
-        const data = await res.json();
-        if (data.lastRefreshedAt) {
-          setLastRefreshedAt((prev) => {
-            if (!prev) return data.lastRefreshedAt;
-            return new Date(data.lastRefreshedAt).getTime() > new Date(prev).getTime()
-              ? data.lastRefreshedAt
-              : prev;
-          });
-        }
-        if (data.lastSyncStatus === "error") {
-          setLastSyncFailed(true);
-        }
-      }
-    } catch {}
-  }, [user]);
-
-  useEffect(() => {
-    fetchSyncStatus();
-  }, [fetchSyncStatus]);
+  const { seeding, seedDemoData: handleSeed } = useSeedDemo({ onRefresh });
 
   useEffect(() => {
     if (!user) {
@@ -117,96 +67,6 @@ export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
     window.addEventListener(PLAID_CONFIG_EVENT, handleChange);
     return () => window.removeEventListener(PLAID_CONFIG_EVENT, handleChange);
   }, [user]);
-
-  const handleSync = async () => {
-    try {
-      setSyncing(true);
-      setSyncError(null);
-      const res = await fetchWithPlaidAuth("/api/plaid/sync", { method: "POST" });
-      const data = await res.json();
-      if (res.ok) {
-        const refreshed = data.lastRefreshedAt || new Date().toISOString();
-        setLastRefreshedAt(refreshed);
-        setLastSyncFailed(false);
-        setSyncError(null);
-        saveSyncMeta(refreshed, false, null);
-        onRefresh();
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("app:sync-complete", { detail: data }));
-        }
-      } else {
-        console.error("Sync error:", data.error);
-        setLastSyncFailed(true);
-        setSyncError(data.error || "Sync failed");
-        saveSyncMeta(lastRefreshedAt, true, data.error || "Sync failed");
-      }
-    } catch (err: any) {
-      console.error("Sync failed", err);
-      setLastSyncFailed(true);
-      setSyncError(err?.message || "Sync failed");
-      saveSyncMeta(lastRefreshedAt, true, err?.message || "Sync failed");
-    } finally {
-      setSyncing(false);
-    }
-  };
-
-  const handleSeed = async () => {
-    try {
-      setSeeding(true);
-      setSyncError(null);
-      const res = await fetch("/api/seed", { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
-        const refreshed = data.lastRefreshedAt || new Date().toISOString();
-        setLastRefreshedAt(refreshed);
-        setLastSyncFailed(false);
-        setSyncError(null);
-        saveSyncMeta(refreshed, false, null);
-        onRefresh();
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("app:sync-complete", { detail: data }));
-        }
-      } else {
-        setLastSyncFailed(true);
-        setSyncError(data.error || "Seed failed");
-        saveSyncMeta(lastRefreshedAt, true, data.error || "Seed failed");
-      }
-    } catch (err: any) {
-      console.error("Seed failed", err);
-      setLastSyncFailed(true);
-      setSyncError(err?.message || "Seed failed");
-      saveSyncMeta(lastRefreshedAt, true, err?.message || "Seed failed");
-    } finally {
-      setSeeding(false);
-    }
-  };
-
-  const [isMoreThanOneWeekOld, setIsMoreThanOneWeekOld] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (!lastRefreshedAt) {
-      setIsMoreThanOneWeekOld(true);
-      return;
-    }
-    const d = new Date(lastRefreshedAt);
-    if (isNaN(d.getTime())) {
-      setIsMoreThanOneWeekOld(true);
-      return;
-    }
-    const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-    setIsMoreThanOneWeekOld(Date.now() - d.getTime() > ONE_WEEK_MS);
-  }, [lastRefreshedAt]);
-
-  const formatRefreshDate = (isoStr: string | null): string => {
-    if (!isoStr) return "Never";
-    const d = new Date(isoStr);
-    if (isNaN(d.getTime())) return "Unknown";
-    return d.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  };
 
   return (
     <>

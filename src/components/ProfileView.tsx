@@ -5,12 +5,12 @@ import { useAuth } from "@/context/AuthContext";
 import { PlaidLinkButton } from "./PlaidLinkButton";
 import { PlaidSetupDialog } from "./PlaidSetupDialog";
 import {
-  fetchWithPlaidAuth,
   isPlaidConfiguredLocally,
   checkServerPlaidConfig,
   getClientPlaidConfig,
   PLAID_CONFIG_EVENT,
 } from "@/lib/client-plaid";
+import { usePlaidSync, useSeedDemo } from "@/hooks";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import {
   User as UserIcon,
@@ -58,8 +58,6 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
   // Dialog & Action states
   const [isPlaidDialogOpen, setIsPlaidDialogOpen] = useState(false);
   const [isConfigured, setIsConfigured] = useState<boolean>(false);
-  const [syncing, setSyncing] = useState(false);
-  const [seeding, setSeeding] = useState(false);
 
   // Passkey management states
   const [passkeys, setPasskeys] = useState<SavedPasskey[]>([]);
@@ -112,52 +110,26 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
     fetchPasskeys();
   }, [fetchPasskeys]);
 
-  // Handle Sync
+  const { syncing, syncAccounts } = usePlaidSync({
+    onRefresh,
+    onSuccess: () => setStatusMsg({ type: "success", text: "Successfully synced latest financial data!" }),
+    onError: (err) => setStatusMsg({ type: "error", text: err || "Sync failed. Check Plaid credentials." }),
+  });
+
+  const { seeding, seedDemoData } = useSeedDemo({
+    onRefresh,
+    onSuccess: () => setStatusMsg({ type: "success", text: "Sample financial data seeded successfully!" }),
+    onError: (err) => setStatusMsg({ type: "error", text: err || "Failed to seed demo data." }),
+  });
+
   const handleSync = async () => {
-    try {
-      setSyncing(true);
-      setStatusMsg(null);
-      const res = await fetchWithPlaidAuth("/api/plaid/sync", { method: "POST" });
-      const data = await res.json();
-      if (res.ok) {
-        setStatusMsg({ type: "success", text: "Successfully synced latest financial data!" });
-        onRefresh();
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("app:sync-complete", { detail: data }));
-        }
-      } else {
-        setStatusMsg({ type: "error", text: data.error || "Sync failed. Check Plaid credentials." });
-      }
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Sync failed";
-      setStatusMsg({ type: "error", text: message });
-    } finally {
-      setSyncing(false);
-    }
+    setStatusMsg(null);
+    await syncAccounts();
   };
 
-  // Handle Seed Demo Data
   const handleSeed = async () => {
-    try {
-      setSeeding(true);
-      setStatusMsg(null);
-      const res = await fetch("/api/seed", { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
-        setStatusMsg({ type: "success", text: "Sample financial data seeded successfully!" });
-        onRefresh();
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("app:sync-complete", { detail: data }));
-        }
-      } else {
-        setStatusMsg({ type: "error", text: "Failed to seed demo data." });
-      }
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Seed failed";
-      setStatusMsg({ type: "error", text: message });
-    } finally {
-      setSeeding(false);
-    }
+    setStatusMsg(null);
+    await seedDemoData();
   };
 
   // Handle Register Passkey
