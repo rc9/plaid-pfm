@@ -32,6 +32,7 @@ import { CashflowBreakdownData } from "@/lib/db/types";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
 import { formatCurrency } from "@/lib/format";
+import { getAccountDisplayName } from "@/lib/dashboard-helpers";
 import { TabHeader } from "./TabHeader";
 import { SlidingToggle } from "./SlidingToggle";
 
@@ -179,7 +180,9 @@ export function CashflowBreakdown({
     if (!data || selectedAccountIds.length === 0) return "All Accounts";
     if (selectedAccountIds.length === 1) {
       const acc = data.accounts.find((a) => a.id === selectedAccountIds[0]);
-      return acc ? `${acc.name}${acc.mask ? ` (*${acc.mask})` : ""}` : "1 Account";
+      return acc
+        ? `${getAccountDisplayName(acc)}${acc.mask ? ` (*${acc.mask})` : ""}`
+        : "1 Account";
     }
     return `${selectedAccountIds.length} Accounts`;
   }, [data, selectedAccountIds]);
@@ -962,8 +965,8 @@ export function CashflowBreakdown({
                         ) : (
                           <Circle className="w-4 h-4 text-slate-600 flex-shrink-0" />
                         )}
-                        <span className="truncate">
-                          {acc.name} {acc.mask ? `(*${acc.mask})` : ""}
+                        <span className="truncate" title={getAccountDisplayName(acc)}>
+                          {getAccountDisplayName(acc)} {acc.mask ? `(*${acc.mask})` : ""}
                         </span>
                       </div>
                       <span className="text-xs font-semibold text-slate-300 ml-2">

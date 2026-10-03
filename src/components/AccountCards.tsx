@@ -3,6 +3,7 @@
 import React from "react";
 import { Account } from "@/lib/db/types";
 import { formatCurrency } from "@/lib/format";
+import { getAccountDisplayName } from "@/lib/dashboard-helpers";
 import { Layers, CreditCard, TrendingUp, Home, Wallet } from "lucide-react";
 
 export type AccountTypeFilter = "all" | "depository" | "investment" | "credit" | "loan";
@@ -92,7 +93,8 @@ export function AccountCards({
       return a.limit_amount ? `Limit ${formatCurrency(a.limit_amount)}` : "No Preset Limit";
     }
     if (type === "loan") {
-      if (subtype.includes("mortgage") || a.name.toLowerCase().includes("mortgage")) {
+      const accName = getAccountDisplayName(a).toLowerCase();
+      if (subtype.includes("mortgage") || accName.includes("mortgage")) {
         return "30-Yr Fixed • Mortgage";
       }
       if (subtype.includes("student")) return "Student Loan Debt";
@@ -226,8 +228,11 @@ export function AccountCards({
               <div className="absolute inset-0 bg-black/20 pointer-events-none" />
 
               <div className="relative z-10 h-6 flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-white drop-shadow-sm truncate max-w-[115px]">
-                  {account.name}
+                <span
+                  className="text-[11px] font-bold uppercase tracking-wider text-white drop-shadow-sm truncate max-w-[120px] sm:max-w-[130px]"
+                  title={getAccountDisplayName(account)}
+                >
+                  {getAccountDisplayName(account)}
                 </span>
                 <span className="h-5 px-1.5 rounded-md bg-black/30 backdrop-blur-sm flex items-center text-[10px] font-mono font-semibold text-white/90">
                   {account.mask ? `••${account.mask}` : account.type.slice(0, 4).toUpperCase()}

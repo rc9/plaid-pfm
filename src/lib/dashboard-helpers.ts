@@ -1,0 +1,150 @@
+import { AccountTypeFilter } from "@/components/AccountCards";
+
+export interface TransactionFilterState {
+  selectedAccountType: AccountTypeFilter;
+  selectedAccountId: string;
+  searchQuery: string;
+  categoryFilter: string;
+  typeFilter: "all" | "expense" | "income";
+  sortBy: "date" | "amount" | "name";
+  sortOrder: "asc" | "desc";
+}
+
+export const DEFAULT_TRANSACTION_FILTERS: TransactionFilterState = {
+  selectedAccountType: "all",
+  selectedAccountId: "all",
+  searchQuery: "",
+  categoryFilter: "all",
+  typeFilter: "all",
+  sortBy: "date",
+  sortOrder: "desc",
+};
+
+/**
+ * Builds URLSearchParams for the /api/stats endpoint.
+ */
+export function buildStatsQueryParams(params: {
+  accountId?: string;
+  accountType?: string;
+}): URLSearchParams {
+  const searchParams = new URLSearchParams();
+  if (params.accountId && params.accountId !== "all") {
+    searchParams.set("accountId", params.accountId);
+  }
+  if (params.accountType && params.accountType !== "all") {
+    searchParams.set("accountType", params.accountType);
+  }
+  return searchParams;
+}
+
+/**
+ * Builds URLSearchParams for the /api/transactions endpoint.
+ */
+export function buildTransactionsQueryParams(params: {
+  accountId?: string;
+  accountType?: string;
+  searchQuery?: string;
+  categoryFilter?: string;
+  typeFilter?: "all" | "expense" | "income";
+  sortBy?: "date" | "amount" | "name";
+  sortOrder?: "asc" | "desc";
+  limit?: number;
+}): URLSearchParams {
+  const searchParams = new URLSearchParams();
+  if (params.accountId && params.accountId !== "all") {
+    searchParams.set("accountId", params.accountId);
+  }
+  if (params.accountType && params.accountType !== "all") {
+    searchParams.set("accountType", params.accountType);
+  }
+  if (params.searchQuery && params.searchQuery.trim()) {
+    searchParams.set("search", params.searchQuery.trim());
+  }
+  if (params.categoryFilter && params.categoryFilter !== "all") {
+    searchParams.set("category", params.categoryFilter);
+  }
+  if (params.typeFilter && params.typeFilter !== "all") {
+    searchParams.set("type", params.typeFilter);
+  }
+  if (params.sortBy) {
+    searchParams.set("sortBy", params.sortBy);
+  }
+  if (params.sortOrder) {
+    searchParams.set("sortOrder", params.sortOrder);
+  }
+  if (params.limit !== undefined) {
+    searchParams.set("limit", String(params.limit));
+  }
+  return searchParams;
+}
+
+/**
+ * Extracts a sorted array of unique category strings from a list of transactions.
+ */
+export function extractCategories(
+  transactions: Array<{ category?: string | null }>
+): string[] {
+  const categorySet = new Set<string>();
+  for (const t of transactions) {
+    if (t.category && t.category.trim()) {
+      categorySet.add(t.category.trim());
+    }
+  }
+  return Array.from(categorySet).sort();
+}
+
+/**
+ * Handles selecting an account type: updates account type and resets accountId & categoryFilter to 'all'.
+ */
+export function applyAccountTypeFilter(
+  prev: TransactionFilterState,
+  type: AccountTypeFilter
+): TransactionFilterState {
+  return {
+    ...prev,
+    selectedAccountType: type,
+    selectedAccountId: "all",
+    categoryFilter: "all",
+  };
+}
+
+/**
+ * Handles selecting an account: updates accountId and resets categoryFilter to 'all'.
+ */
+export function applyAccountFilter(
+  prev: TransactionFilterState,
+  accountId: string
+): TransactionFilterState {
+  return {
+    ...prev,
+    selectedAccountId: accountId,
+    categoryFilter: "all",
+  };
+}
+
+/**
+ * Returns a reset filter state with all default values.
+ */
+export function resetTransactionFilters(): TransactionFilterState {
+  return { ...DEFAULT_TRANSACTION_FILTERS };
+}
+
+/**
+ * Resolves the user-facing display name for an account, prioritizing the official name
+ * over the generic name when available.
+ */
+export function getAccountDisplayName(account?: {
+  official_name?: string | null;
+  officialName?: string | null;
+  name?: string | null;
+  accountName?: string | null;
+} | null): string {
+  if (!account) return "";
+  return (
+    account.official_name?.trim() ||
+    account.officialName?.trim() ||
+    account.accountName?.trim() ||
+    account.name?.trim() ||
+    ""
+  );
+}

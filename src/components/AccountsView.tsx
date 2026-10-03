@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from "react";
 import { Account, FinancialStats, Transaction } from "@/lib/db/types";
 import { formatCurrency } from "@/lib/format";
+import { getAccountDisplayName } from "@/lib/dashboard-helpers";
 import { AccountTypeFilter } from "./AccountCards";
 import { TransactionsLedger } from "./TransactionsLedger";
 import { PlaidLinkButton } from "./PlaidLinkButton";
@@ -101,7 +102,9 @@ export function AccountsView({
       // Search match
       if (accountSearch.trim()) {
         const q = accountSearch.toLowerCase().trim();
-        const nameMatch = a.name.toLowerCase().includes(q);
+        const nameMatch =
+          getAccountDisplayName(a).toLowerCase().includes(q) ||
+          a.name.toLowerCase().includes(q);
         const maskMatch = a.mask ? a.mask.includes(q) : false;
         const typeMatch = (a.subtype || a.type).toLowerCase().includes(q);
         return nameMatch || maskMatch || typeMatch;
@@ -149,7 +152,8 @@ export function AccountsView({
 
     if (type === "credit") return "Credit Card";
     if (type === "loan") {
-      if (subtype.includes("mortgage") || a.name.toLowerCase().includes("mortgage")) return "30-Yr Fixed Mortgage";
+      const accName = getAccountDisplayName(a).toLowerCase();
+      if (subtype.includes("mortgage") || accName.includes("mortgage")) return "30-Yr Fixed Mortgage";
       if (subtype.includes("student")) return "Student Loan";
       if (subtype.includes("auto")) return "Auto Loan";
       return "Fixed Debt Loan";
@@ -393,8 +397,11 @@ export function AccountsView({
                       {account.type === "loan" && <Home className="w-4 h-4 text-amber-400" />}
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-white truncate max-w-[160px] sm:max-w-[200px]">
-                        {account.name}
+                      <h3
+                        className="text-sm font-bold text-white truncate max-w-[160px] sm:max-w-[200px]"
+                        title={getAccountDisplayName(account)}
+                      >
+                        {getAccountDisplayName(account)}
                       </h3>
                       <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
                         <span>{subtypeLabel}</span>
@@ -513,7 +520,7 @@ export function AccountsView({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-lg sm:text-xl font-bold text-white">
-                {selectedAccount ? `Transactions: ${selectedAccount.name}` : "All Account Transactions"}
+                {selectedAccount ? `Transactions: ${getAccountDisplayName(selectedAccount)}` : "All Account Transactions"}
               </h2>
               {selectedAccount && (
                 <button
@@ -527,7 +534,7 @@ export function AccountsView({
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
               {selectedAccount
-                ? `Showing activity scoped to ${selectedAccount.name} (${selectedAccount.mask ? `•••• ${selectedAccount.mask}` : selectedAccount.type})`
+                ? `Showing activity scoped to ${getAccountDisplayName(selectedAccount)} (${selectedAccount.mask ? `•••• ${selectedAccount.mask}` : selectedAccount.type})`
                 : "Showing combined transaction history across all connected accounts."}
             </p>
           </div>
@@ -538,7 +545,7 @@ export function AccountsView({
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 text-xs font-semibold hover:bg-cyan-500/25 transition-all self-start sm:self-auto cursor-pointer"
             >
               <BarChart3 className="w-3.5 h-3.5" />
-              <span>View {selectedAccount.name} Breakdown</span>
+              <span>View {getAccountDisplayName(selectedAccount)} Breakdown</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           )}

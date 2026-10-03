@@ -423,7 +423,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       } else if (type === "credit") {
         creditDebt += a.current_balance;
       } else if (type === "loan") {
-        if (subtype.includes("mortgage") || a.name.toLowerCase().includes("mortgage")) {
+        if (subtype.includes("mortgage") || (a.official_name || a.name).toLowerCase().includes("mortgage")) {
           mortgageDebt += a.current_balance;
         } else {
           otherDebt += a.current_balance;
@@ -432,7 +432,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
 
       accountSummaries.push({
         accountId: a.id,
-        accountName: a.name,
+        accountName: a.official_name || a.name,
+        officialName: a.official_name,
         type: a.type,
         subtype: a.subtype,
         mask: a.mask,
@@ -473,7 +474,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     const userAccounts = await this.getAccounts({ userId: filters.userId });
     const accountFilterList = userAccounts.map((a) => ({
       id: a.id,
-      name: a.name,
+      name: a.official_name || a.name,
+      official_name: a.official_name,
       mask: a.mask,
       type: a.type,
       currentBalance: a.current_balance,
@@ -489,7 +491,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     const filteredAccountNames = isAccountFiltered
       ? activeAccountIds.map((id) => {
           const acc = accountFilterList.find((a) => a.id === id);
-          return acc ? acc.name : "Account";
+          return acc ? (acc.official_name || acc.name) : "Account";
         })
       : [];
     const filteredAccountName = isAccountFiltered
@@ -1094,7 +1096,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     return {
       id: raw.id,
       account_id: raw.accountId,
-      account_name: raw.account?.name,
+      account_name: raw.account?.officialName || raw.account?.official_name || raw.account?.name,
       account_mask: raw.account?.mask ?? null,
       institution_name: raw.account?.link?.institutionName ?? null,
       amount: Number(raw.amount),
