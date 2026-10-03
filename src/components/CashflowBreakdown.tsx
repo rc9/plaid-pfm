@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef, useLayoutEffect } from "react";
 import {
-  ArrowLeft,
+  BarChart3,
   ChevronDown,
   SlidersHorizontal,
   TrendingUp,
@@ -31,6 +31,9 @@ import {
 import { CashflowBreakdownData } from "@/lib/db/types";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
+import { formatCurrency } from "@/lib/format";
+import { TabHeader } from "./TabHeader";
+import { SlidingToggle } from "./SlidingToggle";
 
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
   food: Utensils,
@@ -57,7 +60,7 @@ interface CashflowBreakdownProps {
 export function CashflowBreakdown({
   userId = "",
   initialAccountId = "all",
-  onBackToOverview,
+  onBackToOverview: _onBackToOverview,
   isOffline = false,
 }: CashflowBreakdownProps) {
   // Horizon & Filter state
@@ -171,24 +174,6 @@ export function CashflowBreakdown({
     }
   };
 
-  // Currency Formatter
-  const formatCurrency = (amount: number, compact: boolean = false) => {
-    const safeAmount = Math.abs(amount) < 0.005 ? 0 : amount;
-    if (compact) {
-      const abs = Math.abs(safeAmount);
-      if (abs >= 1000) {
-        return `${safeAmount < 0 ? "-" : ""}$${(abs / 1000).toFixed(1)}k`;
-      }
-      const rounded = Math.round(abs);
-      return `${safeAmount < 0 && rounded > 0 ? "-" : ""}$${rounded}`;
-    }
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      maximumFractionDigits: 2,
-    }).format(safeAmount);
-  };
-
   // Filter labels
   const accountFilterLabel = useMemo(() => {
     if (!data || selectedAccountIds.length === 0) return "All Accounts";
@@ -237,73 +222,51 @@ export function CashflowBreakdown({
   }, [data]);
 
   return (
-    <div className="space-y-4 max-w-4xl mx-auto pb-20 sm:pb-8">
+    <div className="space-y-6 pb-20 sm:pb-8">
       {/* 1. Header Navigation & Filter Button */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          {onBackToOverview && (
-            <button
-              onClick={onBackToOverview}
-              className="p-2 rounded-xl glass-card hover:bg-white/10 text-slate-300 hover:text-white transition-all active:scale-95"
-              title="Back to Overview"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-          )}
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-              <span>Cashflow Breakdown</span>
-              {isOffline && (
-                <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                  Offline
-                </span>
-              )}
-            </h1>
-            <p className="text-xs text-slate-400 hidden sm:block">
-              Analyze cash inflow, outflow, and net trends across accounts and categories.
-            </p>
-          </div>
-        </div>
-
-        <button
-          onClick={() => setIsFilterModalOpen(true)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-all ${
-            selectedAccountIds.length > 0 || selectedCategories.length > 0
-              ? "bg-cyan-500/20 border-cyan-400/50 text-cyan-300"
-              : "glass-card border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
-          }`}
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
-          <span>Filters</span>
-          {(selectedAccountIds.length > 0 || selectedCategories.length > 0) && (
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-          )}
-        </button>
-      </div>
+      <TabHeader
+        title="Cashflow Breakdown"
+        icon={BarChart3}
+        description="Analyze cash inflow, outflow, and net trends across accounts and categories."
+        badge={
+          isOffline ? (
+            <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+              Offline
+            </span>
+          ) : undefined
+        }
+        actions={
+          <button
+            onClick={() => setIsFilterModalOpen(true)}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+              selectedAccountIds.length > 0 || selectedCategories.length > 0
+                ? "bg-cyan-500/20 border-cyan-400/50 text-cyan-300"
+                : "glass-card border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Filters</span>
+            {(selectedAccountIds.length > 0 || selectedCategories.length > 0) && (
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+            )}
+          </button>
+        }
+      />
 
       {/* 2. Timeframe Switcher (Segmented Control) */}
-      <div className="w-full bg-[#15182b]/90 p-1 rounded-full flex items-center border border-white/10 shadow-inner backdrop-blur-md">
-        <button
-          onClick={() => handleTimeframeChange("monthly")}
-          className={`flex-1 py-2 sm:py-2.5 px-3 text-xs sm:text-sm font-semibold rounded-full transition-all text-center select-none active:scale-[0.98] ${
-            timeframe === "monthly"
-              ? "bg-[#262b48] text-cyan-300 shadow-md shadow-cyan-950/40 border border-cyan-400/30 font-bold"
-              : "text-slate-400 hover:text-white hover:bg-white/5"
-          }`}
-        >
-          Monthly
-        </button>
-        <button
-          onClick={() => handleTimeframeChange("yearly")}
-          className={`flex-1 py-2 sm:py-2.5 px-3 text-xs sm:text-sm font-semibold rounded-full transition-all text-center select-none active:scale-[0.98] ${
-            timeframe === "yearly"
-              ? "bg-[#262b48] text-cyan-300 shadow-md shadow-cyan-950/40 border border-cyan-400/30 font-bold"
-              : "text-slate-400 hover:text-white hover:bg-white/5"
-          }`}
-        >
-          Yearly
-        </button>
-      </div>
+      <SlidingToggle
+        value={timeframe}
+        onChange={handleTimeframeChange}
+        options={[
+          { id: "monthly", label: "Monthly" },
+          { id: "yearly", label: "Yearly" },
+        ]}
+        fullWidth
+        size="lg"
+        shape="pill"
+        activeColor="cyan"
+        aria-label="Timeframe horizon"
+      />
 
       {/* 3. Filter Chips Bar */}
       <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -438,10 +401,10 @@ export function CashflowBreakdown({
                   ) : null}
                   <span>
                     {data.net > 0
-                      ? `+${data.savingsRate}% saved`
+                      ? `+${data.savingsRate}%`
                       : data.net < 0
-                      ? `${Math.abs(data.savingsRate)}% deficit`
-                      : `0% saved`}
+                      ? `${Math.abs(data.savingsRate)}%`
+                      : `0%`}
                   </span>
                 </span>
               )}
@@ -634,48 +597,48 @@ export function CashflowBreakdown({
                     pillText = `+${formatCurrency(safeInflow, true)}`;
                     pillClass = isCurrent
                       ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/60"
-                      : "bg-emerald-500/15 text-emerald-300 border border-emerald-400/30";
+                      : "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20";
                   } else if (safeNet > 0) {
                     pillText = `+${formatCurrency(safeNet, true)}`;
                     pillClass = isCurrent
-                      ? "bg-amber-500/25 text-amber-200 border border-amber-400/60"
-                      : "bg-amber-500/15 text-amber-300 border border-amber-400/30";
+                      ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/60"
+                      : "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20";
                   } else if (safeNet < 0) {
                     pillText = `-${formatCurrency(Math.abs(safeNet), true)}`;
                     pillClass = isCurrent
-                      ? "bg-amber-500/25 text-amber-200 border border-amber-400/60"
-                      : "bg-amber-500/15 text-amber-300 border border-amber-400/30";
+                      ? "bg-rose-500/25 text-rose-200 border border-rose-400/60"
+                      : "bg-rose-500/10 text-rose-300 border border-rose-500/20";
                   } else {
                     pillText = formatCurrency(0, true);
                     pillClass = isCurrent
-                      ? "bg-cyan-500/20 text-cyan-300"
+                      ? "bg-slate-500/20 text-slate-200 border border-slate-400/30"
                       : "bg-slate-500/10 text-slate-300";
                   }
                 } else if (isAccFiltered) {
                   if (safeOutflow > 0 && safeInflow === 0) {
                     pillText = `-${formatCurrency(safeOutflow, true)}`;
                     pillClass = isCurrent
-                      ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/60"
-                      : "bg-cyan-500/15 text-cyan-300 border border-cyan-400/30";
+                      ? "bg-rose-500/25 text-rose-200 border border-rose-400/60"
+                      : "bg-rose-500/10 text-rose-300 border border-rose-500/20";
                   } else if (safeInflow > 0 && safeOutflow === 0) {
                     pillText = `+${formatCurrency(safeInflow, true)}`;
                     pillClass = isCurrent
-                      ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/60"
-                      : "bg-cyan-500/15 text-cyan-300 border border-cyan-400/30";
+                      ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/60"
+                      : "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20";
                   } else if (safeNet > 0) {
                     pillText = `+${formatCurrency(safeNet, true)}`;
                     pillClass = isCurrent
-                      ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/60"
-                      : "bg-cyan-500/15 text-cyan-300 border border-cyan-400/30";
+                      ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/60"
+                      : "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20";
                   } else if (safeNet < 0) {
                     pillText = `-${formatCurrency(Math.abs(safeNet), true)}`;
                     pillClass = isCurrent
-                      ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/60"
-                      : "bg-cyan-500/15 text-cyan-300 border border-cyan-400/30";
+                      ? "bg-rose-500/25 text-rose-200 border border-rose-400/60"
+                      : "bg-rose-500/10 text-rose-300 border border-rose-500/20";
                   } else {
                     pillText = formatCurrency(0, true);
                     pillClass = isCurrent
-                      ? "bg-cyan-500/20 text-cyan-300"
+                      ? "bg-slate-500/20 text-slate-200 border border-slate-400/30"
                       : "bg-slate-500/10 text-slate-300";
                   }
                 } else {
@@ -683,17 +646,17 @@ export function CashflowBreakdown({
                   if (safeNet > 0) {
                     pillText = `+${formatCurrency(safeNet, true)}`;
                     pillClass = isCurrent
-                      ? "bg-cyan-500/20 text-cyan-300"
-                      : "bg-emerald-500/10 text-emerald-300";
+                      ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/60"
+                      : "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20";
                   } else if (safeNet < 0) {
                     pillText = `-${formatCurrency(Math.abs(safeNet), true)}`;
                     pillClass = isCurrent
-                      ? "bg-cyan-500/20 text-cyan-300"
-                      : "bg-rose-500/10 text-rose-300";
+                      ? "bg-rose-500/25 text-rose-200 border border-rose-400/60"
+                      : "bg-rose-500/10 text-rose-300 border border-rose-500/20";
                   } else {
                     pillText = formatCurrency(0, true);
                     pillClass = isCurrent
-                      ? "bg-cyan-500/20 text-cyan-300"
+                      ? "bg-slate-500/20 text-slate-200 border border-slate-400/30"
                       : "bg-slate-500/10 text-slate-300";
                   }
                 }
@@ -730,12 +693,12 @@ export function CashflowBreakdown({
                       <div
                         style={{ height: `${inBarH}px` }}
                         className="w-2.5 rounded-full bg-emerald-400 transition-all"
-                        title={`Inflow: $${(m.inflow || 0).toFixed(2)}`}
+                        title={`Inflow: ${formatCurrency(m.inflow || 0)}`}
                       />
                       <div
                         style={{ height: `${outBarH}px` }}
                         className="w-2.5 rounded-full bg-rose-500 transition-all"
-                        title={`Outflow: $${(m.outflow || 0).toFixed(2)}`}
+                        title={`Outflow: ${formatCurrency(m.outflow || 0)}`}
                       />
                     </div>
 
@@ -771,28 +734,17 @@ export function CashflowBreakdown({
               </h2>
 
               {!data.isCategoryFiltered && (
-                <div className="bg-[#15182b] p-0.5 rounded-full flex border border-white/5">
-                  <button
-                    onClick={() => setCategoryTab("outflow")}
-                    className={`px-3 py-1 text-xs font-semibold rounded-full transition-all ${
-                      categoryTab === "outflow"
-                        ? "bg-[#262b48] text-pink-400 shadow-sm"
-                        : "text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    Outflow
-                  </button>
-                  <button
-                    onClick={() => setCategoryTab("inflow")}
-                    className={`px-3 py-1 text-xs font-semibold rounded-full transition-all ${
-                      categoryTab === "inflow"
-                        ? "bg-[#262b48] text-emerald-400 shadow-sm"
-                        : "text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    Inflow
-                  </button>
-                </div>
+                <SlidingToggle
+                  value={categoryTab}
+                  onChange={(val) => setCategoryTab(val as "outflow" | "inflow")}
+                  options={[
+                    { id: "outflow", label: "Outflow", activeColor: "pink" },
+                    { id: "inflow", label: "Inflow", activeColor: "emerald" },
+                  ]}
+                  size="sm"
+                  shape="pill"
+                  aria-label="Category flow type"
+                />
               )}
             </div>
 
@@ -943,21 +895,18 @@ export function CashflowBreakdown({
             {/* Time Horizon Selector */}
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-300">Time Horizon</label>
-              <div className="grid grid-cols-2 gap-2">
-                {(["monthly", "yearly"] as const).map((tf) => (
-                  <button
-                    key={tf}
-                    onClick={() => handleTimeframeChange(tf)}
-                    className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all text-center capitalize ${
-                      timeframe === tf
-                        ? "bg-cyan-500/20 border-cyan-400 text-cyan-300 shadow-sm"
-                        : "bg-[#15182b] border-white/5 text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    {tf}
-                  </button>
-                ))}
-              </div>
+              <SlidingToggle
+                value={timeframe}
+                onChange={handleTimeframeChange}
+                options={[
+                  { id: "monthly", label: "Monthly" },
+                  { id: "yearly", label: "Yearly" },
+                ]}
+                fullWidth
+                size="md"
+                shape="rounded"
+                activeColor="cyan"
+              />
             </div>
 
             {/* Filter by Account */}

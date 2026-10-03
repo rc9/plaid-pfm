@@ -1,7 +1,272 @@
 import { db } from "./db";
 import { Account, Transaction, PlaidLink, User } from "./db/types";
+import sampleOverrideAccountsJson from "@/data/sample-override-accounts.json";
 
-export async function seedDemoData(force: boolean = false, userId?: string): Promise<User> {
+export interface PlaidOverrideTransaction {
+  date_transacted?: string;
+  date_posted?: string;
+  amount: number;
+  description: string;
+  currency?: string;
+}
+
+export interface PlaidOverrideAccount {
+  type: string;
+  subtype?: string;
+  starting_balance: number;
+  currency?: string;
+  meta: {
+    name: string;
+    official_name?: string;
+    limit?: number;
+    mask?: string;
+  };
+  transactions?: PlaidOverrideTransaction[];
+  identity?: any;
+}
+
+export interface PlaidOverrideConfig {
+  version: number;
+  override_accounts: PlaidOverrideAccount[];
+}
+
+export const SAMPLE_OVERRIDE_ACCOUNTS = sampleOverrideAccountsJson as PlaidOverrideConfig;
+
+export function inferTransactionMetadata(desc: string): {
+  merchantName: string;
+  category: string;
+  categoryDetailed: string;
+} {
+  const upper = desc.toUpperCase();
+  if (upper.includes("DELTA AIR") || upper.includes("DELTA SKY")) {
+    return {
+      merchantName: "Delta Air Lines",
+      category: "Travel",
+      categoryDetailed: "TRAVEL_FLIGHTS",
+    };
+  }
+  if (upper.includes("UNITED AIRLINES")) {
+    return {
+      merchantName: "United Airlines",
+      category: "Travel",
+      categoryDetailed: "TRAVEL_FLIGHTS",
+    };
+  }
+  if (upper.includes("UBER EATS")) {
+    return {
+      merchantName: "Uber Eats",
+      category: "Food and Drink",
+      categoryDetailed: "FOOD_AND_DRINK_TAKEOUT",
+    };
+  }
+  if (upper.includes("UBER")) {
+    return {
+      merchantName: "Uber",
+      category: "Travel",
+      categoryDetailed: "TRAVEL_TAXI",
+    };
+  }
+  if (upper.includes("MARRIOTT")) {
+    return {
+      merchantName: "Marriott",
+      category: "Travel",
+      categoryDetailed: "TRAVEL_LODGING",
+    };
+  }
+  if (upper.includes("HYATT")) {
+    return {
+      merchantName: "Grand Hyatt",
+      category: "Travel",
+      categoryDetailed: "TRAVEL_LODGING",
+    };
+  }
+  if (upper.includes("RITZ-CARLTON") || upper.includes("RITZ CARLTON")) {
+    return {
+      merchantName: "The Ritz-Carlton",
+      category: "Travel",
+      categoryDetailed: "TRAVEL_LODGING",
+    };
+  }
+  if (upper.includes("RESY")) {
+    return {
+      merchantName: "Resy",
+      category: "Food and Drink",
+      categoryDetailed: "FOOD_AND_DRINK_RESTAURANT",
+    };
+  }
+  if (upper.includes("CARBONE")) {
+    return {
+      merchantName: "Carbone",
+      category: "Food and Drink",
+      categoryDetailed: "FOOD_AND_DRINK_RESTAURANT",
+    };
+  }
+  if (upper.includes("TORCHYS") || upper.includes("TORCHY")) {
+    return {
+      merchantName: "Torchy's Tacos",
+      category: "Food and Drink",
+      categoryDetailed: "FOOD_AND_DRINK_RESTAURANT",
+    };
+  }
+  if (upper.includes("GIRL & THE GOAT") || upper.includes("GIRL AND THE GOAT")) {
+    return {
+      merchantName: "Girl & The Goat",
+      category: "Food and Drink",
+      categoryDetailed: "FOOD_AND_DRINK_RESTAURANT",
+    };
+  }
+  if (upper.includes("DIN TAI FUNG")) {
+    return {
+      merchantName: "Din Tai Fung",
+      category: "Food and Drink",
+      categoryDetailed: "FOOD_AND_DRINK_RESTAURANT",
+    };
+  }
+  if (upper.includes("NOBU")) {
+    return {
+      merchantName: "Nobu",
+      category: "Food and Drink",
+      categoryDetailed: "FOOD_AND_DRINK_RESTAURANT",
+    };
+  }
+  if (upper.includes("L'ARTUSI") || upper.includes("ARTUSI")) {
+    return {
+      merchantName: "L'Artusi",
+      category: "Food and Drink",
+      categoryDetailed: "FOOD_AND_DRINK_RESTAURANT",
+    };
+  }
+  if (upper.includes("SHAKE SHACK")) {
+    return {
+      merchantName: "Shake Shack",
+      category: "Food and Drink",
+      categoryDetailed: "FOOD_AND_DRINK_RESTAURANT",
+    };
+  }
+  return {
+    merchantName: desc.split(" ")[0] || "Merchant",
+    category: "General Merchandise",
+    categoryDetailed: "GENERAL_MERCHANDISE",
+  };
+}
+
+export async function seedPlaidOverrideAccounts(
+  config: PlaidOverrideConfig,
+  targetUserId: string,
+  linkId?: string
+): Promise<{ accountsCount: number; transactionsCount: number }> {
+  await db.init();
+
+  let resolvedLinkId = linkId;
+  if (!resolvedLinkId) {
+    const existingLinks = await db.getPlaidLinks(targetUserId);
+    if (existingLinks.length > 0) {
+      resolvedLinkId = existingLinks[0].id;
+    } else {
+      const demoLink: Omit<PlaidLink, "created_at" | "updated_at"> = {
+        id: `item_demo_${targetUserId}`,
+        item_id: `demo_item_${targetUserId}`,
+        access_token: "access-demo-token",
+        institution_id: "ins_demo_ego",
+        institution_name: "Premier Financial Portfolio (Demo)",
+        sync_cursor: "cursor_demo_complete",
+        status: "good",
+        user_id: targetUserId,
+      };
+      await db.savePlaidLink(demoLink);
+      resolvedLinkId = demoLink.id;
+    }
+  }
+
+  const accountsToSave: Omit<Account, "created_at" | "updated_at">[] = [];
+  const transactionsToSave: Omit<Transaction, "created_at" | "updated_at">[] = [];
+
+  for (let accIdx = 0; accIdx < config.override_accounts.length; accIdx++) {
+    const ovrAcc = config.override_accounts[accIdx];
+    const mask = ovrAcc.meta.mask || `000${accIdx + 1}`;
+    const nameLower = ovrAcc.meta.name.toLowerCase();
+
+    let gradient = "from-slate-600 via-zinc-700 to-neutral-800";
+    if (nameLower.includes("platinum")) {
+      gradient = "from-slate-200 via-slate-400 to-zinc-600";
+    } else if (nameLower.includes("gold")) {
+      gradient = "from-amber-400 via-yellow-500 to-amber-700";
+    } else if (nameLower.includes("sapphire")) {
+      gradient = "from-cyan-400 via-teal-500 to-emerald-500";
+    } else if (nameLower.includes("venture")) {
+      gradient = "from-purple-500 via-indigo-500 to-blue-600";
+    }
+
+    const accId = mask === "1001"
+      ? `acc_amex_plat_${targetUserId}`
+      : mask === "2002"
+      ? `acc_amex_gold_${targetUserId}`
+      : `acc_ovr_${mask}_${targetUserId}`;
+
+    const accountLimit = ovrAcc.meta.limit ?? null;
+    const currentBalance = ovrAcc.starting_balance ?? 0;
+    const availableBalance = accountLimit !== null ? Math.max(0, accountLimit - currentBalance) : null;
+
+    accountsToSave.push({
+      id: accId,
+      user_id: targetUserId,
+      item_id: resolvedLinkId,
+      name: ovrAcc.meta.name,
+      official_name: ovrAcc.meta.official_name || ovrAcc.meta.name,
+      mask,
+      type: ovrAcc.type,
+      subtype: ovrAcc.subtype || "credit card",
+      current_balance: currentBalance,
+      available_balance: availableBalance,
+      limit_amount: accountLimit,
+      iso_currency_code: ovrAcc.currency || "USD",
+      color_gradient: gradient,
+    });
+
+    if (ovrAcc.transactions && Array.isArray(ovrAcc.transactions)) {
+      for (let txIdx = 0; txIdx < ovrAcc.transactions.length; txIdx++) {
+        const tx = ovrAcc.transactions[txIdx];
+        const meta = inferTransactionMetadata(tx.description);
+        const txDate = tx.date_transacted || tx.date_posted || new Date().toISOString().split("T")[0];
+
+        transactionsToSave.push({
+          id: `tx_ovr_${mask}_${txIdx}_${targetUserId}`,
+          account_id: accId,
+          amount: tx.amount,
+          date: txDate,
+          authorized_date: tx.date_transacted || null,
+          name: tx.description,
+          merchant_name: meta.merchantName,
+          category: meta.category,
+          category_detailed: meta.categoryDetailed,
+          pending: false,
+          payment_channel: tx.description.toLowerCase().includes("help.uber.com") ? "online" : "in store",
+          iso_currency_code: tx.currency || "USD",
+          notes: null,
+        });
+      }
+    }
+  }
+
+  await db.saveAccounts(accountsToSave);
+  if (transactionsToSave.length > 0) {
+    await db.upsertTransactions(transactionsToSave);
+  }
+
+  // Incrementally evaluate card benefits immediately
+  await db.evaluateAndSaveUserBenefits(targetUserId);
+
+  return {
+    accountsCount: accountsToSave.length,
+    transactionsCount: transactionsToSave.length,
+  };
+}
+
+export async function seedDemoData(
+  force: boolean = false,
+  userId?: string,
+  customOverrideConfig?: PlaidOverrideConfig
+): Promise<User> {
   await db.init();
 
   let user: User;
@@ -178,16 +443,30 @@ export async function seedDemoData(force: boolean = false, userId?: string): Pro
     {
       id: "acc_amex_gold",
       item_id: demoLink.id,
-      name: "Amex Gold Card",
-      official_name: "American Express Premier Rewards Gold",
-      mask: "9104",
+      name: "American Express Gold Card",
+      official_name: "American Express Gold Card",
+      mask: "2002",
       type: "credit",
       subtype: "credit card",
-      current_balance: 3120.75,
-      available_balance: null,
-      limit_amount: null, // No preset spending limit
+      current_balance: 967.21,
+      available_balance: 14032.79,
+      limit_amount: 15000.0,
       iso_currency_code: "USD",
-      color_gradient: "from-amber-400 via-orange-500 to-rose-500",
+      color_gradient: "from-amber-400 via-yellow-500 to-amber-700",
+    },
+    {
+      id: "acc_amex_plat",
+      item_id: demoLink.id,
+      name: "American Express Platinum Card",
+      official_name: "American Express Platinum Card",
+      mask: "1001",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 1842.67,
+      available_balance: 23157.33,
+      limit_amount: 25000.0,
+      iso_currency_code: "USD",
+      color_gradient: "from-slate-200 via-slate-400 to-zinc-600",
     },
     {
       id: "acc_venture_x",
@@ -687,5 +966,9 @@ export async function seedDemoData(force: boolean = false, userId?: string): Pro
   }));
 
   await db.upsertTransactions(demoTransactions);
+
+  // Also seed sample credit card override accounts & evaluate benefits
+  await seedPlaidOverrideAccounts(customOverrideConfig || SAMPLE_OVERRIDE_ACCOUNTS, targetUserId, demoLink.id);
+
   return user;
 }

@@ -7,15 +7,17 @@ import { AccountCards, AccountTypeFilter } from "@/components/AccountCards";
 import { OverviewMetrics } from "@/components/OverviewMetrics";
 import { TransactionsLedger } from "@/components/TransactionsLedger";
 import { CashflowBreakdown } from "@/components/CashflowBreakdown";
+import { BenefitsView } from "@/components/BenefitsView";
 import { AccountsView } from "@/components/AccountsView";
 import { ProfileView } from "@/components/ProfileView";
 import { BottomNav, NavTab } from "@/components/BottomNav";
+import { SlidingToggle } from "@/components/SlidingToggle";
 import { Account, Transaction, FinancialStats } from "@/lib/db/types";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
 import { useAuth } from "@/context/AuthContext";
 import { AuthDialog } from "@/components/AuthDialog";
-import { Fingerprint, LayoutDashboard, BarChart3, Wallet } from "lucide-react";
+import { Fingerprint, LayoutDashboard, BarChart3, Sparkles, Wallet } from "lucide-react";
 
 export default function Home() {
   const { user, loading: authLoading } = useAuth();
@@ -279,47 +281,31 @@ export default function Home() {
         ) : (
           <>
             {/* View Switcher Tabs (Overview vs Breakdown vs Accounts) - Hidden on mobile to avoid 2 nav options */}
-            <div className="hidden sm:flex items-center gap-2 border-b border-white/10 pb-3 mb-2 overflow-x-auto no-scrollbar">
-              <button
-                onClick={() => setActiveTab("overview")}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
-                  activeTab === "overview"
-                    ? "bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 shadow-sm"
-                    : "text-slate-400 hover:text-white hover:bg-white/5"
-                }`}
-              >
-                <LayoutDashboard className="w-4 h-4" />
-                <span>Overview Dashboard</span>
-              </button>
-              <button
-                onClick={() => setActiveTab("breakdown")}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
-                  activeTab === "breakdown"
-                    ? "bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 shadow-sm"
-                    : "text-slate-400 hover:text-white hover:bg-white/5"
-                }`}
-              >
-                <BarChart3 className="w-4 h-4" />
-                <span>Cashflow Breakdown</span>
-              </button>
-              <button
-                onClick={() => setActiveTab("accounts")}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
-                  activeTab === "accounts"
-                    ? "bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 shadow-sm"
-                    : "text-slate-400 hover:text-white hover:bg-white/5"
-                }`}
-              >
-                <Wallet className="w-4 h-4" />
-                <span>Accounts & Balances</span>
-              </button>
+            <div className="hidden sm:flex items-center border-b border-white/10 pb-3 mb-2 overflow-x-auto no-scrollbar">
+              <SlidingToggle<NavTab>
+                value={activeTab}
+                onChange={(tab) => setActiveTab(tab)}
+                options={[
+                  { id: "overview", label: "Overview Dashboard", icon: LayoutDashboard },
+                  { id: "breakdown", label: "Cashflow Breakdown", icon: BarChart3 },
+                  { id: "benefits", label: "Card Benefits", icon: Sparkles },
+                  { id: "accounts", label: "Accounts & Balances", icon: Wallet },
+                ]}
+                shape="rounded"
+                size="md"
+                activeColor="cyan"
+                aria-label="Navigation views"
+              />
             </div>
 
             {activeTab === "breakdown" ? (
               <CashflowBreakdown
                 userId={user?.id || ""}
                 initialAccountId={selectedAccountId}
-                onBackToOverview={() => setActiveTab("overview")}
+                isOffline={isOffline}
+              />
+            ) : activeTab === "benefits" ? (
+              <BenefitsView
                 isOffline={isOffline}
               />
             ) : activeTab === "accounts" ? (
@@ -357,7 +343,6 @@ export default function Home() {
             ) : activeTab === "profile" ? (
               <ProfileView
                 onRefresh={refreshAll}
-                onBackToOverview={() => setActiveTab("overview")}
               />
             ) : (
               <>

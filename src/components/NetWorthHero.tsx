@@ -2,6 +2,7 @@
 
 import React from "react";
 import { FinancialStats } from "@/lib/db/types";
+import { formatCurrency } from "@/lib/format";
 import { Landmark, Home } from "lucide-react";
 
 interface NetWorthHeroProps {
@@ -17,14 +18,6 @@ export function NetWorthHero({ stats, loading }: NetWorthHeroProps) {
       </div>
     );
   }
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      maximumFractionDigits: 0,
-    }).format(amount);
-  };
 
   const isNetWorthPositive = stats.netWorth >= 0;
   const totalBalanceSheet = stats.totalAssets + stats.totalLiabilities;

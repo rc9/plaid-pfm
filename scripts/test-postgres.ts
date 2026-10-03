@@ -2,8 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PrismaPostgresAdapter } from "../src/lib/db/prisma-postgres";
 import { Account, Transaction } from "../src/lib/db/types";
-import { seedDemoData } from "../src/lib/mock-data";
+import { seedDemoData, seedPlaidOverrideAccounts, SAMPLE_OVERRIDE_ACCOUNTS } from "../src/lib/mock-data";
 import { getCategoryMeta } from "../src/lib/categories";
+import { matchCardConfig, PRIORITIZED_CARD_CONFIGS } from "../src/lib/benefits/config";
+import {
+  calculatePeriodWindow,
+  transactionMatchesCriteria,
+  evaluateAccountBenefits,
+  getEvaluatedBenefitsDashboard,
+} from "../src/lib/benefits/evaluator";
 
 const TEST_DATABASE_URL =
   process.env.POSTGRES_URL ||
@@ -13,9 +20,11 @@ const TEST_DATABASE_URL =
 test("PostgreSQL + Prisma Database Layer", async (t) => {
   const adapter = new PrismaPostgresAdapter(TEST_DATABASE_URL);
   let testUser: any;
+  let prisma: any;
 
   await t.test("initializes connection successfully and resets clean test state", async () => {
     await adapter.init();
+    prisma = (adapter as any).prisma;
     testUser = await adapter.upsertUser({
       email: "test_pg_suite@egopfm.local",
       name: "PG Suite Tester",
@@ -24,6 +33,25 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     for (const link of existing) {
       await adapter.deletePlaidLink(link.id, testUser.id);
     }
+    await prisma.accountBenefitState.deleteMany({
+      where: { accountId: "acc_test_united_quest" },
+    });
+    await prisma.transaction.deleteMany({
+      where: {
+        OR: [
+          { account: { userId: testUser.id } },
+          { accountId: "acc_test_united_quest" },
+        ],
+      },
+    });
+    await prisma.account.deleteMany({
+      where: {
+        OR: [
+          { userId: testUser.id },
+          { id: "acc_test_united_quest" },
+        ],
+      },
+    });
     assert.ok(true);
   });
 
@@ -371,5 +399,314 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.equal(getCategoryMeta("High-Yield Interest").icon, "savings");
     assert.equal(getCategoryMeta(null).icon, "general");
     assert.equal(getCategoryMeta("Unknown").icon, "general");
+  });
+
+  await t.test("Credit Card Benefits Tracking & Incremental Evaluation", async () => {
+    // 1. Verify Card Configuration matching
+    const amexGold = matchCardConfig("American Express Gold Card", "Gold Card");
+    assert.ok(amexGold);
+    assert.equal(amexGold?.id, "amex_gold");
+    assert.equal(amexGold?.benefits.length, 3);
+
+    const quest = matchCardConfig("United Quest Card", "Chase United Quest");
+    assert.ok(quest);
+    assert.equal(quest?.id, "chase_united_quest");
+
+    const csr = matchCardConfig("Chase Sapphire Reserve", "CSR");
+    assert.ok(csr);
+    assert.equal(csr?.id, "chase_sapphire_reserve");
+
+    const plat = matchCardConfig("Amex Platinum Card");
+    assert.ok(plat);
+    assert.equal(plat?.id, "amex_platinum");
+
+    const cfu = matchCardConfig("Freedom Unlimited");
+    assert.ok(cfu);
+    assert.equal(cfu?.id, "chase_freedom_unlimited");
+
+    const prime = matchCardConfig("Prime Visa", "Amazon Prime Rewards");
+    assert.ok(prime);
+    assert.equal(prime?.id, "chase_amazon_prime");
+
+    // 2. Criteria Evaluation
+    const diningRule = amexGold!.benefits.find((b) => b.id === "amex_gold_dining")!;
+    assert.equal(
+      transactionMatchesCriteria({ name: "Grubhub Order #1234", merchantName: "Grubhub" }, diningRule.criteria),
+      true
+    );
+    assert.equal(
+      transactionMatchesCriteria({ name: "Shake Shack New York", merchantName: "Shake Shack" }, diningRule.criteria),
+      true
+    );
+    assert.equal(
+      transactionMatchesCriteria({ name: "Home Depot Hardware", merchantName: "Home Depot" }, diningRule.criteria),
+      false
+    );
+
+    // Exclusion of payments and transfers
+    const pqpRule = quest!.benefits.find((b) => b.id === "quest_pqp_bonus")!;
+    assert.equal(
+      transactionMatchesCriteria(
+        {
+          name: "Payment - Thank You",
+          categoryDetailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+        },
+        pqpRule.criteria
+      ),
+      false
+    );
+    assert.equal(
+      transactionMatchesCriteria(
+        {
+          name: "Apple Store Purchase",
+          merchantName: "Apple",
+          categoryDetailed: "GENERAL_MERCHANDISE_ELECTRONICS",
+        },
+        pqpRule.criteria
+      ),
+      true
+    );
+
+    // 3. Periodic Window Calculation
+    const refDate = new Date("2026-10-15T12:00:00Z");
+    const monthlyWindow = calculatePeriodWindow(diningRule, null, refDate);
+    assert.equal(monthlyWindow.periodStart.toISOString().startsWith("2026-10-01"), true);
+    assert.equal(monthlyWindow.periodEnd.toISOString().startsWith("2026-10-31"), true);
+
+    const signupRule = quest!.benefits.find((b) => b.id === "quest_welcome_bonus")!;
+    const signupWindow = calculatePeriodWindow(signupRule, new Date("2026-08-01T00:00:00Z"), refDate);
+    assert.equal(signupWindow.periodStart.toISOString().startsWith("2026-08-01"), true);
+    // 90 days after Aug 1 is in late Oct / Nov
+    assert.ok(signupWindow.periodEnd.getTime() > signupWindow.periodStart.getTime());
+
+    // 4. Database Lifecycle & Incremental Evaluation
+    // Use a dedicated user to avoid cross-test transaction interference
+    const benefitsUser = await adapter.upsertUser({
+      email: "benefits_tester@egopfm.local",
+      name: "Benefits Tester",
+    });
+
+    const questAccId = "acc_test_united_quest";
+    // Clean up any previous test artifacts
+    await prisma.accountBenefitState.deleteMany({
+      where: { accountId: questAccId },
+    });
+    await adapter.deleteTransactions([
+      "tx_quest_flight",
+      "tx_quest_apple",
+      "tx_quest_payment",
+      "tx_quest_target",
+    ]);
+    await prisma.account.deleteMany({
+      where: { id: questAccId },
+    });
+
+    await adapter.saveAccounts([
+      {
+        id: questAccId,
+        user_id: benefitsUser.id,
+        item_id: null,
+        name: "Chase United Quest Card",
+        official_name: "Chase United Quest Card",
+        mask: "4892",
+        type: "credit",
+        subtype: "credit card",
+        current_balance: 1450,
+        available_balance: 8550,
+        limit_amount: 10000,
+        iso_currency_code: "USD",
+        color_gradient: null,
+      },
+    ]);
+
+    // Insert qualifying transactions
+    await adapter.upsertTransactions([
+      {
+        id: "tx_quest_flight",
+        account_id: questAccId,
+        amount: 125.0,
+        date: "2026-09-14",
+        authorized_date: null,
+        name: "United Airlines 016248",
+        merchant_name: "United Airlines",
+        category: "TRAVEL",
+        category_detailed: "TRAVEL_FLIGHTS",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+      {
+        id: "tx_quest_apple",
+        account_id: questAccId,
+        amount: 199.5,
+        date: "2026-09-28",
+        authorized_date: null,
+        name: "Apple Store Hardware",
+        merchant_name: "Apple",
+        category: "GENERAL_MERCHANDISE",
+        category_detailed: "GENERAL_MERCHANDISE_ELECTRONICS",
+        pending: false,
+        payment_channel: "in store",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+      {
+        id: "tx_quest_payment",
+        account_id: questAccId,
+        amount: -500.0,
+        date: "2026-09-29",
+        authorized_date: null,
+        name: "Payment - Thank You",
+        merchant_name: null,
+        category: "LOAN_PAYMENTS",
+        category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+        pending: false,
+        payment_channel: "other",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+    ]);
+
+    // Run evaluation
+    await adapter.evaluateAndSaveUserBenefits(benefitsUser.id);
+
+    // Verify dashboard data with whole dollar rounding
+    const dash = await adapter.getEvaluatedBenefitsDashboard(benefitsUser.id);
+    assert.ok(dash.cards.length >= 1);
+    const cardData = dash.cards.find((c) => c.account.id === questAccId);
+    assert.ok(cardData);
+    assert.equal(cardData?.cardConfig.id, "chase_united_quest");
+
+    // Flight credit: $125 limit, 125 spent
+    const flightBenefit = cardData?.benefits.find((b) => b.rule.id === "quest_flight_credit");
+    assert.ok(flightBenefit);
+    assert.equal(flightBenefit?.spentAmountRounded, 125);
+    assert.equal(flightBenefit?.limitRounded, 125);
+    assert.equal(flightBenefit?.status, "completed");
+    assert.equal(flightBenefit?.percentage, 100);
+
+    // Spend threshold: $125 + $199.5 = $324.5 -> rounded $325 (excludes payment)
+    const pqpBenefit = cardData?.benefits.find((b) => b.rule.id === "quest_pqp_bonus");
+    assert.ok(pqpBenefit);
+    assert.equal(pqpBenefit?.spentAmountRounded, 325);
+    assert.equal(pqpBenefit?.limitRounded, 12000);
+    assert.equal(pqpBenefit?.status, "active");
+
+    // Incremental cursor check: add a new transaction and re-evaluate
+    await adapter.upsertTransactions([
+      {
+        id: "tx_quest_target",
+        account_id: questAccId,
+        amount: 75.5,
+        date: "2026-10-02",
+        authorized_date: null,
+        name: "Target Superstore",
+        merchant_name: "Target",
+        category: "GENERAL_MERCHANDISE",
+        category_detailed: "GENERAL_MERCHANDISE_SUPERSTORES",
+        pending: false,
+        payment_channel: "in store",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+    ]);
+
+    await adapter.evaluateAndSaveUserBenefits(benefitsUser.id);
+    const dash2 = await adapter.getEvaluatedBenefitsDashboard(benefitsUser.id);
+    const cardData2 = dash2.cards.find((c) => c.account.id === questAccId);
+    const pqpBenefit2 = cardData2?.benefits.find((b) => b.rule.id === "quest_pqp_bonus");
+
+    // $324.5 + $75.5 = $400.0 -> rounded $400
+    assert.equal(pqpBenefit2?.spentAmountRounded, 400);
+    assert.equal(pqpBenefit2?.lastTransactionDateApplied, "2026-10-02");
+
+    // Clean up
+    await prisma.accountBenefitState.deleteMany({
+      where: { accountId: questAccId },
+    });
+    await adapter.deleteTransactions([
+      "tx_quest_flight",
+      "tx_quest_apple",
+      "tx_quest_payment",
+      "tx_quest_target",
+    ]);
+    await prisma.account.deleteMany({
+      where: { id: questAccId },
+    });
+  });
+
+  await t.test("Seed Sample Override Accounts & Automatic Benefits Evaluation", async () => {
+    const ovrUser = await adapter.upsertUser({
+      email: "override_tester@egopfm.local",
+      name: "Override Tester",
+    });
+
+    const result = await seedPlaidOverrideAccounts(SAMPLE_OVERRIDE_ACCOUNTS, ovrUser.id);
+    assert.equal(result.accountsCount, 2);
+    assert.equal(result.transactionsCount, 24);
+
+    const accounts = await adapter.getAccounts({ userId: ovrUser.id });
+    assert.equal(accounts.length, 2);
+
+    const platAcc = accounts.find((a) => a.mask === "1001");
+    const goldAcc = accounts.find((a) => a.mask === "2002");
+    assert.ok(platAcc, "Platinum account exists");
+    assert.ok(goldAcc, "Gold account exists");
+    assert.equal(platAcc?.current_balance, 1842.67);
+    assert.equal(goldAcc?.current_balance, 967.21);
+
+    const dash = await adapter.getEvaluatedBenefitsDashboard(ovrUser.id);
+    assert.equal(dash.cards.length, 2);
+
+    const platCard = dash.cards.find((c) => c.account.mask === "1001");
+    const goldCard = dash.cards.find((c) => c.account.mask === "2002");
+    assert.ok(platCard, "Amex Platinum card matched in benefits dashboard");
+    assert.ok(goldCard, "Amex Gold card matched in benefits dashboard");
+
+    // Amex Platinum: check airline fee credit ($200 yearly limit, has Delta and United flight txs)
+    const airlineBenefit = platCard?.benefits.find((b) => b.rule.id === "amex_plat_airline_fee");
+    assert.ok(airlineBenefit, "Airline fee credit evaluated");
+    assert.ok(airlineBenefit!.spentAmount > 0, "Airline spend tracked");
+
+    // Amex Platinum: check Uber Cash (has Uber ride in Oct 2026)
+    const platUberBenefit = platCard?.benefits.find((b) => b.rule.id === "amex_plat_uber");
+    assert.ok(platUberBenefit, "Platinum Uber benefit evaluated");
+    assert.ok(platUberBenefit!.spentAmount > 0, "Uber spend in current month tracked");
+
+    // Amex Gold: check dining credit (Shake Shack tx on Sept 29, or signup bonus)
+    const goldWelcome = goldCard?.benefits.find((b) => b.rule.type === "signup_bonus");
+    assert.ok(goldWelcome, "Gold signup bonus evaluated");
+    assert.ok(goldWelcome!.spentAmount > 0, "Gold signup bonus spend accumulated");
+
+    // Verify previous benefits and completion status
+    assert.ok(platCard!.previousBenefits.length > 0, "Platinum previous benefits calculated");
+    assert.ok(goldCard!.previousBenefits.length > 0, "Gold previous benefits calculated");
+
+    // Amex Gold has Shake Shack on Sept 29, 2026 ($52.41 >= $10 limit) -> Sep 2026 dining credit completed
+    const goldSepDining = goldCard!.previousBenefits.find(
+      (b) => b.rule.id === "amex_gold_dining" && b.periodLabel?.includes("Sep 2026")
+    );
+    assert.ok(goldSepDining, "Gold Sep 2026 dining credit exists in previous benefits");
+    assert.equal(goldSepDining?.status, "completed");
+    assert.equal(goldSepDining?.percentage, 100);
+
+    // Amex Platinum Uber has rides in past months (e.g. Aug, Jul, Jun, Apr)
+    const platPastUber = platCard!.previousBenefits.filter((b) => b.rule.id === "amex_plat_uber");
+    assert.ok(platPastUber.length >= 4, "Platinum has past Uber benefit cycles");
+
+    // Clean up
+    await prisma.accountBenefitState.deleteMany({
+      where: { accountId: { in: [platAcc!.id, goldAcc!.id] } },
+    });
+    await prisma.transaction.deleteMany({
+      where: { accountId: { in: [platAcc!.id, goldAcc!.id] } },
+    });
+    await prisma.account.deleteMany({
+      where: { userId: ovrUser.id },
+    });
+    await prisma.plaidLink.deleteMany({
+      where: { userId: ovrUser.id },
+    });
   });
 });

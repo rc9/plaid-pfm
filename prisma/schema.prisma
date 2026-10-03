@@ -100,6 +100,7 @@ model Account {
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   link         PlaidLink?    @relation(fields: [itemId], references: [id], onDelete: SetNull)
   transactions Transaction[]
+  benefitStates AccountBenefitState[]
 
   @@index([userId])
   @@index([itemId])
@@ -129,4 +130,21 @@ model Transaction {
   @@index([date])
   @@index([category])
   @@map("transactions")
+}
+
+model AccountBenefitState {
+  id                         String   @id @default(cuid())
+  accountId                  String   @map("account_id")
+  benefitId                  String   @map("benefit_id")
+  periodStart                DateTime @map("period_start")
+  periodEnd                  DateTime @map("period_end")
+  spentAmount                Float    @default(0) @map("spent_amount")
+  lastTransactionDateApplied String?  @map("last_transaction_date_applied")
+  updatedAt                  DateTime @updatedAt @map("updated_at")
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, benefitId])
+  @@index([accountId])
+  @@map("account_benefit_states")
 }

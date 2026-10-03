@@ -24,6 +24,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { getCategoryMeta } from "@/lib/categories";
+import { formatCurrency as formatSharedCurrency } from "@/lib/format";
 
 const CATEGORY_STYLES: Record<string, { icon: LucideIcon; color: string; bg: string }> = {
   food: { icon: Utensils, color: "text-amber-400", bg: "bg-amber-500/15" },
@@ -129,10 +130,7 @@ export function TransactionsLedger({
   };
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-    }).format(Math.abs(amount));
+    return formatSharedCurrency(amount, { decimals: 2, absolute: true });
   };
 
   const formatDate = (dateStr: string) => {

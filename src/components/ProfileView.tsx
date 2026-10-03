@@ -27,11 +27,11 @@ import {
   AlertCircle,
   Trash2,
   Plus,
-  ArrowLeft,
   CreditCard,
   Building,
   Loader2,
 } from "lucide-react";
+import { TabHeader } from "./TabHeader";
 
 interface SavedPasskey {
   id: string;
@@ -219,36 +219,21 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
 
   return (
     <div className="space-y-5 max-w-3xl mx-auto pb-24 sm:pb-12">
-      {/* 1. Header with back button */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          {onBackToOverview && (
-            <button
-              onClick={onBackToOverview}
-              className="p-2 rounded-xl glass-card hover:bg-white/10 text-slate-300 hover:text-white transition-all active:scale-95"
-              title="Back to Overview"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-          )}
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
-              Profile & Settings
-            </h1>
-            <p className="text-xs text-slate-400">
-              Manage your user account, bank connections, data sync, and API settings.
-            </p>
-          </div>
-        </div>
-
-        <button
-          onClick={() => logout()}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 text-xs font-semibold transition-all active:scale-95 cursor-pointer"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          <span>Sign Out</span>
-        </button>
-      </div>
+      {/* 1. Header */}
+      <TabHeader
+        title="Profile & Settings"
+        icon={UserIcon}
+        description="Manage your user account, bank connections, data sync, and API settings."
+        actions={
+          <button
+            onClick={() => logout()}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 text-xs font-semibold transition-all active:scale-95 cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sign Out</span>
+          </button>
+        }
+      />
 
       {/* Global Status Banner */}
       {statusMsg && (

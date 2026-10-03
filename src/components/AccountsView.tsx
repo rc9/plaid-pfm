@@ -2,9 +2,11 @@
 
 import React, { useState, useMemo } from "react";
 import { Account, FinancialStats, Transaction } from "@/lib/db/types";
+import { formatCurrency } from "@/lib/format";
 import { AccountTypeFilter } from "./AccountCards";
 import { TransactionsLedger } from "./TransactionsLedger";
 import { PlaidLinkButton } from "./PlaidLinkButton";
+import { TabHeader } from "./TabHeader";
 import {
   Wallet,
   CreditCard,
@@ -72,14 +74,6 @@ export function AccountsView({
   onRefresh,
 }: AccountsViewProps) {
   const [accountSearch, setAccountSearch] = useState("");
-
-  const formatCurrency = (val: number) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      maximumFractionDigits: 0,
-    }).format(val);
-  };
 
   // Grouped accounts
   const depositoryAccounts = useMemo(() => accounts.filter((a) => a.type === "depository"), [accounts]);
@@ -176,32 +170,28 @@ export function AccountsView({
   return (
     <div className="space-y-6">
       {/* 1. Header & Top Action Ribbon */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+      <TabHeader
+        title="Accounts & Balances"
+        icon={Wallet}
+        description="Track multi-asset balances, credit limits, and drill down into transactions and cashflow."
+        badge={
+          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-cyan-500/10 border border-cyan-400/30 text-cyan-300">
+            {accounts.length} connected
+          </span>
+        }
+        actions={
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-              Accounts & Balances
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-cyan-500/10 border border-cyan-400/30 text-cyan-300">
-              {accounts.length} connected
-            </span>
+            <button
+              onClick={onRefresh}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl glass-card border border-white/10 text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Sync</span>
+            </button>
+            <PlaidLinkButton onSuccess={onRefresh} />
           </div>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Track multi-asset balances, credit limits, and drill down into transactions and cashflow.
-          </p>
-        </div>
-
-        <div className="hidden sm:flex items-center gap-2.5">
-          <button
-            onClick={onRefresh}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl glass-card border border-white/10 text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Sync</span>
-          </button>
-          <PlaidLinkButton onSuccess={onRefresh} />
-        </div>
-      </div>
+        }
+      />
 
       {/* 2. Global Wealth & Balance Sheet Metrics */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

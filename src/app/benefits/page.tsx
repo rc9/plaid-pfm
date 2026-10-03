@@ -1,0 +1,65 @@
+"use client";
+
+import React, { useState } from "react";
+import { Header } from "@/components/Header";
+import { BenefitsView } from "@/components/BenefitsView";
+import { BottomNav } from "@/components/BottomNav";
+import { useAuth } from "@/context/AuthContext";
+import { AuthDialog } from "@/components/AuthDialog";
+import { Fingerprint, CreditCard } from "lucide-react";
+import { useRouter } from "next/navigation";
+
+export default function BenefitsPage() {
+  const { user, loading: authLoading } = useAuth();
+  const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
+  const router = useRouter();
+
+  return (
+    <div className="min-h-screen bg-radial from-[#12172A] via-[#0A0D18] to-[#060810] text-[#F3F4F6]">
+      {/* Background glowing ambient light blobs */}
+      <div className="fixed top-0 left-1/4 w-[500px] h-[500px] bg-cyan-500/10 rounded-full blur-[120px] pointer-events-none -z-10" />
+      <div className="fixed top-1/3 right-1/4 w-[500px] h-[500px] bg-pink-500/10 rounded-full blur-[140px] pointer-events-none -z-10" />
+      <div className="fixed bottom-0 left-1/3 w-[600px] h-[400px] bg-purple-600/10 rounded-full blur-[150px] pointer-events-none -z-10" />
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 space-y-8">
+        <Header onRefresh={() => {}} onNavigateToProfile={() => router.push("/#profile")} />
+
+        {!user && !authLoading ? (
+          <div className="relative overflow-hidden rounded-3xl glass-card p-8 sm:p-12 border border-white/10 text-center max-w-2xl mx-auto my-12 shadow-2xl">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-cyan-400 via-indigo-500 to-pink-500 p-[2px] mx-auto mb-6 shadow-lg shadow-cyan-500/20">
+              <div className="w-full h-full bg-[#0D111F] rounded-[14px] flex items-center justify-center">
+                <CreditCard className="w-8 h-8 text-cyan-300" />
+              </div>
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white mb-3">
+              Credit Card Benefit Tracking
+            </h2>
+            <p className="text-white/60 text-sm sm:text-base leading-relaxed mb-8 max-w-lg mx-auto">
+              Sign in to monitor monthly dining credits, annual airline and travel perks, and welcome bonus spending milestones.
+            </p>
+            <button
+              onClick={() => setIsAuthDialogOpen(true)}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 via-indigo-500 to-pink-500 text-white font-medium text-sm shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40 hover:opacity-95 active:scale-95 transition-all"
+            >
+              <Fingerprint className="w-4 h-4" />
+              <span>Sign In with Passkey / Google</span>
+            </button>
+            <AuthDialog isOpen={isAuthDialogOpen} onClose={() => setIsAuthDialogOpen(false)} />
+          </div>
+        ) : (
+          <BenefitsView />
+        )}
+      </main>
+
+      {user && (
+        <BottomNav
+          activeTab="benefits"
+          onTabChange={(tab) => {
+            if (tab === "benefits") return;
+            router.push(`/?tab=${tab}`);
+          }}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,263 @@
+{
+  "version": 2,
+  "override_accounts": [
+    {
+      "type": "credit",
+      "subtype": "credit card",
+      "starting_balance": 1842.67,
+      "currency": "USD",
+      "meta": {
+        "name": "American Express Platinum Card",
+        "official_name": "American Express Platinum Card",
+        "limit": 25000,
+        "mask": "1001"
+      },
+      "transactions": [
+        {
+          "date_transacted": "2026-04-14",
+          "date_posted": "2026-04-15",
+          "amount": 428.36,
+          "description": "DELTA AIR LINES ATLANTA GA",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-04-16",
+          "date_posted": "2026-04-17",
+          "amount": 63.42,
+          "description": "UBER *TRIP HELP.UBER.COMCA",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-05-03",
+          "date_posted": "2026-05-04",
+          "amount": 312.18,
+          "description": "MARRIOTT MARQUIS CHICAGO IL",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-05-18",
+          "date_posted": "2026-05-19",
+          "amount": 142.77,
+          "description": "RESY - LE BERNARDIN NEW YORK NY",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-06-06",
+          "date_posted": "2026-06-07",
+          "amount": 58.91,
+          "description": "UBER *TRIP HELP.UBER.COMCA",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-06-21",
+          "date_posted": "2026-06-22",
+          "amount": 689.24,
+          "description": "UNITED AIRLINES HOUSTON TX",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-07-09",
+          "date_posted": "2026-07-10",
+          "amount": 198.44,
+          "description": "GRAND HYATT SEATTLE WA",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-07-27",
+          "date_posted": "2026-07-28",
+          "amount": 126.35,
+          "description": "NOBU DOWNTOWN NEW YORK NY",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-08-11",
+          "date_posted": "2026-08-12",
+          "amount": 71.08,
+          "description": "UBER *TRIP HELP.UBER.COMCA",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-08-30",
+          "date_posted": "2026-08-31",
+          "amount": 244.16,
+          "description": "DELTA SKY CLUB ATLANTA GA",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-09-14",
+          "date_posted": "2026-09-15",
+          "amount": 536.92,
+          "description": "THE RITZ-CARLTON BOSTON MA",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-10-01",
+          "date_posted": "2026-10-02",
+          "amount": 84.57,
+          "description": "UBER *TRIP HELP.UBER.COMCA",
+          "currency": "USD"
+        }
+      ],
+      "identity": {
+        "names": [
+          "Jordan Ellis"
+        ],
+        "phone_numbers": [
+          {
+            "primary": true,
+            "type": "mobile",
+            "data": "4155550108"
+          }
+        ],
+        "emails": [
+          {
+            "primary": true,
+            "type": "primary",
+            "data": "jordan.ellis@example.com"
+          }
+        ],
+        "addresses": [
+          {
+            "primary": true,
+            "data": {
+              "city": "San Francisco",
+              "region": "CA",
+              "street": "201 Mission St Apt 14C",
+              "postal_code": "94105",
+              "country": "US"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "credit",
+      "subtype": "credit card",
+      "starting_balance": 967.21,
+      "currency": "USD",
+      "meta": {
+        "name": "American Express Gold Card",
+        "official_name": "American Express Gold Card",
+        "limit": 15000,
+        "mask": "2002"
+      },
+      "transactions": [
+        {
+          "date_transacted": "2026-04-10",
+          "date_posted": "2026-04-11",
+          "amount": 38.64,
+          "description": "UBER *TRIP HELP.UBER.COMCA",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-04-22",
+          "date_posted": "2026-04-23",
+          "amount": 92.18,
+          "description": "CARBONE NEW YORK NY",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-05-12",
+          "date_posted": "2026-05-13",
+          "amount": 74.29,
+          "description": "UBER EATS HELP.UBER.COMCA",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-05-24",
+          "date_posted": "2026-05-25",
+          "amount": 118.46,
+          "description": "TORCHYS TACOS AUSTIN TX",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-06-15",
+          "date_posted": "2026-06-16",
+          "amount": 46.83,
+          "description": "UBER *TRIP HELP.UBER.COMCA",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-06-28",
+          "date_posted": "2026-06-29",
+          "amount": 133.92,
+          "description": "GIRL & THE GOAT CHICAGO IL",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-07-19",
+          "date_posted": "2026-07-20",
+          "amount": 59.14,
+          "description": "UBER *TRIP HELP.UBER.COMCA",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-07-31",
+          "date_posted": "2026-08-01",
+          "amount": 88.57,
+          "description": "DIN TAI FUNG SEATTLE WA",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-08-20",
+          "date_posted": "2026-08-21",
+          "amount": 67.25,
+          "description": "UBER EATS HELP.UBER.COMCA",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-09-05",
+          "date_posted": "2026-09-06",
+          "amount": 154.33,
+          "description": "L'ARTUSI NEW YORK NY",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-09-22",
+          "date_posted": "2026-09-23",
+          "amount": 41.76,
+          "description": "UBER *TRIP HELP.UBER.COMCA",
+          "currency": "USD"
+        },
+        {
+          "date_transacted": "2026-09-29",
+          "date_posted": "2026-09-30",
+          "amount": 52.41,
+          "description": "SHAKE SHACK JFK TERMINAL 4 NY",
+          "currency": "USD"
+        }
+      ],
+      "identity": {
+        "names": [
+          "Jordan Ellis"
+        ],
+        "phone_numbers": [
+          {
+            "primary": true,
+            "type": "mobile",
+            "data": "4155550108"
+          }
+        ],
+        "emails": [
+          {
+            "primary": true,
+            "type": "primary",
+            "data": "jordan.ellis@example.com"
+          }
+        ],
+        "addresses": [
+          {
+            "primary": true,
+            "data": {
+              "city": "San Francisco",
+              "region": "CA",
+              "street": "201 Mission St Apt 14C",
+              "postal_code": "94105",
+              "country": "US"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
