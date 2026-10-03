@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatCurrency, formatWholeDollar, formatCompactCurrency } from "../src/lib/format";
+import { formatCurrency, formatWholeDollar, formatCompactCurrency } from "./format";
 
 test("Currency Formatter Utilities", async (t) => {
   await t.test("formatWholeDollar formats with zero decimals and USD", () => {
