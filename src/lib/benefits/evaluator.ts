@@ -391,7 +391,10 @@ export async function evaluateAllUserBenefits(userId: string): Promise<void> {
   const accounts = await prisma.account.findMany({
     where: {
       userId,
-      type: 'credit',
+      OR: [
+        { type: { equals: "credit", mode: "insensitive" } },
+        { subtype: { equals: "credit card", mode: "insensitive" } },
+      ],
     },
   });
 
@@ -416,7 +419,10 @@ export async function getEvaluatedBenefitsDashboard(userId: string): Promise<Ben
   const accounts = await prisma.account.findMany({
     where: {
       userId,
-      type: 'credit',
+      OR: [
+        { type: { equals: "credit", mode: "insensitive" } },
+        { subtype: { equals: "credit card", mode: "insensitive" } },
+      ],
     },
     include: {
       benefitStates: true,
