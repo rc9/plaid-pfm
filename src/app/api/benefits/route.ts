@@ -11,19 +11,12 @@ export async function GET(req: NextRequest) {
 
     if (forceRecompute) {
       await db.evaluateAndSaveUserBenefits(user.id);
+    } else {
+      // Check if benefits should be reloaded by comparing benefit update timestamp to latest account transaction
+      await db.checkAndReloadUserBenefits(user.id);
     }
 
-    let data = await db.getEvaluatedBenefitsDashboard(user.id);
-
-    // If cards are found but none have benefit states evaluated yet, run an initial evaluation
-    const hasAnyEvaluatedState = data.cards.some((c) =>
-      c.benefits.some((b) => b.lastTransactionDateApplied !== null || b.spentAmount > 0)
-    );
-
-    if (!hasAnyEvaluatedState && data.cards.length > 0 && !forceRecompute) {
-      await db.evaluateAndSaveUserBenefits(user.id);
-      data = await db.getEvaluatedBenefitsDashboard(user.id);
-    }
+    const data = await db.getEvaluatedBenefitsDashboard(user.id);
 
     return NextResponse.json(data);
   } catch (error: any) {

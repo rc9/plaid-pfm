@@ -248,6 +248,7 @@ export interface DatabaseAdapter {
 
   // Credit Card Benefits
   evaluateAndSaveUserBenefits(userId: string): Promise<void>;
+  checkAndReloadUserBenefits(userId: string): Promise<{ checked: boolean; reloaded: boolean; reloadedAccountIds: string[] }>;
   getEvaluatedBenefitsDashboard(userId: string): Promise<BenefitsDashboardData>;
 }
 

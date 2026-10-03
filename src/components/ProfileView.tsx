@@ -122,6 +122,9 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
       if (res.ok) {
         setStatusMsg({ type: "success", text: "Successfully synced latest financial data!" });
         onRefresh();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("app:sync-complete", { detail: data }));
+        }
       } else {
         setStatusMsg({ type: "error", text: data.error || "Sync failed. Check Plaid credentials." });
       }
@@ -139,9 +142,13 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
       setSeeding(true);
       setStatusMsg(null);
       const res = await fetch("/api/seed", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setStatusMsg({ type: "success", text: "Sample financial data seeded successfully!" });
         onRefresh();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("app:sync-complete", { detail: data }));
+        }
       } else {
         setStatusMsg({ type: "error", text: "Failed to seed demo data." });
       }

@@ -131,6 +131,9 @@ export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
         setSyncError(null);
         saveSyncMeta(refreshed, false, null);
         onRefresh();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("app:sync-complete", { detail: data }));
+        }
       } else {
         console.error("Sync error:", data.error);
         setLastSyncFailed(true);
@@ -160,6 +163,9 @@ export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
         setSyncError(null);
         saveSyncMeta(refreshed, false, null);
         onRefresh();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("app:sync-complete", { detail: data }));
+        }
       } else {
         setLastSyncFailed(true);
         setSyncError(data.error || "Seed failed");

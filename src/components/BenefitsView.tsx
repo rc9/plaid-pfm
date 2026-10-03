@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
   Sparkles,
   Zap,
@@ -30,6 +30,7 @@ import { SlidingToggle } from "./SlidingToggle";
 interface BenefitsViewProps {
   onBackToOverview?: () => void;
   isOffline?: boolean;
+  refreshTrigger?: number | boolean;
 }
 
 /** Helper icon selector based on benefit rule name/id */
@@ -82,7 +83,7 @@ function getBenefitIcon(id: string, name: string) {
   return Sparkles;
 }
 
-export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }: BenefitsViewProps) {
+export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline, refreshTrigger }: BenefitsViewProps) {
   const [data, setData] = useState<BenefitsDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -96,7 +97,7 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
     accountMask: string | null;
   } | null>(null);
 
-  const fetchBenefits = async (recalculate: boolean = false) => {
+  const fetchBenefits = useCallback(async (recalculate: boolean = false) => {
     try {
       if (recalculate) setRefreshing(true);
       else setLoading(true);
@@ -113,11 +114,19 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchBenefits();
-  }, []);
+  }, [fetchBenefits, refreshTrigger]);
+
+  useEffect(() => {
+    const handleSyncComplete = () => {
+      fetchBenefits();
+    };
+    window.addEventListener("app:sync-complete", handleSyncComplete);
+    return () => window.removeEventListener("app:sync-complete", handleSyncComplete);
+  }, [fetchBenefits]);
 
   // Filter cards by card selector
   const filteredCards = useMemo(() => {

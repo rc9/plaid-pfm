@@ -21,7 +21,7 @@ import {
   SubcategoryItem,
   BenefitsDashboardData,
 } from "./types";
-import { evaluateAllUserBenefits, getEvaluatedBenefitsDashboard } from "../benefits/evaluator";
+import { evaluateAllUserBenefits, getEvaluatedBenefitsDashboard, checkAndReloadUserBenefits } from "../benefits/evaluator";
 
 const GRADIENT_PALETTES = [
   "from-cyan-400 via-teal-500 to-emerald-500",
@@ -1551,6 +1551,11 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
   async evaluateAndSaveUserBenefits(userId: string): Promise<void> {
     await this.init();
     await evaluateAllUserBenefits(userId);
+  }
+
+  async checkAndReloadUserBenefits(userId: string): Promise<{ checked: boolean; reloaded: boolean; reloadedAccountIds: string[] }> {
+    await this.init();
+    return checkAndReloadUserBenefits(userId);
   }
 
   async getEvaluatedBenefitsDashboard(userId: string): Promise<BenefitsDashboardData> {

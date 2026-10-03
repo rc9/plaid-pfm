@@ -37,6 +37,13 @@ export default function Home() {
     filters: filters.filters,
   });
 
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const handleRefreshAll = () => {
+    refreshAll();
+    setRefreshKey((prev) => prev + 1);
+  };
+
   return (
     <div className="min-h-screen bg-radial from-[#12172A] via-[#0A0D18] to-[#060810] text-[#F3F4F6]">
       {/* Background glowing ambient light blobs */}
@@ -49,7 +56,7 @@ export default function Home() {
         <OfflineBanner isOffline={isOffline} />
 
         {/* Top Header */}
-        <Header onRefresh={refreshAll} onNavigateToProfile={() => setActiveTab("profile")} />
+        <Header onRefresh={handleRefreshAll} onNavigateToProfile={() => setActiveTab("profile")} />
 
         {!user && !authLoading ? (
           <AuthLanding />
@@ -65,7 +72,7 @@ export default function Home() {
                 isOffline={isOffline}
               />
             ) : activeTab === "benefits" ? (
-              <BenefitsView isOffline={isOffline} />
+              <BenefitsView isOffline={isOffline} refreshTrigger={refreshKey} />
             ) : activeTab === "accounts" ? (
               <AccountsView
                 accounts={accounts}

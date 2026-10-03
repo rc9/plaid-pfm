@@ -280,8 +280,6 @@ export async function evaluateAccountBenefits(
 
     let periodStart = currentWindow.periodStart;
     let periodEnd = currentWindow.periodEnd;
-    let accumulatedSpend = 0;
-    let lastDateCursor: string | null = null;
 
     if (existingState) {
       const isPeriodStillActive =
@@ -292,53 +290,34 @@ export async function evaluateAccountBenefits(
         // Signup bonus does not reset, keep original start and end
         periodStart = existingState.periodStart;
         periodEnd = existingState.periodEnd;
-        accumulatedSpend = existingState.spentAmount;
-        lastDateCursor = existingState.lastTransactionDateApplied;
       } else if (isPeriodStillActive) {
-        // Same period, continue incrementally
+        // Same period, continue
         periodStart = existingState.periodStart;
         periodEnd = existingState.periodEnd;
-        accumulatedSpend = existingState.spentAmount;
-        lastDateCursor = existingState.lastTransactionDateApplied;
-      } else {
-        // Periodic window has rolled over (new month/year): reset accumulator and cursor
-        accumulatedSpend = 0;
-        lastDateCursor = null;
       }
     }
 
     const startIsoDate = periodStart.toISOString().split('T')[0];
     const endIsoDate = periodEnd.toISOString().split('T')[0];
 
-    // Build incremental date filter
-    const dateFilter: any = {
-      lte: endIsoDate,
-    };
-    if (lastDateCursor) {
-      dateFilter.gt = lastDateCursor;
-    } else {
-      dateFilter.gte = startIsoDate;
-    }
-
-    // Query candidate transactions
-    const newTxs = await prisma.transaction.findMany({
+    // Query candidate transactions within the active period
+    const periodTxs = await prisma.transaction.findMany({
       where: {
         accountId: account.id,
-        date: dateFilter,
+        date: {
+          gte: startIsoDate,
+          lte: endIsoDate,
+        },
       },
       orderBy: {
         date: 'asc',
       },
     });
 
-    let newSpend = 0;
-    let maxDate = lastDateCursor;
+    let totalSpent = 0;
+    let maxDate: string | null = null;
 
-    for (const tx of newTxs) {
-      if (tx.date > (maxDate || '')) {
-        maxDate = tx.date;
-      }
-
+    for (const tx of periodTxs) {
       const highLevelCat = getCategoryMeta(tx.category || tx.categoryDetailed).highLevelCategory;
       const matches = transactionMatchesCriteria(
         {
@@ -353,11 +332,14 @@ export async function evaluateAccountBenefits(
 
       if (matches) {
         // In Plaid: positive amount = purchase/spend, negative = refund
-        newSpend += tx.amount;
+        totalSpent += tx.amount;
+        if (!maxDate || tx.date > maxDate) {
+          maxDate = tx.date;
+        }
       }
     }
 
-    const totalSpent = Math.max(0, accumulatedSpend + newSpend);
+    totalSpent = Math.max(0, totalSpent);
 
     await prisma.accountBenefitState.upsert({
       where: {
@@ -410,6 +392,150 @@ export async function evaluateAllUserBenefits(userId: string): Promise<void> {
       now
     );
   }
+}
+
+export interface BenefitStateTimestamp {
+  updatedAt: Date | string;
+  lastTransactionDateApplied?: string | null;
+  periodEnd: Date | string;
+}
+
+export interface LatestTransactionTimestamp {
+  updatedAt: Date | string;
+  createdAt?: Date | string;
+  date: string;
+}
+
+/**
+ * Determines whether benefits for an account should be reloaded.
+ * Always compares the benefit update timestamp to the latest account transaction,
+ * and checks transaction dates and active period expirations.
+ */
+export function shouldReloadBenefitsForAccount(
+  benefitStates: BenefitStateTimestamp[],
+  latestTransaction: LatestTransactionTimestamp | null,
+  now: Date = new Date()
+): boolean {
+  if (!latestTransaction) {
+    if (benefitStates.length > 0) {
+      return benefitStates.some((bs) => now.getTime() > new Date(bs.periodEnd).getTime());
+    }
+    return false;
+  }
+
+  if (benefitStates.length === 0) {
+    return true;
+  }
+
+  const latestBenefitUpdatedAtMs = Math.max(
+    ...benefitStates.map((b) => new Date(b.updatedAt).getTime())
+  );
+  const latestTxUpdatedAtMs = new Date(latestTransaction.updatedAt).getTime();
+  const latestTxCreatedAtMs = latestTransaction.createdAt
+    ? new Date(latestTransaction.createdAt).getTime()
+    : 0;
+  const latestTxTimestampMs = Math.max(latestTxUpdatedAtMs, latestTxCreatedAtMs);
+
+  // Always compare the benefit update timestamp to the latest account transaction
+  if (latestTxTimestampMs > latestBenefitUpdatedAtMs) {
+    return true;
+  }
+
+  // Also verify transaction date vs last applied transaction date
+  for (const bs of benefitStates) {
+    if (!bs.lastTransactionDateApplied || latestTransaction.date > bs.lastTransactionDateApplied) {
+      return true;
+    }
+  }
+
+  // Also check if any benefit period has rolled over
+  for (const bs of benefitStates) {
+    if (now.getTime() > new Date(bs.periodEnd).getTime()) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Checks all supported credit card accounts for a user to see if any need benefit reloading.
+ * Always compares the benefit update timestamp to the latest account transaction.
+ */
+export async function checkUserBenefitsNeedReload(userId: string): Promise<{
+  shouldReload: boolean;
+  accountsToReload: Array<{ id: string; name: string }>;
+}> {
+  const accounts = await prisma.account.findMany({
+    where: {
+      userId,
+      OR: [
+        { type: { equals: "credit", mode: "insensitive" } },
+        { subtype: { equals: "credit card", mode: "insensitive" } },
+      ],
+    },
+    include: {
+      benefitStates: true,
+    },
+  });
+
+  const now = new Date();
+  const accountsToReload: Array<{ id: string; name: string }> = [];
+
+  for (const acc of accounts) {
+    const cardConfig = matchCardConfig(acc.name, acc.officialName);
+    if (!cardConfig) continue;
+
+    const latestTx = await prisma.transaction.findFirst({
+      where: { accountId: acc.id },
+      orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
+      select: {
+        updatedAt: true,
+        createdAt: true,
+        date: true,
+      },
+    });
+
+    const needsReload = shouldReloadBenefitsForAccount(
+      acc.benefitStates,
+      latestTx,
+      now
+    );
+
+    if (needsReload) {
+      accountsToReload.push({ id: acc.id, name: acc.name });
+    }
+  }
+
+  return {
+    shouldReload: accountsToReload.length > 0,
+    accountsToReload,
+  };
+}
+
+/**
+ * Checks if benefits should be reloaded and runs evaluation if needed.
+ * Always compares the benefit update timestamp to the latest account transaction.
+ */
+export async function checkAndReloadUserBenefits(userId: string): Promise<{
+  checked: boolean;
+  reloaded: boolean;
+  reloadedAccountIds: string[];
+}> {
+  const { shouldReload, accountsToReload } = await checkUserBenefitsNeedReload(userId);
+  if (shouldReload) {
+    await evaluateAllUserBenefits(userId);
+    return {
+      checked: true,
+      reloaded: true,
+      reloadedAccountIds: accountsToReload.map((a) => a.id),
+    };
+  }
+  return {
+    checked: true,
+    reloaded: false,
+    reloadedAccountIds: [],
+  };
 }
 
 /**
