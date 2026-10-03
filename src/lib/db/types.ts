@@ -85,6 +85,7 @@ export interface CategorySummary {
 export interface AccountSummary {
   accountId: string;
   accountName: string;
+  officialName?: string | null;
   type: string;
   subtype: string | null;
   mask: string | null;
@@ -196,6 +197,7 @@ export interface CashflowBreakdownData {
   accounts: {
     id: string;
     name: string;
+    official_name?: string | null;
     mask: string | null;
     type: string;
     currentBalance: number;

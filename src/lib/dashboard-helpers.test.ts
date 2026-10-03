@@ -7,6 +7,7 @@ import {
   applyAccountTypeFilter,
   applyAccountFilter,
   resetTransactionFilters,
+  getAccountDisplayName,
   DEFAULT_TRANSACTION_FILTERS,
   TransactionFilterState,
 } from "./dashboard-helpers";
@@ -126,5 +127,43 @@ test("Dashboard Helpers - Filter State Transitions", async (t) => {
   await t.test("resetTransactionFilters resets back to defaults", () => {
     const reset = resetTransactionFilters();
     assert.deepEqual(reset, DEFAULT_TRANSACTION_FILTERS);
+  });
+});
+
+test("Dashboard Helpers - getAccountDisplayName", async (t) => {
+  await t.test("prioritizes official_name when present", () => {
+    const acc = {
+      name: "Plaid Checking",
+      official_name: "JPMorgan Chase Premier Platinum Checking",
+    };
+    assert.equal(getAccountDisplayName(acc), "JPMorgan Chase Premier Platinum Checking");
+  });
+
+  await t.test("supports camelCase officialName", () => {
+    const acc = {
+      name: "Credit Card",
+      officialName: "American Express Platinum Card",
+    };
+    assert.equal(getAccountDisplayName(acc), "American Express Platinum Card");
+  });
+
+  await t.test("supports accountName fallback", () => {
+    const acc = {
+      accountName: "Fidelity Brokerage",
+    };
+    assert.equal(getAccountDisplayName(acc), "Fidelity Brokerage");
+  });
+
+  await t.test("falls back to name when official_name is empty or null", () => {
+    const acc1 = { name: "Savings", official_name: null };
+    assert.equal(getAccountDisplayName(acc1), "Savings");
+
+    const acc2 = { name: "Savings", official_name: "   " };
+    assert.equal(getAccountDisplayName(acc2), "Savings");
+  });
+
+  await t.test("returns empty string when account is null or undefined", () => {
+    assert.equal(getAccountDisplayName(null), "");
+    assert.equal(getAccountDisplayName(undefined), "");
   });
 });

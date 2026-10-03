@@ -128,3 +128,23 @@ export function applyAccountFilter(
 export function resetTransactionFilters(): TransactionFilterState {
   return { ...DEFAULT_TRANSACTION_FILTERS };
 }
+
+/**
+ * Resolves the user-facing display name for an account, prioritizing the official name
+ * over the generic name when available.
+ */
+export function getAccountDisplayName(account?: {
+  official_name?: string | null;
+  officialName?: string | null;
+  name?: string | null;
+  accountName?: string | null;
+} | null): string {
+  if (!account) return "";
+  return (
+    account.official_name?.trim() ||
+    account.officialName?.trim() ||
+    account.accountName?.trim() ||
+    account.name?.trim() ||
+    ""
+  );
+}

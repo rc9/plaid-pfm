@@ -4,6 +4,7 @@ import React from "react";
 import { FinancialStats } from "@/lib/db/types";
 import { AccountTypeFilter } from "./AccountCards";
 import { formatCurrency } from "@/lib/format";
+import { getAccountDisplayName } from "@/lib/dashboard-helpers";
 import {
   TrendingDown,
   TrendingUp,
@@ -117,7 +118,9 @@ export function OverviewMetrics({
           <div className="flex items-center gap-2 truncate">
             <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse flex-shrink-0" />
             <span className="text-white/60">Filtered by account:</span>
-            <span className="font-bold text-white truncate">{selectedAccount.accountName}</span>
+            <span className="font-bold text-white truncate" title={getAccountDisplayName(selectedAccount)}>
+              {getAccountDisplayName(selectedAccount)}
+            </span>
             <span className="text-white/40 hidden sm:inline">•</span>
             <span className="text-cyan-300 font-mono font-medium hidden sm:inline">
               Balance: {formatCurrency(selectedAccount.currentBalance)}
@@ -271,7 +274,7 @@ export function OverviewMetrics({
         <div className="flex items-center justify-between text-[11px] sm:text-xs">
           <span className="font-semibold text-white/80">
             {selectedAccount
-              ? `Spending by Category: ${selectedAccount.accountName}`
+              ? `Spending by Category: ${getAccountDisplayName(selectedAccount)}`
               : selectedAccountType !== "all"
               ? `Spending by Category: ${getTypeLabel(selectedAccountType)}`
               : "Spending by Category"}

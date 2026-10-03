@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { BenefitsDashboardData, EvaluatedCardBenefits, EvaluatedBenefit } from "@/lib/benefits/types";
 import { formatWholeDollar } from "@/lib/format";
+import { getAccountDisplayName } from "@/lib/dashboard-helpers";
 import { TabHeader } from "./TabHeader";
 import { SlidingToggle } from "./SlidingToggle";
 
@@ -485,7 +486,9 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
                             </span>
                           )}
                         </div>
-                        <span className="text-xs text-slate-400">{card.account.name}</span>
+                        <span className="text-xs text-slate-400" title={getAccountDisplayName(card.account)}>
+                          {getAccountDisplayName(card.account)}
+                        </span>
                       </div>
                     </div>
 
