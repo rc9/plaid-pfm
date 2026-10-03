@@ -597,48 +597,48 @@ export function CashflowBreakdown({
                     pillText = `+${formatCurrency(safeInflow, true)}`;
                     pillClass = isCurrent
                       ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/60"
-                      : "bg-emerald-500/15 text-emerald-300 border border-emerald-400/30";
+                      : "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20";
                   } else if (safeNet > 0) {
                     pillText = `+${formatCurrency(safeNet, true)}`;
                     pillClass = isCurrent
-                      ? "bg-amber-500/25 text-amber-200 border border-amber-400/60"
-                      : "bg-amber-500/15 text-amber-300 border border-amber-400/30";
+                      ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/60"
+                      : "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20";
                   } else if (safeNet < 0) {
                     pillText = `-${formatCurrency(Math.abs(safeNet), true)}`;
                     pillClass = isCurrent
-                      ? "bg-amber-500/25 text-amber-200 border border-amber-400/60"
-                      : "bg-amber-500/15 text-amber-300 border border-amber-400/30";
+                      ? "bg-rose-500/25 text-rose-200 border border-rose-400/60"
+                      : "bg-rose-500/10 text-rose-300 border border-rose-500/20";
                   } else {
                     pillText = formatCurrency(0, true);
                     pillClass = isCurrent
-                      ? "bg-cyan-500/20 text-cyan-300"
+                      ? "bg-slate-500/20 text-slate-200 border border-slate-400/30"
                       : "bg-slate-500/10 text-slate-300";
                   }
                 } else if (isAccFiltered) {
                   if (safeOutflow > 0 && safeInflow === 0) {
                     pillText = `-${formatCurrency(safeOutflow, true)}`;
                     pillClass = isCurrent
-                      ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/60"
-                      : "bg-cyan-500/15 text-cyan-300 border border-cyan-400/30";
+                      ? "bg-rose-500/25 text-rose-200 border border-rose-400/60"
+                      : "bg-rose-500/10 text-rose-300 border border-rose-500/20";
                   } else if (safeInflow > 0 && safeOutflow === 0) {
                     pillText = `+${formatCurrency(safeInflow, true)}`;
                     pillClass = isCurrent
-                      ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/60"
-                      : "bg-cyan-500/15 text-cyan-300 border border-cyan-400/30";
+                      ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/60"
+                      : "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20";
                   } else if (safeNet > 0) {
                     pillText = `+${formatCurrency(safeNet, true)}`;
                     pillClass = isCurrent
-                      ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/60"
-                      : "bg-cyan-500/15 text-cyan-300 border border-cyan-400/30";
+                      ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/60"
+                      : "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20";
                   } else if (safeNet < 0) {
                     pillText = `-${formatCurrency(Math.abs(safeNet), true)}`;
                     pillClass = isCurrent
-                      ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/60"
-                      : "bg-cyan-500/15 text-cyan-300 border border-cyan-400/30";
+                      ? "bg-rose-500/25 text-rose-200 border border-rose-400/60"
+                      : "bg-rose-500/10 text-rose-300 border border-rose-500/20";
                   } else {
                     pillText = formatCurrency(0, true);
                     pillClass = isCurrent
-                      ? "bg-cyan-500/20 text-cyan-300"
+                      ? "bg-slate-500/20 text-slate-200 border border-slate-400/30"
                       : "bg-slate-500/10 text-slate-300";
                   }
                 } else {
@@ -646,17 +646,17 @@ export function CashflowBreakdown({
                   if (safeNet > 0) {
                     pillText = `+${formatCurrency(safeNet, true)}`;
                     pillClass = isCurrent
-                      ? "bg-cyan-500/20 text-cyan-300"
-                      : "bg-emerald-500/10 text-emerald-300";
+                      ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/60"
+                      : "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20";
                   } else if (safeNet < 0) {
                     pillText = `-${formatCurrency(Math.abs(safeNet), true)}`;
                     pillClass = isCurrent
-                      ? "bg-cyan-500/20 text-cyan-300"
-                      : "bg-rose-500/10 text-rose-300";
+                      ? "bg-rose-500/25 text-rose-200 border border-rose-400/60"
+                      : "bg-rose-500/10 text-rose-300 border border-rose-500/20";
                   } else {
                     pillText = formatCurrency(0, true);
                     pillClass = isCurrent
-                      ? "bg-cyan-500/20 text-cyan-300"
+                      ? "bg-slate-500/20 text-slate-200 border border-slate-400/30"
                       : "bg-slate-500/10 text-slate-300";
                   }
                 }
