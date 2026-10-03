@@ -375,10 +375,12 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
     shortName: 'United Quest',
     matchNames: [
       'united quest',
+      'united quest sm',
       'united questsm',
       'quest card',
       'chase united quest',
       'united quest card',
+      'united quest sm card',
       'united questsm card',
     ],
     cardGradient: 'from-cyan-700 via-blue-900 to-slate-900',
@@ -475,11 +477,14 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
     shortName: 'United Explorer',
     matchNames: [
       'united explorer',
-      'united explorer card',
+      'united sm explorer',
+      'unitedsm explorer',
       'explorer card',
       'chase united explorer',
-      'unitedsm explorer',
+      'united sm explorer card',
       'unitedsm explorer card',
+      'united explorer card',
+      'united sm',
       'unitedsm',
     ],
     cardGradient: 'from-blue-800 via-blue-950 to-slate-900',
@@ -654,7 +659,16 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
     id: 'chase_united_club',
     name: 'Chase United Club℠ Infinite Card',
     shortName: 'United Club',
-    matchNames: ['united club', 'club infinite', 'chase united club', 'united clubsm'],
+    matchNames: [
+      'united club',
+      'united club sm',
+      'united clubsm',
+      'club infinite',
+      'chase united club',
+      'united club card',
+      'united club sm card',
+      'united clubsm card',
+    ],
     cardGradient: 'from-slate-800 via-zinc-900 to-black',
     cardNetwork: 'VISA',
     benefits: [
@@ -817,16 +831,17 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
 
 /**
  * Normalizes an account or card name by:
- * - Separating attached service marks / trade marks (e.g. "UnitedSM" -> "United", "QuestSM" -> "Quest")
- * - Removing legal symbols (℠, ™, ®, ©)
- * - Removing special characters / punctuation and collapsing whitespace
- * - Lowercasing
+ * - Converting legal symbols like ℠ to standard alphabet "sm"
+ * - Properly spacing attached "SM" (e.g. "UnitedSM" -> "United SM")
+ * - Filtering down to standard alphabet characters (a-z, 0-9, and space), removing extra ASCII/Unicode symbols (like ® or ™)
+ * - Lowercasing and collapsing whitespace
  */
 export function normalizeCardName(str?: string | null): string {
   if (!str) return '';
   return str
-    .replace(/([a-zA-Z0-9])(?:sm|℠|tm|™|®|©)/gi, '$1 ')
-    .replace(/[℠™®©]/g, ' ')
+    .replace(/℠/g, ' sm ')
+    .replace(/™/g, ' tm ')
+    .replace(/([a-zA-Z0-9])sm\b/gi, '$1 sm')
     .replace(/[^a-zA-Z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -835,19 +850,38 @@ export function normalizeCardName(str?: string | null): string {
 
 /**
  * Finds a matching card configuration given account name or official name.
- * Evaluates against both raw and normalized name variations.
+ * Evaluates against both raw and normalized variations, including and excluding "SM".
  */
 export function matchCardConfig(name: string, officialName?: string | null): CardConfig | null {
   const rawList = [officialName || '', name || ''].filter((s) => s.trim().length > 0);
   if (rawList.length === 0) return null;
 
-  // Build target variations: raw lowercased, and normalized
-  const targets = Array.from(
-    new Set([
-      ...rawList.map((s) => s.toLowerCase().trim()),
-      ...rawList.map((s) => normalizeCardName(s)).filter(Boolean),
-    ])
-  );
+  // Build target variations:
+  // 1. Raw lowercased
+  // 2. Normalized to standard alphabet (includes "sm" separated)
+  // 3. Compact with "sm" attached (e.g. "unitedsm explorer card")
+  // 4. Normalized without "sm" (e.g. "united explorer card")
+  const targetSet = new Set<string>();
+
+  for (const raw of rawList) {
+    const rawLower = raw.toLowerCase().trim();
+    targetSet.add(rawLower);
+
+    const norm = normalizeCardName(raw);
+    if (norm) {
+      targetSet.add(norm);
+
+      // Variation with "sm" removed
+      const withoutSm = norm.replace(/\bsm\b/g, ' ').replace(/\s+/g, ' ').trim();
+      if (withoutSm) targetSet.add(withoutSm);
+
+      // Variation with attached "sm"
+      const compactSm = norm.replace(/(\w+)\s+sm\b/g, '$1sm');
+      if (compactSm) targetSet.add(compactSm);
+    }
+  }
+
+  const targets = Array.from(targetSet);
 
   for (const card of PRIORITIZED_CARD_CONFIGS) {
     for (const matchName of card.matchNames) {

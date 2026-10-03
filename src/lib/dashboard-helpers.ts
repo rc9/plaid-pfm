@@ -130,8 +130,25 @@ export function resetTransactionFilters(): TransactionFilterState {
 }
 
 /**
+ * Cleans an account name by converting legal symbols to standard alphabet (e.g. ℠ -> SM),
+ * properly spacing attached SM, and filtering down to standard alphabet characters
+ * to remove extra ASCII/Unicode symbols like ® or ™.
+ */
+export function cleanAccountName(str?: string | null): string {
+  if (!str) return "";
+  return str
+    .replace(/℠/g, " SM ")
+    .replace(/™/g, " TM ")
+    .replace(/([a-zA-Z0-9])SM\b/g, "$1 SM")
+    .replace(/[^\w\s\-&/().*]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
  * Resolves the user-facing display name for an account, prioritizing the official name
- * over the generic name when available.
+ * over the generic name when available, and filtering down to standard alphabet characters
+ * to remove extra ASCII symbols (e.g. ®, ™).
  */
 export function getAccountDisplayName(account?: {
   official_name?: string | null;
@@ -140,11 +157,12 @@ export function getAccountDisplayName(account?: {
   accountName?: string | null;
 } | null): string {
   if (!account) return "";
-  return (
+  const raw =
     account.official_name?.trim() ||
     account.officialName?.trim() ||
     account.accountName?.trim() ||
     account.name?.trim() ||
-    ""
-  );
+    "";
+  return cleanAccountName(raw);
 }
+
