@@ -30,6 +30,7 @@ export interface BenefitRule {
 export interface CardConfig {
   id: string;
   name: string;
+  shortName?: string;
   /** Substrings to match against account.name or account.official_name (case-insensitive) */
   matchNames: string[];
   cardGradient?: string;
