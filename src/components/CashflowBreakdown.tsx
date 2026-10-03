@@ -31,6 +31,7 @@ import {
 import { CashflowBreakdownData } from "@/lib/db/types";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
+import { formatCurrency } from "@/lib/format";
 import { TabHeader } from "./TabHeader";
 import { SlidingToggle } from "./SlidingToggle";
 
@@ -171,26 +172,6 @@ export function CashflowBreakdown({
     if (carouselRef.current) {
       carouselRef.current.scrollLeft = 0;
     }
-  };
-
-  // Currency Formatter (whole dollars, no cents)
-  const formatCurrency = (amount: number, compact: boolean = false) => {
-    const rounded = Math.round(amount);
-    const safeAmount = Object.is(rounded, -0) || rounded === 0 ? 0 : rounded;
-    if (compact) {
-      const abs = Math.abs(safeAmount);
-      if (abs >= 1000) {
-        const kValue = (abs / 1000).toFixed(1).replace(/\.0$/, "");
-        return `${safeAmount < 0 ? "-" : ""}$${kValue}k`;
-      }
-      return `${safeAmount < 0 && abs > 0 ? "-" : ""}$${abs}`;
-    }
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      maximumFractionDigits: 0,
-      minimumFractionDigits: 0,
-    }).format(safeAmount);
   };
 
   // Filter labels

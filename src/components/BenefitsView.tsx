@@ -20,23 +20,13 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { BenefitsDashboardData, EvaluatedCardBenefits, EvaluatedBenefit } from "@/lib/benefits/types";
+import { formatWholeDollar } from "@/lib/format";
 import { TabHeader } from "./TabHeader";
 import { SlidingToggle } from "./SlidingToggle";
 
 interface BenefitsViewProps {
   onBackToOverview?: () => void;
   isOffline?: boolean;
-}
-
-/** Formats number rounded to whole dollars to save room */
-function formatWholeDollar(amount: number): string {
-  const rounded = Math.round(amount);
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-    minimumFractionDigits: 0,
-  }).format(rounded);
 }
 
 /** Helper icon selector based on benefit rule name/id */

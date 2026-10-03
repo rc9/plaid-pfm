@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import { Account, FinancialStats, Transaction } from "@/lib/db/types";
+import { formatCurrency } from "@/lib/format";
 import { AccountTypeFilter } from "./AccountCards";
 import { TransactionsLedger } from "./TransactionsLedger";
 import { PlaidLinkButton } from "./PlaidLinkButton";
@@ -73,14 +74,6 @@ export function AccountsView({
   onRefresh,
 }: AccountsViewProps) {
   const [accountSearch, setAccountSearch] = useState("");
-
-  const formatCurrency = (val: number) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      maximumFractionDigits: 0,
-    }).format(val);
-  };
 
   // Grouped accounts
   const depositoryAccounts = useMemo(() => accounts.filter((a) => a.type === "depository"), [accounts]);

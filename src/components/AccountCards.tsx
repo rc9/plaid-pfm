@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Account } from "@/lib/db/types";
+import { formatCurrency } from "@/lib/format";
 import { Layers, CreditCard, TrendingUp, Home, Wallet } from "lucide-react";
 
 export type AccountTypeFilter = "all" | "depository" | "investment" | "credit" | "loan";
@@ -44,14 +45,6 @@ export function AccountCards({
       </div>
     );
   }
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      maximumFractionDigits: 0,
-    }).format(amount);
-  };
 
   // Group accounts
   const depositoryAccounts = accounts.filter((a) => a.type === "depository");

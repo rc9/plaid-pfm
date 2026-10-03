@@ -21,7 +21,8 @@
     "test:plaid": "npx tsx scripts/test-plaid-config.ts",
     "test:postgres": "npx tsx scripts/test-postgres.ts",
     "test:auth": "npx tsx scripts/test-auth.ts",
-    "test": "npx tsx scripts/test-pwa.ts && npx tsx scripts/test-plaid-config.ts && npx tsx scripts/test-auth.ts"
+    "test:format": "npx tsx scripts/test-format.ts",
+    "test": "npx tsx scripts/test-pwa.ts && npx tsx scripts/test-plaid-config.ts && npx tsx scripts/test-auth.ts && npx tsx scripts/test-format.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

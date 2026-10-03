@@ -3,6 +3,7 @@
 import React from "react";
 import { FinancialStats } from "@/lib/db/types";
 import { AccountTypeFilter } from "./AccountCards";
+import { formatCurrency } from "@/lib/format";
 import {
   TrendingDown,
   TrendingUp,
@@ -44,15 +45,6 @@ export function OverviewMetrics({
       </div>
     );
   }
-
-  const formatCurrency = (amount: number) => {
-    const safeAmount = Math.abs(amount) < 0.5 ? 0 : amount;
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      maximumFractionDigits: 0,
-    }).format(safeAmount);
-  };
 
   const isNetPositive = stats.netCashflow >= 0;
 
