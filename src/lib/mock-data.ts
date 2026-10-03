@@ -184,7 +184,7 @@ export async function seedPlaidOverrideAccounts(
   for (let accIdx = 0; accIdx < config.override_accounts.length; accIdx++) {
     const ovrAcc = config.override_accounts[accIdx];
     const mask = ovrAcc.meta.mask || `000${accIdx + 1}`;
-    const nameLower = ovrAcc.meta.name.toLowerCase();
+    const nameLower = (ovrAcc.meta.name + " " + (ovrAcc.meta.official_name || "")).toLowerCase();
 
     let gradient = "from-slate-600 via-zinc-700 to-neutral-800";
     if (nameLower.includes("platinum")) {
@@ -195,6 +195,8 @@ export async function seedPlaidOverrideAccounts(
       gradient = "from-cyan-400 via-teal-500 to-emerald-500";
     } else if (nameLower.includes("venture")) {
       gradient = "from-purple-500 via-indigo-500 to-blue-600";
+    } else if (nameLower.includes("united")) {
+      gradient = "from-blue-600 via-indigo-600 to-sky-700";
     }
 
     const accId = mask === "1001"
@@ -457,8 +459,8 @@ export async function seedDemoData(
     {
       id: "acc_amex_plat",
       item_id: demoLink.id,
-      name: "American Express Platinum Card",
-      official_name: "American Express Platinum Card",
+      name: "Platinum Card®",
+      official_name: "Platinum Card®",
       mask: "1001",
       type: "credit",
       subtype: "credit card",
@@ -469,10 +471,10 @@ export async function seedDemoData(
       color_gradient: "from-slate-200 via-slate-400 to-zinc-600",
     },
     {
-      id: "acc_venture_x",
+      id: "acc_united_quest",
       item_id: demoLink.id,
-      name: "Capital One Venture X",
-      official_name: "Capital One Venture X Rewards",
+      name: "CREDIT CARD",
+      official_name: "United QuestSM Card",
       mask: "3390",
       type: "credit",
       subtype: "credit card",
@@ -480,7 +482,7 @@ export async function seedDemoData(
       available_balance: 29159.9,
       limit_amount: 30000.0,
       iso_currency_code: "USD",
-      color_gradient: "from-purple-500 via-indigo-500 to-blue-600",
+      color_gradient: "from-blue-600 via-indigo-600 to-sky-700",
     },
   ];
 
@@ -675,12 +677,12 @@ export async function seedDemoData(
     },
     {
       id: "tx_4",
-      account_id: "acc_venture_x",
+      account_id: "acc_united_quest",
       amount: 540.0,
       date: formatDaysAgo(4),
       authorized_date: formatDaysAgo(4),
-      name: "Delta Air Lines",
-      merchant_name: "Delta",
+      name: "United Airlines",
+      merchant_name: "United Airlines",
       category: "Travel",
       category_detailed: "Airlines and Aviation",
       pending: false,
@@ -705,7 +707,7 @@ export async function seedDemoData(
     },
     {
       id: "tx_7",
-      account_id: "acc_venture_x",
+      account_id: "acc_united_quest",
       amount: 24.8,
       date: formatDaysAgo(6),
       authorized_date: formatDaysAgo(6),
@@ -943,7 +945,7 @@ export async function seedDemoData(
       // Shopping
       {
         id: `tx_hist_shop_m${m}`,
-        account_id: "acc_venture_x",
+        account_id: "acc_united_quest",
         amount: 120.0 + (m * 25),
         date: formatDaysAgo(baseDay + 16),
         authorized_date: formatDaysAgo(baseDay + 16),
