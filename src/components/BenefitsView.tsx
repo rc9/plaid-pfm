@@ -14,6 +14,8 @@ import {
   ShoppingBag,
   Tv,
   Car,
+  Hotel,
+  Coffee,
   Info,
   X,
   ShieldCheck,
@@ -33,19 +35,45 @@ interface BenefitsViewProps {
 /** Helper icon selector based on benefit rule name/id */
 function getBenefitIcon(id: string, name: string) {
   const lower = (id + " " + name).toLowerCase();
-  if (lower.includes("dining") || lower.includes("restaurant") || lower.includes("food")) {
+  if (
+    lower.includes("dining") ||
+    lower.includes("restaurant") ||
+    lower.includes("food") ||
+    lower.includes("resy") ||
+    lower.includes("doordash")
+  ) {
     return UtensilsCrossed;
   }
-  if (lower.includes("uber") || lower.includes("ride") || lower.includes("transit") || lower.includes("taxi")) {
+  if (lower.includes("dunkin") || lower.includes("coffee")) {
+    return Coffee;
+  }
+  if (
+    lower.includes("uber") ||
+    lower.includes("ride") ||
+    lower.includes("transit") ||
+    lower.includes("taxi") ||
+    lower.includes("rental") ||
+    lower.includes("avis") ||
+    lower.includes("budget")
+  ) {
     return Car;
   }
   if (lower.includes("flight") || lower.includes("airline") || lower.includes("travel")) {
     return Plane;
   }
+  if (lower.includes("hotel") || lower.includes("resort") || lower.includes("stay")) {
+    return Hotel;
+  }
   if (lower.includes("entertainment") || lower.includes("streaming") || lower.includes("disney")) {
     return Tv;
   }
-  if (lower.includes("saks") || lower.includes("walmart") || lower.includes("amazon") || lower.includes("shopping")) {
+  if (
+    lower.includes("saks") ||
+    lower.includes("walmart") ||
+    lower.includes("amazon") ||
+    lower.includes("shopping") ||
+    lower.includes("lululemon")
+  ) {
     return ShoppingBag;
   }
   if (lower.includes("pqp") || lower.includes("status") || lower.includes("threshold") || lower.includes("points")) {
@@ -123,7 +151,9 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
   const emptyMessage = useMemo(() => {
     const selectedCard =
       selectedCardId !== "all" ? data?.cards.find((c) => c.account.id === selectedCardId) : null;
-    const cardName = selectedCard ? selectedCard.cardConfig.name : "your cards";
+    const cardName = selectedCard
+      ? selectedCard.cardConfig.shortName || getAccountDisplayName(selectedCard.account) || selectedCard.cardConfig.name
+      : "your cards";
 
     if (benefitTypeFilter === "previous") {
       return selectedCard
@@ -405,7 +435,8 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline }:
                       : "text-slate-400 hover:text-white bg-white/5"
                   }`}
                 >
-                  {c.cardConfig.name.split(" ")[0]} {c.account.mask ? `(${c.account.mask})` : ""}
+                  {c.cardConfig.shortName || getAccountDisplayName(c.account) || c.cardConfig.name}{" "}
+                  {c.account.mask ? `(${c.account.mask})` : ""}
                 </button>
               ))}
             </div>

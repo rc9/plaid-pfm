@@ -12,20 +12,37 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
   {
     id: 'amex_gold',
     name: 'American Express® Gold Card',
-    matchNames: ['amex gold', 'american express gold', 'gold card'],
+    shortName: 'Amex Gold',
+    matchNames: [
+      'amex gold',
+      'american express gold',
+      'gold card',
+      'american express gold card',
+      'amex gold card',
+    ],
     cardGradient: 'from-amber-400 via-yellow-500 to-amber-700',
     cardNetwork: 'AMEX',
     benefits: [
       {
         id: 'amex_gold_dining',
         name: '$10 Monthly Dining Credit',
-        description: 'Earn up to $10 in statement credits each month when you pay with your Gold Card at participating dining partners.',
+        description:
+          'Earn up to $10 in statement credits each month when you pay with your Gold Card at participating dining partners (Grubhub, The Cheesecake Factory, Goldbelly, Wine.com, Milk Bar, Five Guys, and Buffalo Wild Wings).',
         period: 'monthly',
         limit: 10,
         type: 'credit',
         rewardDescription: '$10 Dining Credit',
         criteria: {
-          merchants: ['grubhub', 'seamless', 'cheesecake', 'goldbelly', 'wine.com', 'milk bar', 'shake shack'],
+          merchants: [
+            'grubhub',
+            'seamless',
+            'cheesecake',
+            'goldbelly',
+            'wine.com',
+            'milk bar',
+            'five guys',
+            'buffalo wild wings',
+          ],
           highLevelCategories: ['FOOD_AND_DRINK'],
         },
       },
@@ -43,11 +60,40 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         },
       },
       {
+        id: 'amex_gold_resy',
+        name: '$50 Semiannual Resy Credit',
+        description:
+          'Earn up to $50 in statement credits semi-annually (up to $100 per calendar year) when you dine at eligible Resy restaurants in the U.S.',
+        period: 'semiannually',
+        limit: 50,
+        type: 'credit',
+        rewardDescription: '$50 Resy Credit',
+        criteria: {
+          merchants: ['resy'],
+          highLevelCategories: ['FOOD_AND_DRINK'],
+        },
+      },
+      {
+        id: 'amex_gold_dunkin',
+        name: "$7 Monthly Dunkin' Credit",
+        description:
+          "Receive up to $7 in statement credits each month (up to $84 per calendar year) on purchases at U.S. Dunkin' locations.",
+        period: 'monthly',
+        limit: 7,
+        type: 'credit',
+        rewardDescription: "$7 Dunkin' Credit",
+        criteria: {
+          merchants: ['dunkin', 'dunkin donuts', "dunkin'"],
+          highLevelCategories: ['FOOD_AND_DRINK'],
+        },
+      },
+      {
         id: 'amex_gold_welcome',
         name: 'Welcome Offer Bonus',
-        description: 'Earn 60,000 Membership Rewards points after spending $4,000 on eligible purchases in the first 6 months.',
+        description:
+          'Earn 60,000 Membership Rewards points after spending $6,000 on eligible purchases in the first 6 months.',
         period: 'one_time',
-        limit: 4000,
+        limit: 6000,
         type: 'signup_bonus',
         rewardDescription: '60,000 Membership Rewards® Points',
         timeLimitDays: 180,
@@ -60,27 +106,44 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
   {
     id: 'amex_platinum',
     name: 'The Platinum Card® from American Express',
-    matchNames: ['platinum card', 'amex platinum', 'american express platinum'],
+    shortName: 'Amex Platinum',
+    matchNames: [
+      'platinum card',
+      'the platinum card',
+      'amex platinum',
+      'american express platinum',
+      'platinum card®',
+      'the platinum card®',
+    ],
     cardGradient: 'from-slate-200 via-slate-400 to-zinc-600',
     cardNetwork: 'AMEX',
     benefits: [
       {
         id: 'amex_plat_airline_fee',
         name: '$200 Annual Airline Fee Credit',
-        description: 'Select one qualifying airline and receive up to $200 per calendar year in statement credits for incidental fees.',
+        description:
+          'Select one qualifying airline and receive up to $200 per calendar year in statement credits for incidental fees.',
         period: 'yearly',
         limit: 200,
         type: 'credit',
         rewardDescription: '$200 Airline Fee Credit',
         criteria: {
-          merchants: ['delta', 'united airlines', 'american airlines', 'jetblue', 'southwest', 'alaska airlines'],
+          merchants: [
+            'delta',
+            'united airlines',
+            'american airlines',
+            'jetblue',
+            'southwest',
+            'alaska airlines',
+          ],
           highLevelCategories: ['TRAVEL'],
         },
       },
       {
         id: 'amex_plat_uber',
         name: '$15 Monthly Uber Cash',
-        description: 'Enjoy $15 in Uber Cash each month ($35 in December) for U.S. rides and eats.',
+        description:
+          'Enjoy $15 in Uber Cash each month ($35 in December, $200 total per year) for U.S. rides and eats.',
         period: 'monthly',
         limit: 15,
         type: 'credit',
@@ -91,58 +154,49 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         },
       },
       {
-        id: 'amex_plat_saks',
-        name: '$50 Semiannual Saks Fifth Avenue Credit',
-        description: 'Get up to $50 in statement credits semiannually for purchases at Saks Fifth Avenue (Jan-Jun and Jul-Dec).',
-        period: 'semiannually',
-        limit: 50,
-        type: 'credit',
-        rewardDescription: '$50 Saks Credit',
-        criteria: {
-          merchants: ['saks', 'saks fifth avenue'],
-        },
-      },
-      {
         id: 'amex_plat_digital_entertainment',
-        name: '$20 Monthly Digital Entertainment Credit',
-        description: 'Get up to $20 back each month on eligible subscriptions including Disney+, Hulu, ESPN+, Peacock, The New York Times, and The Wall Street Journal.',
+        name: '$25 Monthly Digital Entertainment Credit',
+        description:
+          'Get up to $25 back each month on eligible subscriptions including Disney+, Hulu, ESPN+, Peacock, The New York Times, The Wall Street Journal, Paramount+, and YouTube TV.',
         period: 'monthly',
-        limit: 20,
+        limit: 25,
         type: 'credit',
-        rewardDescription: '$20 Entertainment Credit',
+        rewardDescription: '$25 Entertainment Credit',
         criteria: {
-          merchants: ['disney', 'hulu', 'espn', 'peacock', 'new york times', 'nyt', 'wall street journal', 'wsj', 'audible'],
-        },
-      },
-      {
-        id: 'amex_plat_walmart',
-        name: '$12.95 Monthly Walmart+ Credit',
-        description: 'Cover monthly Walmart+ membership fees ($12.95 plus applicable local sales tax) each month.',
-        period: 'monthly',
-        limit: 13,
-        type: 'credit',
-        rewardDescription: '$12.95 Walmart+ Credit',
-        criteria: {
-          merchants: ['walmart+', 'walmart plus', 'walmart.com'],
+          merchants: [
+            'disney',
+            'hulu',
+            'espn',
+            'peacock',
+            'new york times',
+            'nyt',
+            'wall street journal',
+            'wsj',
+            'paramount',
+            'paramount+',
+            'youtube tv',
+          ],
         },
       },
       {
         id: 'amex_plat_resy',
-        name: '$100 Semi-Annual Resy Credit',
-        description: 'Earn up to $50 in statement credits semiannually when you dine at eligible Resy restaurants or make bookings on Resy.',
-        period: 'semiannually',
-        limit: 50,
+        name: '$100 Quarterly Resy Credit',
+        description:
+          'Earn up to $100 in statement credits each quarter (up to $400 annually) when you dine at eligible Resy restaurants or book on Resy or Tock.',
+        period: 'quarterly',
+        limit: 100,
         type: 'credit',
-        rewardDescription: '$50 Resy Credit',
+        rewardDescription: '$100 Resy Credit',
         criteria: {
-          merchants: ['resy'],
+          merchants: ['resy', 'tock'],
           highLevelCategories: ['FOOD_AND_DRINK'],
         },
       },
       {
         id: 'amex_plat_hotel',
         name: '$200 Annual Hotel Credit',
-        description: 'Get up to $200 back in statement credits each calendar year on prepaid Fine Hotels + Resorts® or The Hotel Collection bookings.',
+        description:
+          'Get up to $200 back in statement credits each calendar year on prepaid Fine Hotels + Resorts® or The Hotel Collection bookings.',
         period: 'yearly',
         limit: 200,
         type: 'credit',
@@ -153,9 +207,49 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         },
       },
       {
+        id: 'amex_plat_walmart',
+        name: '$12.95 Monthly Walmart+ Credit',
+        description: 'Cover monthly Walmart+ membership fees ($12.95 plus local sales tax) each month.',
+        period: 'monthly',
+        limit: 13,
+        type: 'credit',
+        rewardDescription: '$12.95 Walmart+ Credit',
+        criteria: {
+          merchants: ['walmart+', 'walmart plus', 'walmart.com'],
+        },
+      },
+      {
+        id: 'amex_plat_clear',
+        name: '$219 Annual CLEAR+ Credit',
+        description:
+          'Receive up to $219 in statement credits per calendar year to cover your CLEAR Plus membership.',
+        period: 'yearly',
+        limit: 219,
+        type: 'credit',
+        rewardDescription: '$219 CLEAR+ Credit',
+        criteria: {
+          merchants: ['clear', 'clearme', 'clearme.com'],
+        },
+      },
+      {
+        id: 'amex_plat_lululemon',
+        name: '$75 Quarterly lululemon Credit',
+        description:
+          'Earn up to $75 back in statement credits each quarter (up to $300 annually) for purchases at U.S. lululemon retail stores.',
+        period: 'quarterly',
+        limit: 75,
+        type: 'credit',
+        rewardDescription: '$75 lululemon Credit',
+        criteria: {
+          merchants: ['lululemon'],
+          highLevelCategories: ['SHOPPING'],
+        },
+      },
+      {
         id: 'amex_plat_welcome',
         name: 'Platinum Welcome Offer',
-        description: 'Earn 80,000 Membership Rewards points after spending $8,000 on eligible purchases in the first 6 months.',
+        description:
+          'Earn 80,000 Membership Rewards points after spending $8,000 on eligible purchases in the first 6 months.',
         period: 'one_time',
         limit: 8000,
         type: 'signup_bonus',
@@ -170,14 +264,16 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
   {
     id: 'chase_sapphire_reserve',
     name: 'Chase Sapphire Reserve®',
-    matchNames: ['sapphire reserve', 'csr', 'chase sapphire reserve'],
+    shortName: 'Sapphire Reserve',
+    matchNames: ['sapphire reserve', 'csr', 'chase sapphire reserve', 'sapphire reserve®'],
     cardGradient: 'from-blue-700 via-indigo-800 to-slate-900',
     cardNetwork: 'VISA',
     benefits: [
       {
         id: 'csr_travel_credit',
         name: '$300 Annual Travel Credit',
-        description: 'Automatically receive up to $300 in statement credits each account anniversary year for purchases in the travel category.',
+        description:
+          'Automatically receive up to $300 in statement credits each account anniversary year for purchases in the travel category.',
         period: 'yearly',
         limit: 300,
         type: 'credit',
@@ -187,9 +283,81 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         },
       },
       {
+        id: 'csr_doordash',
+        name: '$5 Monthly DoorDash Credit',
+        description:
+          'Earn up to $5 in statement credits each month for DoorDash orders with complimentary DashPass.',
+        period: 'monthly',
+        limit: 5,
+        type: 'credit',
+        rewardDescription: '$5 DoorDash Credit',
+        criteria: {
+          merchants: ['doordash', 'door dash', 'caviar'],
+          highLevelCategories: ['FOOD_AND_DRINK'],
+        },
+      },
+      {
         id: 'csr_welcome',
-        name: 'Sapphire Welcome Bonus',
-        description: 'Earn 60,000 bonus points after you spend $4,000 on purchases in the first 3 months from account opening.',
+        name: 'Sapphire Reserve Welcome Bonus',
+        description:
+          'Earn 60,000 bonus points after you spend $4,000 on purchases in the first 3 months from account opening.',
+        period: 'one_time',
+        limit: 4000,
+        type: 'signup_bonus',
+        rewardDescription: '60,000 Chase Ultimate Rewards® Points',
+        timeLimitDays: 90,
+        criteria: {
+          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+        },
+      },
+    ],
+  },
+  {
+    id: 'chase_sapphire_preferred',
+    name: 'Chase Sapphire Preferred® Card',
+    shortName: 'Sapphire Preferred',
+    matchNames: [
+      'sapphire preferred',
+      'csp',
+      'chase sapphire preferred',
+      'sapphire preferred®',
+      'sapphire preferred visa',
+    ],
+    cardGradient: 'from-blue-600 via-indigo-700 to-slate-800',
+    cardNetwork: 'VISA',
+    benefits: [
+      {
+        id: 'csp_hotel_credit',
+        name: '$50 Annual Chase Travel Hotel Credit',
+        description:
+          'Get up to $50 in statement credits each account anniversary year for hotel stays booked through Chase Travel.',
+        period: 'yearly',
+        limit: 50,
+        type: 'credit',
+        rewardDescription: '$50 Chase Hotel Credit',
+        criteria: {
+          merchants: ['chase travel', 'cxloyalty', 'chase hotel'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'csp_anniversary_bonus',
+        name: '10% Anniversary Points Milestone',
+        description:
+          'Earn bonus points equal to 10% of your total spend made each account anniversary year.',
+        period: 'yearly',
+        limit: 10000,
+        type: 'spend_threshold',
+        rewardDescription: '10% Anniversary Points Bonus',
+        criteria: {
+          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+        },
+      },
+      {
+        id: 'csp_welcome',
+        name: 'Sapphire Preferred Welcome Bonus',
+        description:
+          'Earn 60,000 bonus points after you spend $4,000 on purchases in the first 3 months from account opening.',
         period: 'one_time',
         limit: 4000,
         type: 'signup_bonus',
@@ -204,27 +372,79 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
   {
     id: 'chase_united_quest',
     name: 'Chase United Quest℠ Card',
-    matchNames: ['united quest', 'quest card', 'chase united quest'],
+    shortName: 'United Quest',
+    matchNames: [
+      'united quest',
+      'united questsm',
+      'quest card',
+      'chase united quest',
+      'united quest card',
+      'united questsm card',
+    ],
     cardGradient: 'from-cyan-700 via-blue-900 to-slate-900',
     cardNetwork: 'VISA',
     benefits: [
       {
         id: 'quest_flight_credit',
-        name: '$125 Annual United Purchase Credit',
-        description: 'Up to $125 in statement credits each anniversary year for United purchases.',
+        name: '$200 Annual United Travel Credit',
+        description:
+          'Up to $200 in United TravelBank cash credit each anniversary year for United and United Express flights.',
         period: 'yearly',
-        limit: 125,
+        limit: 200,
         type: 'credit',
-        rewardDescription: '$125 United Flight Credit',
+        rewardDescription: '$200 United Travel Credit',
         criteria: {
-          merchants: ['united airlines', 'united.com', 'united inflight'],
+          merchants: ['united airlines', 'united.com', 'united inflight', 'united travelbank'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'quest_rideshare',
+        name: '$8 Monthly Rideshare Credit',
+        description:
+          'Earn up to $8/month (plus $12 in December, up to $100 annually) in statement credits on rideshare purchases.',
+        period: 'monthly',
+        limit: 8,
+        type: 'credit',
+        rewardDescription: '$8 Rideshare Credit',
+        criteria: {
+          merchants: ['uber', 'lyft'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'quest_hotels',
+        name: '$150 Annual Renowned Hotels Credit',
+        description:
+          'Earn up to $150 in annual statement credits on hotel bookings through the Renowned Hotels and Resorts for United platform.',
+        period: 'yearly',
+        limit: 150,
+        type: 'credit',
+        rewardDescription: '$150 Hotels Credit',
+        criteria: {
+          merchants: ['renowned hotels', 'renowned hotels & resorts', 'united hotels'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'quest_car_rental',
+        name: '$80 Annual Avis/Budget Rental Credit',
+        description:
+          'Earn up to $80 in travel credits annually on Avis or Budget car rental purchases.',
+        period: 'yearly',
+        limit: 80,
+        type: 'credit',
+        rewardDescription: '$80 Car Rental Credit',
+        criteria: {
+          merchants: ['avis', 'budget rent a car', 'budget rent-a-car'],
           highLevelCategories: ['TRAVEL'],
         },
       },
       {
         id: 'quest_pqp_bonus',
         name: '500 PQP Spending Threshold',
-        description: 'Earn 500 Premier Qualifying Points (PQP) for every $12,000 in net purchases, up to 6,000 PQP per calendar year.',
+        description:
+          'Earn 500 Premier Qualifying Points (PQP) for every $12,000 in net purchases, up to 6,000 PQP per calendar year.',
         period: 'yearly',
         limit: 12000,
         type: 'spend_threshold',
@@ -236,7 +456,8 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
       {
         id: 'quest_welcome_bonus',
         name: '80,000 Miles Welcome Bonus',
-        description: 'Earn 80,000 bonus miles after you spend $4,000 on purchases in the first 3 months your account is open.',
+        description:
+          'Earn 80,000 bonus miles after you spend $4,000 on purchases in the first 3 months your account is open.',
         period: 'one_time',
         limit: 4000,
         type: 'signup_bonus',
@@ -249,16 +470,138 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
     ],
   },
   {
+    id: 'chase_united_explorer',
+    name: 'Chase United℠ Explorer Card',
+    shortName: 'United Explorer',
+    matchNames: [
+      'united explorer',
+      'united explorer card',
+      'explorer card',
+      'chase united explorer',
+      'unitedsm explorer',
+      'unitedsm explorer card',
+      'unitedsm',
+    ],
+    cardGradient: 'from-blue-800 via-blue-950 to-slate-900',
+    cardNetwork: 'VISA',
+    benefits: [
+      {
+        id: 'explorer_rideshare',
+        name: '$5 Monthly Rideshare Credit',
+        description:
+          'Get up to $5 back as a statement credit each month for rideshare purchases ($60 annual maximum).',
+        period: 'monthly',
+        limit: 5,
+        type: 'credit',
+        rewardDescription: '$5 Rideshare Credit',
+        criteria: {
+          merchants: ['uber', 'lyft'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'explorer_inflight_savings',
+        name: '25% United Inflight Purchase Savings',
+        description:
+          '25% back as statement credit on purchases of food, beverages, and Wi-Fi on United flights.',
+        period: 'yearly',
+        limit: 100,
+        type: 'credit',
+        rewardDescription: 'Inflight Food & Wi-Fi Savings',
+        criteria: {
+          merchants: ['united inflight', 'united airlines wifi'],
+        },
+      },
+      {
+        id: 'explorer_pqp_bonus',
+        name: '500 PQP Spending Threshold',
+        description:
+          'Earn 500 Premier Qualifying Points (PQP) for every $12,000 in net card spend, up to 1,000 PQP per calendar year.',
+        period: 'yearly',
+        limit: 12000,
+        type: 'spend_threshold',
+        rewardDescription: '500 Premier Qualifying Points (PQP)',
+        criteria: {
+          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+        },
+      },
+      {
+        id: 'explorer_welcome',
+        name: '60,000 Miles Welcome Bonus',
+        description:
+          'Earn 60,000 bonus miles after you spend $3,000 on purchases in the first 3 months your account is open.',
+        period: 'one_time',
+        limit: 3000,
+        type: 'signup_bonus',
+        rewardDescription: '60,000 United MileagePlus® Miles',
+        timeLimitDays: 90,
+        criteria: {
+          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+        },
+      },
+    ],
+  },
+  {
+    id: 'chase_amazon_prime',
+    name: 'Prime Visa',
+    shortName: 'Prime Visa',
+    matchNames: [
+      'prime visa',
+      'prime visa card',
+      'amazon prime',
+      'amazon visa',
+      'chase amazon',
+      'chase prime visa',
+    ],
+    cardGradient: 'from-slate-700 via-sky-900 to-slate-900',
+    cardNetwork: 'VISA',
+    benefits: [
+      {
+        id: 'amazon_spend_bonus',
+        name: 'Annual Amazon Prime Spend Milestone',
+        description:
+          'Track cumulative spend at Amazon & Whole Foods toward top tier reward perks.',
+        period: 'yearly',
+        limit: 10000,
+        type: 'spend_threshold',
+        rewardDescription: 'Top Tier 5% Cash Back Milestone',
+        criteria: {
+          merchants: ['amazon', 'whole foods', 'amazon prime', 'amzn', 'amazon.com'],
+        },
+      },
+      {
+        id: 'amazon_welcome',
+        name: '$150 Amazon Gift Card Bonus',
+        description: 'Instantly receive a $150 Amazon Gift Card upon approval.',
+        period: 'one_time',
+        limit: 1,
+        type: 'signup_bonus',
+        rewardDescription: '$150 Amazon Gift Card',
+        timeLimitDays: 30,
+        criteria: {
+          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+        },
+      },
+    ],
+  },
+  {
     id: 'chase_freedom_unlimited',
     name: 'Chase Freedom Unlimited®',
-    matchNames: ['freedom unlimited', 'cfu', 'chase freedom unlimited'],
+    shortName: 'Freedom Unlimited',
+    matchNames: [
+      'freedom unlimited',
+      'cfu',
+      'chase freedom unlimited',
+      'freedom unlimited®',
+    ],
     cardGradient: 'from-blue-600 via-cyan-700 to-indigo-900',
     cardNetwork: 'VISA',
     benefits: [
       {
         id: 'cfu_welcome',
         name: '$200 Signup Bonus',
-        description: 'Earn a $200 bonus after you spend $500 on purchases in the first 3 months from account opening.',
+        description:
+          'Earn a $200 bonus after you spend $500 on purchases in the first 3 months from account opening.',
         period: 'one_time',
         limit: 500,
         type: 'signup_bonus',
@@ -271,55 +614,38 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
     ],
   },
   {
-    id: 'chase_amazon_prime',
-    name: 'Prime Visa (Amazon Prime)',
-    matchNames: ['amazon prime', 'prime visa', 'amazon visa', 'chase amazon'],
-    cardGradient: 'from-slate-700 via-sky-900 to-slate-900',
+    id: 'chase_freedom_flex',
+    name: 'Chase Freedom Flex®',
+    shortName: 'Freedom Flex',
+    matchNames: ['freedom flex', 'cff', 'chase freedom flex', 'freedom flex®'],
+    cardGradient: 'from-cyan-600 via-blue-700 to-indigo-900',
     cardNetwork: 'VISA',
     benefits: [
       {
-        id: 'amazon_spend_bonus',
-        name: 'Annual Amazon Prime Spend Milestone',
-        description: 'Track cumulative spend at Amazon & Whole Foods toward reward tiers.',
-        period: 'yearly',
-        limit: 10000,
+        id: 'cff_rotating_quarterly',
+        name: '5% Quarterly Rotating Milestone',
+        description:
+          'Earn 5% cash back on up to $1,500 in combined purchases in rotating categories each quarter.',
+        period: 'quarterly',
+        limit: 1500,
         type: 'spend_threshold',
-        rewardDescription: 'Top Tier 5% Cash Back Milestone',
-        criteria: {
-          merchants: ['amazon', 'whole foods', 'amazon prime', 'amzn'],
-        },
-      },
-    ],
-  },
-  {
-    id: 'chase_united_explorer',
-    name: 'Chase United℠ Explorer Card',
-    matchNames: ['united explorer', 'explorer card', 'chase united explorer'],
-    cardGradient: 'from-blue-800 via-blue-950 to-slate-900',
-    cardNetwork: 'VISA',
-    benefits: [
-      {
-        id: 'explorer_pqp_bonus',
-        name: '500 PQP Spending Threshold',
-        description: 'Earn 500 Premier Qualifying Points (PQP) for every $12,000 in net card spend, up to 1,000 PQP per calendar year.',
-        period: 'yearly',
-        limit: 12000,
-        type: 'spend_threshold',
-        rewardDescription: '500 Premier Qualifying Points (PQP)',
+        rewardDescription: '5% Rotating Bonus ($75 Cap)',
         criteria: {
           excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
         },
       },
       {
-        id: 'explorer_inflight_savings',
-        name: '25% United Inflight Purchase Savings',
-        description: '25% back as statement credit on purchases of food, beverages, and Wi-Fi on United flights.',
-        period: 'yearly',
-        limit: 100,
-        type: 'credit',
-        rewardDescription: 'Inflight Food & Wi-Fi Savings',
+        id: 'cff_welcome',
+        name: '$200 Signup Bonus',
+        description:
+          'Earn a $200 bonus after you spend $500 on purchases in the first 3 months from account opening.',
+        period: 'one_time',
+        limit: 500,
+        type: 'signup_bonus',
+        rewardDescription: '$200 Bonus Cash Back',
+        timeLimitDays: 90,
         criteria: {
-          merchants: ['united inflight', 'united airlines wifi'],
+          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
         },
       },
     ],
@@ -327,14 +653,16 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
   {
     id: 'chase_united_club',
     name: 'Chase United Club℠ Infinite Card',
-    matchNames: ['united club', 'club infinite', 'chase united club'],
+    shortName: 'United Club',
+    matchNames: ['united club', 'club infinite', 'chase united club', 'united clubsm'],
     cardGradient: 'from-slate-800 via-zinc-900 to-black',
     cardNetwork: 'VISA',
     benefits: [
       {
         id: 'club_pqp_bonus',
         name: '1,000 PQP Spending Threshold',
-        description: 'Earn 1,000 Premier Qualifying Points (PQP) for every $24,000 in net card spend, up to 10,000 PQP per calendar year.',
+        description:
+          'Earn 1,000 Premier Qualifying Points (PQP) for every $24,000 in net card spend, up to 10,000 PQP per calendar year.',
         period: 'yearly',
         limit: 24000,
         type: 'spend_threshold',
@@ -346,7 +674,8 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
       {
         id: 'club_ihg_credit',
         name: '$75 IHG Hotels Statement Credit',
-        description: 'Earn up to $75 in statement credits for IHG Hotels and Resorts purchases every calendar year.',
+        description:
+          'Earn up to $75 in statement credits for IHG Hotels and Resorts purchases every calendar year.',
         period: 'yearly',
         limit: 75,
         type: 'credit',
@@ -358,18 +687,182 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
       },
     ],
   },
+  {
+    id: 'chase_ultimate_rewards',
+    name: 'Chase Ultimate Rewards®',
+    shortName: 'Ultimate Rewards',
+    matchNames: [
+      'ultimate rewards',
+      'chase ultimate rewards',
+      'ultimate rewards®',
+      'ultimate rewards card',
+    ],
+    cardGradient: 'from-blue-700 via-indigo-900 to-slate-900',
+    cardNetwork: 'VISA',
+    benefits: [
+      {
+        id: 'ur_travel_credit',
+        name: '$50 Annual Chase Travel Credit',
+        description:
+          'Receive up to $50 in statement credits each account year for hotel stays booked through Chase Travel.',
+        period: 'yearly',
+        limit: 50,
+        type: 'credit',
+        rewardDescription: '$50 Chase Travel Credit',
+        criteria: {
+          merchants: ['chase travel', 'cxloyalty', 'chase hotel'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'ur_doordash',
+        name: '$5 Monthly DoorDash Perks',
+        description:
+          'Enjoy DashPass delivery savings and credits on eligible dining orders.',
+        period: 'monthly',
+        limit: 5,
+        type: 'credit',
+        rewardDescription: '$5 DoorDash Perks',
+        criteria: {
+          merchants: ['doordash', 'door dash', 'caviar'],
+          highLevelCategories: ['FOOD_AND_DRINK'],
+        },
+      },
+      {
+        id: 'ur_spend_milestone',
+        name: 'Annual Dining & Travel Spend Milestone',
+        description:
+          'Track dining and travel expenditures towards Ultimate Rewards point multipliers.',
+        period: 'yearly',
+        limit: 10000,
+        type: 'spend_threshold',
+        rewardDescription: 'Tier 1 Point Milestone',
+        criteria: {
+          highLevelCategories: ['TRAVEL', 'FOOD_AND_DRINK'],
+        },
+      },
+      {
+        id: 'ur_welcome_bonus',
+        name: 'Ultimate Rewards Welcome Offer',
+        description:
+          'Earn bonus Ultimate Rewards points after meeting the initial spending threshold in your first 3 months.',
+        period: 'one_time',
+        limit: 4000,
+        type: 'signup_bonus',
+        rewardDescription: '60,000 Chase Ultimate Rewards® Points',
+        timeLimitDays: 90,
+        criteria: {
+          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+        },
+      },
+    ],
+  },
+  {
+    id: 'capital_one_venture_x',
+    name: 'Capital One Venture X Rewards',
+    shortName: 'Venture X',
+    matchNames: [
+      'venture x',
+      'capital one venture x',
+      'venture x rewards',
+      'capital one venture x rewards',
+    ],
+    cardGradient: 'from-purple-500 via-indigo-500 to-blue-600',
+    cardNetwork: 'VISA',
+    benefits: [
+      {
+        id: 'venture_x_travel',
+        name: '$300 Annual Travel Credit',
+        description:
+          'Receive up to $300 in statement credits each anniversary year for bookings made through Capital One Travel.',
+        period: 'yearly',
+        limit: 300,
+        type: 'credit',
+        rewardDescription: '$300 Travel Credit',
+        criteria: {
+          merchants: ['capital one travel', 'hopper'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'venture_x_anniversary',
+        name: '10,000 Anniversary Miles Bonus',
+        description:
+          'Get 10,000 bonus miles (equal to $100 towards travel) every year starting on your first anniversary.',
+        period: 'yearly',
+        limit: 10000,
+        type: 'spend_threshold',
+        rewardDescription: '10,000 Bonus Miles ($100 Value)',
+        criteria: {
+          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+        },
+      },
+      {
+        id: 'venture_x_welcome',
+        name: '75,000 Miles Welcome Offer',
+        description:
+          'Earn 75,000 bonus miles after you spend $4,000 on purchases in the first 3 months from account opening.',
+        period: 'one_time',
+        limit: 4000,
+        type: 'signup_bonus',
+        rewardDescription: '75,000 Capital One Miles',
+        timeLimitDays: 90,
+        criteria: {
+          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+        },
+      },
+    ],
+  },
 ];
 
 /**
+ * Normalizes an account or card name by:
+ * - Separating attached service marks / trade marks (e.g. "UnitedSM" -> "United", "QuestSM" -> "Quest")
+ * - Removing legal symbols (℠, ™, ®, ©)
+ * - Removing special characters / punctuation and collapsing whitespace
+ * - Lowercasing
+ */
+export function normalizeCardName(str?: string | null): string {
+  if (!str) return '';
+  return str
+    .replace(/([a-zA-Z0-9])(?:sm|℠|tm|™|®|©)/gi, '$1 ')
+    .replace(/[℠™®©]/g, ' ')
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/**
  * Finds a matching card configuration given account name or official name.
+ * Evaluates against both raw and normalized name variations.
  */
 export function matchCardConfig(name: string, officialName?: string | null): CardConfig | null {
-  const targets = [name, officialName || ''].map((s) => s.toLowerCase());
+  const rawList = [officialName || '', name || ''].filter((s) => s.trim().length > 0);
+  if (rawList.length === 0) return null;
+
+  // Build target variations: raw lowercased, and normalized
+  const targets = Array.from(
+    new Set([
+      ...rawList.map((s) => s.toLowerCase().trim()),
+      ...rawList.map((s) => normalizeCardName(s)).filter(Boolean),
+    ])
+  );
 
   for (const card of PRIORITIZED_CARD_CONFIGS) {
     for (const matchName of card.matchNames) {
-      const lower = matchName.toLowerCase();
-      if (targets.some((target) => target.includes(lower))) {
+      const lowerMatch = matchName.toLowerCase().trim();
+      const normMatch = normalizeCardName(matchName);
+
+      const isMatched = targets.some((target) => {
+        if (!target) return false;
+        return (
+          target.includes(lowerMatch) ||
+          (Boolean(normMatch) && target.includes(normMatch))
+        );
+      });
+
+      if (isMatched) {
         return card;
       }
     }
