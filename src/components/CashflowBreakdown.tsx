@@ -420,10 +420,10 @@ export function CashflowBreakdown({
                   ) : null}
                   <span>
                     {data.net > 0
-                      ? `+${data.savingsRate}% saved`
+                      ? `+${data.savingsRate}%`
                       : data.net < 0
-                      ? `${Math.abs(data.savingsRate)}% deficit`
-                      : `0% saved`}
+                      ? `${Math.abs(data.savingsRate)}%`
+                      : `0%`}
                   </span>
                 </span>
               )}
