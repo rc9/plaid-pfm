@@ -195,13 +195,13 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
       },
       {
         id: 'amex_plat_hotel',
-        name: '$200 Annual Hotel Credit',
+        name: '$300 Semiannual Hotel Credit',
         description:
-          'Get up to $200 back in statement credits each calendar year on prepaid Fine Hotels + Resorts® or The Hotel Collection bookings.',
-        period: 'yearly',
-        limit: 200,
+          'Get up to $300 back in statement credits each calendar year on prepaid Fine Hotels + Resorts® or The Hotel Collection bookings.',
+        period: 'semiannually',
+        limit: 300,
         type: 'credit',
-        rewardDescription: '$200 Hotel Credit',
+        rewardDescription: '$300 Hotel Credit',
         criteria: {
           merchants: ['marriott', 'hyatt', 'ritz-carlton', 'fhr', 'hotel collection', 'the ritz-carlton'],
           highLevelCategories: ['TRAVEL'],
@@ -234,29 +234,15 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
       },
       {
         id: 'amex_plat_lululemon',
-        name: '$75 Quarterly lululemon Credit',
+        name: '$75 Quarterly Lululemon Credit',
         description:
-          'Earn up to $75 back in statement credits each quarter (up to $300 annually) for purchases at U.S. lululemon retail stores.',
+          'Earn up to $75 back in statement credits each quarter (up to $300 annually) for purchases at U.S. Lululemon retail stores.',
         period: 'quarterly',
         limit: 75,
         type: 'credit',
-        rewardDescription: '$75 lululemon Credit',
+        rewardDescription: '$75 Lululemon Credit',
         criteria: {
           merchants: ['lululemon'],
-          highLevelCategories: ['SHOPPING'],
-        },
-      },
-      {
-        id: 'amex_plat_saks',
-        name: '$50 Semiannual Saks Fifth Avenue Credit',
-        description:
-          'Get up to $50 in statement credits semi-annually (up to $100 per calendar year) on purchases at Saks Fifth Avenue or saks.com.',
-        period: 'semiannually',
-        limit: 50,
-        type: 'credit',
-        rewardDescription: '$50 Saks Credit',
-        criteria: {
-          merchants: ['saks', 'saks fifth avenue', 'saks.com'],
           highLevelCategories: ['SHOPPING'],
         },
       },
