@@ -51,6 +51,8 @@ function getBenefitIcon(id: string, name: string) {
   }
   if (
     lower.includes("uber") ||
+    lower.includes("lyft") ||
+    lower.includes("waymo") ||
     lower.includes("ride") ||
     lower.includes("transit") ||
     lower.includes("taxi") ||

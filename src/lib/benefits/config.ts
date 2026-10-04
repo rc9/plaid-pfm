@@ -524,7 +524,7 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         type: 'credit',
         rewardDescription: '$8 Rideshare Credit',
         criteria: {
-          merchants: ['uber', 'lyft'],
+          merchants: ['uber', 'lyft', 'waymo'],
           highLevelCategories: ['TRAVEL'],
         },
       },
@@ -913,7 +913,7 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         type: 'credit',
         rewardDescription: '$12 Rideshare Credit',
         criteria: {
-          merchants: ['uber', 'lyft'],
+          merchants: ['uber', 'lyft', 'waymo'],
           highLevelCategories: ['TRAVEL'],
         },
       },

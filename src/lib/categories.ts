@@ -120,6 +120,7 @@ const CATEGORY_DEFINITIONS: CategoryDefinition[] = [
       "fuel",
       "uber",
       "lyft",
+      "waymo",
       "taxi",
       "rideshare",
       "transit",

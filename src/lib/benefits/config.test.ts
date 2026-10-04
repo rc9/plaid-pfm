@@ -5,6 +5,7 @@ import {
   matchCardConfig,
   PRIORITIZED_CARD_CONFIGS,
 } from './config';
+import { transactionMatchesCriteria } from './evaluator';
 
 test('Benefits Config - normalizeCardName', async (t) => {
   await t.test('includes SM in standard alphabet and spaces attached SM / ℠', () => {
@@ -180,6 +181,7 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
     assert.ok(rideshare);
     assert.equal(rideshare.limit, 12);
     assert.equal(rideshare.period, 'monthly');
+    assert.deepEqual(rideshare.criteria?.merchants, ['uber', 'lyft', 'waymo']);
 
     const instacart = club.benefits.find((b) => b.id === 'club_instacart');
     assert.ok(instacart);
@@ -221,6 +223,7 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
     assert.ok(rideshare);
     assert.equal(rideshare.limit, 8);
     assert.equal(rideshare.period, 'monthly');
+    assert.deepEqual(rideshare.criteria?.merchants, ['uber', 'lyft', 'waymo']);
 
     const hotel = quest.benefits.find((b) => b.id === 'quest_hotels');
     assert.ok(hotel);
@@ -256,6 +259,7 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
     assert.ok(rideshare);
     assert.equal(rideshare.limit, 5);
     assert.equal(rideshare.period, 'monthly');
+    assert.deepEqual(rideshare.criteria?.merchants, ['uber', 'lyft', 'waymo']);
 
     const rental = explorer.benefits.find((b) => b.id === 'explorer_car_rental');
     assert.ok(rental);
@@ -335,4 +339,27 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
     assert.ok(doordash);
     assert.equal(doordash.limit, 5);
   });
+
+  await t.test('rideshare benefits match Waymo transactions for Explorer and Club', () => {
+    const explorer = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_united_explorer');
+    const club = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_united_club');
+    assert.ok(explorer);
+    assert.ok(club);
+
+    const explorerRideshare = explorer.benefits.find((b) => b.id === 'explorer_rideshare');
+    const clubRideshare = club.benefits.find((b) => b.id === 'club_rideshare');
+    assert.ok(explorerRideshare);
+    assert.ok(clubRideshare);
+
+    const waymoTx = {
+      name: 'WAYMO TRIP SAN FRANCISCO',
+      merchantName: 'Waymo',
+      category: 'Travel',
+      categoryDetailed: 'TRAVEL_TAXI',
+    };
+
+    assert.equal(transactionMatchesCriteria(waymoTx, explorerRideshare.criteria), true);
+    assert.equal(transactionMatchesCriteria(waymoTx, clubRideshare.criteria), true);
+  });
 });
+

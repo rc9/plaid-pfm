@@ -67,6 +67,13 @@ export function inferTransactionMetadata(desc: string): {
       categoryDetailed: "TRAVEL_TAXI",
     };
   }
+  if (upper.includes("WAYMO")) {
+    return {
+      merchantName: "Waymo",
+      category: "Travel",
+      categoryDetailed: "TRAVEL_TAXI",
+    };
+  }
   if (upper.includes("MARRIOTT")) {
     return {
       merchantName: "Marriott",
