@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { benefitsService } from "@/services";
 import { requireAuth } from "@/lib/auth/session";
 import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 
@@ -10,20 +10,13 @@ export async function GET(req: NextRequest) {
     const forceRecompute = searchParams.get("recalculate") === "true";
 
     if (forceRecompute) {
-      await db.evaluateAndSaveUserBenefits(user.id);
+      await benefitsService.evaluateAllUserBenefits(user.id);
+    } else {
+      // Check if benefits should be reloaded by comparing benefit update timestamp to latest account transaction
+      await benefitsService.checkAndReloadUserBenefits(user.id);
     }
 
-    let data = await db.getEvaluatedBenefitsDashboard(user.id);
-
-    // If cards are found but none have benefit states evaluated yet, run an initial evaluation
-    const hasAnyEvaluatedState = data.cards.some((c) =>
-      c.benefits.some((b) => b.lastTransactionDateApplied !== null || b.spentAmount > 0)
-    );
-
-    if (!hasAnyEvaluatedState && data.cards.length > 0 && !forceRecompute) {
-      await db.evaluateAndSaveUserBenefits(user.id);
-      data = await db.getEvaluatedBenefitsDashboard(user.id);
-    }
+    const data = await benefitsService.getEvaluatedBenefitsDashboard(user.id);
 
     return NextResponse.json(data);
   } catch (error: any) {
@@ -36,8 +29,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const { user } = await requireAuth(req);
-    await db.evaluateAndSaveUserBenefits(user.id);
-    const data = await db.getEvaluatedBenefitsDashboard(user.id);
+    await benefitsService.evaluateAllUserBenefits(user.id);
+    const data = await benefitsService.getEvaluatedBenefitsDashboard(user.id);
     return NextResponse.json({ success: true, data });
   } catch (error: any) {
     if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);

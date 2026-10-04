@@ -12,7 +12,12 @@ import { useRouter } from "next/navigation";
 export default function BenefitsPage() {
   const { user, loading: authLoading } = useAuth();
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
   const router = useRouter();
+
+  const handleRefresh = () => {
+    setRefreshKey((prev) => prev + 1);
+  };
 
   return (
     <div className="min-h-screen bg-radial from-[#12172A] via-[#0A0D18] to-[#060810] text-[#F3F4F6]">
@@ -22,7 +27,7 @@ export default function BenefitsPage() {
       <div className="fixed bottom-0 left-1/3 w-[600px] h-[400px] bg-purple-600/10 rounded-full blur-[150px] pointer-events-none -z-10" />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 space-y-8">
-        <Header onRefresh={() => {}} onNavigateToProfile={() => router.push("/#profile")} />
+        <Header onRefresh={handleRefresh} onNavigateToProfile={() => router.push("/#profile")} />
 
         {!user && !authLoading ? (
           <div className="relative overflow-hidden rounded-3xl glass-card p-8 sm:p-12 border border-white/10 text-center max-w-2xl mx-auto my-12 shadow-2xl">
@@ -47,7 +52,7 @@ export default function BenefitsPage() {
             <AuthDialog isOpen={isAuthDialogOpen} onClose={() => setIsAuthDialogOpen(false)} />
           </div>
         ) : (
-          <BenefitsView />
+          <BenefitsView refreshTrigger={refreshKey} />
         )}
       </main>
 

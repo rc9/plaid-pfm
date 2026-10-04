@@ -1,5 +1,3 @@
-import { BenefitsDashboardData } from "../benefits/types";
-export type { BenefitsDashboardData };
 
 export interface PlaidLink {
   id: string;
@@ -246,9 +244,37 @@ export interface DatabaseAdapter {
   deleteSession(token: string): Promise<void>;
   deleteUserSessions(userId: string): Promise<void>;
 
-  // Credit Card Benefits
-  evaluateAndSaveUserBenefits(userId: string): Promise<void>;
-  getEvaluatedBenefitsDashboard(userId: string): Promise<BenefitsDashboardData>;
+  // Account Benefit States
+  getAccountBenefitStates(accountId: string): Promise<AccountBenefitStateRecord[]>;
+  getAccountBenefitStatesByUser(userId: string): Promise<AccountBenefitStateRecord[]>;
+  getAccountBenefitState(accountId: string, benefitId: string): Promise<AccountBenefitStateRecord | null>;
+  upsertAccountBenefitState(state: UpsertAccountBenefitStateInput): Promise<AccountBenefitStateRecord>;
+  deleteAccountBenefitStates(accountId: string): Promise<void>;
+
+  // Account Transactions
+  getTransactionsForAccount(accountId: string, options?: { startDate?: string; endDate?: string; orderByDate?: "asc" | "desc" }): Promise<Transaction[]>;
+  getLatestTransactionForAccount(accountId: string): Promise<Transaction | null>;
+  getEarliestTransactionForAccount(accountId: string): Promise<Transaction | null>;
+}
+
+export interface AccountBenefitStateRecord {
+  id: string;
+  account_id: string;
+  benefit_id: string;
+  period_start: string;
+  period_end: string;
+  spent_amount: number;
+  last_transaction_date_applied: string | null;
+  updated_at: string;
+}
+
+export interface UpsertAccountBenefitStateInput {
+  account_id: string;
+  benefit_id: string;
+  period_start: Date | string;
+  period_end: Date | string;
+  spent_amount: number;
+  last_transaction_date_applied?: string | null;
 }
 
 export interface User {

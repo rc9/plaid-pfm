@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { syncPlaidTransactions, fetchPlaidAccounts, getPlaidCredentialsFromRequest } from "@/lib/plaid";
 import { db } from "@/lib/db";
 import { Transaction } from "@/lib/db/types";
+import { benefitsService } from "@/services";
 import { requireAuth } from "@/lib/auth/session";
 import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 
@@ -64,7 +65,22 @@ export async function POST(req: NextRequest) {
     );
 
     if (links.length === 0) {
-      return NextResponse.json({ message: "No connected accounts to sync for this Plaid configuration." });
+      // Tapping sync accounts should check if benefits should be reloaded even if no new account updates occur.
+      // Always compare the benefit update timestamp to the latest account transaction.
+      let benefitsCheck = { checked: true, reloaded: false, reloadedAccountIds: [] as string[] };
+      try {
+        benefitsCheck = await benefitsService.checkAndReloadUserBenefits(user.id);
+      } catch (err: any) {
+        console.error("Error checking/reloading benefits when no links to sync:", err?.message);
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: "No connected accounts to sync for this Plaid configuration.",
+        lastRefreshedAt: new Date().toISOString(),
+        synced: { added: 0, modified: 0, removed: 0 },
+        benefits: benefitsCheck,
+      });
     }
 
     let totalAdded = 0;
@@ -140,11 +156,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Incremental evaluation of credit card benefits against periodic limits & thresholds
+    // Tapping sync accounts should check if benefits should be reloaded even if no new account updates occur.
+    // Always compare the benefit update timestamp to the latest account transaction.
+    let benefitsCheck = { checked: true, reloaded: false, reloadedAccountIds: [] as string[] };
     try {
-      await db.evaluateAndSaveUserBenefits(user.id);
+      benefitsCheck = await benefitsService.checkAndReloadUserBenefits(user.id);
     } catch (err: any) {
-      console.error("Error evaluating benefits after Plaid sync:", err?.message);
+      console.error("Error checking/reloading benefits after Plaid sync:", err?.message);
     }
 
     return NextResponse.json({
@@ -155,6 +173,7 @@ export async function POST(req: NextRequest) {
         modified: totalModified,
         removed: totalRemoved,
       },
+      benefits: benefitsCheck,
     });
   } catch (error: any) {
     if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);

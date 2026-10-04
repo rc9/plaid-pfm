@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { Account, Transaction, PlaidLink, User } from "./db/types";
+import { benefitsService } from "@/services";
 import sampleOverrideAccountsJson from "@/data/sample-override-accounts.json";
 
 export interface PlaidOverrideTransaction {
@@ -256,7 +257,7 @@ export async function seedPlaidOverrideAccounts(
   }
 
   // Incrementally evaluate card benefits immediately
-  await db.evaluateAndSaveUserBenefits(targetUserId);
+  await benefitsService.evaluateAllUserBenefits(targetUserId);
 
   return {
     accountsCount: accountsToSave.length,

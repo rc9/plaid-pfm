@@ -19,9 +19,9 @@ import {
   MonthComparisonItem,
   CategoryBreakdownItem,
   SubcategoryItem,
-  BenefitsDashboardData,
+  AccountBenefitStateRecord,
+  UpsertAccountBenefitStateInput,
 } from "./types";
-import { evaluateAllUserBenefits, getEvaluatedBenefitsDashboard } from "../benefits/evaluator";
 
 const GRADIENT_PALETTES = [
   "from-cyan-400 via-teal-500 to-emerald-500",
@@ -1548,13 +1548,126 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     };
   }
 
-  async evaluateAndSaveUserBenefits(userId: string): Promise<void> {
-    await this.init();
-    await evaluateAllUserBenefits(userId);
+  private mapAccountBenefitState(raw: any): AccountBenefitStateRecord {
+    const periodStart = raw.periodStart ?? raw.period_start;
+    const periodEnd = raw.periodEnd ?? raw.period_end;
+    const updatedAt = raw.updatedAt ?? raw.updated_at;
+
+    return {
+      id: raw.id,
+      account_id: raw.accountId ?? raw.account_id,
+      benefit_id: raw.benefitId ?? raw.benefit_id,
+      period_start: periodStart instanceof Date ? periodStart.toISOString() : String(periodStart),
+      period_end: periodEnd instanceof Date ? periodEnd.toISOString() : String(periodEnd),
+      spent_amount: Number(raw.spentAmount ?? raw.spent_amount ?? 0),
+      last_transaction_date_applied: raw.lastTransactionDateApplied ?? raw.last_transaction_date_applied ?? null,
+      updated_at: updatedAt instanceof Date ? updatedAt.toISOString() : String(updatedAt),
+    };
   }
 
-  async getEvaluatedBenefitsDashboard(userId: string): Promise<BenefitsDashboardData> {
+  async getAccountBenefitStates(accountId: string): Promise<AccountBenefitStateRecord[]> {
     await this.init();
-    return getEvaluatedBenefitsDashboard(userId);
+    const rows = await this.prisma.accountBenefitState.findMany({
+      where: { accountId },
+      orderBy: { benefitId: "asc" },
+    });
+    return rows.map((r: any) => this.mapAccountBenefitState(r));
+  }
+
+  async getAccountBenefitStatesByUser(userId: string): Promise<AccountBenefitStateRecord[]> {
+    await this.init();
+    const rows = await this.prisma.accountBenefitState.findMany({
+      where: {
+        account: { userId },
+      },
+      orderBy: { benefitId: "asc" },
+    });
+    return rows.map((r: any) => this.mapAccountBenefitState(r));
+  }
+
+  async getAccountBenefitState(accountId: string, benefitId: string): Promise<AccountBenefitStateRecord | null> {
+    await this.init();
+    const row = await this.prisma.accountBenefitState.findUnique({
+      where: {
+        accountId_benefitId: {
+          accountId,
+          benefitId,
+        },
+      },
+    });
+    return row ? this.mapAccountBenefitState(row) : null;
+  }
+
+  async upsertAccountBenefitState(data: UpsertAccountBenefitStateInput): Promise<AccountBenefitStateRecord> {
+    await this.init();
+    const periodStart = data.period_start instanceof Date ? data.period_start : new Date(data.period_start);
+    const periodEnd = data.period_end instanceof Date ? data.period_end : new Date(data.period_end);
+
+    const row = await this.prisma.accountBenefitState.upsert({
+      where: {
+        accountId_benefitId: {
+          accountId: data.account_id,
+          benefitId: data.benefit_id,
+        },
+      },
+      create: {
+        accountId: data.account_id,
+        benefitId: data.benefit_id,
+        periodStart,
+        periodEnd,
+        spentAmount: data.spent_amount,
+        lastTransactionDateApplied: data.last_transaction_date_applied ?? null,
+      },
+      update: {
+        periodStart,
+        periodEnd,
+        spentAmount: data.spent_amount,
+        lastTransactionDateApplied: data.last_transaction_date_applied ?? null,
+      },
+    });
+    return this.mapAccountBenefitState(row);
+  }
+
+  async deleteAccountBenefitStates(accountId: string): Promise<void> {
+    await this.init();
+    await this.prisma.accountBenefitState.deleteMany({
+      where: { accountId },
+    });
+  }
+
+  async getTransactionsForAccount(
+    accountId: string,
+    options?: { startDate?: string; endDate?: string; orderByDate?: "asc" | "desc" }
+  ): Promise<Transaction[]> {
+    await this.init();
+    const where: Prisma.TransactionWhereInput = { accountId };
+    if (options?.startDate || options?.endDate) {
+      where.date = {};
+      if (options.startDate) where.date.gte = options.startDate;
+      if (options.endDate) where.date.lte = options.endDate;
+    }
+    const rows = await this.prisma.transaction.findMany({
+      where,
+      orderBy: { date: options?.orderByDate || "asc" },
+    });
+    return rows.map((r: any) => this.mapTransaction(r));
+  }
+
+  async getLatestTransactionForAccount(accountId: string): Promise<Transaction | null> {
+    await this.init();
+    const row = await this.prisma.transaction.findFirst({
+      where: { accountId },
+      orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
+    });
+    return row ? this.mapTransaction(row) : null;
+  }
+
+  async getEarliestTransactionForAccount(accountId: string): Promise<Transaction | null> {
+    await this.init();
+    const row = await this.prisma.transaction.findFirst({
+      where: { accountId },
+      orderBy: { date: "asc" },
+    });
+    return row ? this.mapTransaction(row) : null;
   }
 }
