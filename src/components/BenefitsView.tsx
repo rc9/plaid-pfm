@@ -20,6 +20,7 @@ import {
   X,
   ShieldCheck,
   TrendingUp,
+  Ticket,
 } from "lucide-react";
 import { BenefitsDashboardData, EvaluatedCardBenefits, EvaluatedBenefit } from "@/lib/benefits/types";
 import { formatWholeDollar } from "@/lib/format";
@@ -50,6 +51,8 @@ function getBenefitIcon(id: string, name: string) {
   }
   if (
     lower.includes("uber") ||
+    lower.includes("lyft") ||
+    lower.includes("waymo") ||
     lower.includes("ride") ||
     lower.includes("transit") ||
     lower.includes("taxi") ||
@@ -65,6 +68,9 @@ function getBenefitIcon(id: string, name: string) {
   if (lower.includes("hotel") || lower.includes("resort") || lower.includes("stay")) {
     return Hotel;
   }
+  if (lower.includes("stubhub") || lower.includes("viagogo") || lower.includes("ticket") || lower.includes("concert")) {
+    return Ticket;
+  }
   if (lower.includes("entertainment") || lower.includes("streaming") || lower.includes("disney")) {
     return Tv;
   }
@@ -73,11 +79,20 @@ function getBenefitIcon(id: string, name: string) {
     lower.includes("walmart") ||
     lower.includes("amazon") ||
     lower.includes("shopping") ||
-    lower.includes("lululemon")
+    lower.includes("lululemon") ||
+    lower.includes("instacart") ||
+    lower.includes("equinox")
   ) {
     return ShoppingBag;
   }
-  if (lower.includes("pqp") || lower.includes("status") || lower.includes("threshold") || lower.includes("points")) {
+  if (
+    lower.includes("pqp") ||
+    lower.includes("status") ||
+    lower.includes("threshold") ||
+    lower.includes("points") ||
+    lower.includes("milestone") ||
+    lower.includes("award")
+  ) {
     return Award;
   }
   return Sparkles;

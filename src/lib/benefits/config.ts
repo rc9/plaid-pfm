@@ -42,6 +42,7 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
             'milk bar',
             'five guys',
             'buffalo wild wings',
+            'wonder',
           ],
           highLevelCategories: ['FOOD_AND_DRINK'],
         },
@@ -194,13 +195,13 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
       },
       {
         id: 'amex_plat_hotel',
-        name: '$200 Annual Hotel Credit',
+        name: '$300 Semiannual Hotel Credit',
         description:
-          'Get up to $200 back in statement credits each calendar year on prepaid Fine Hotels + Resorts® or The Hotel Collection bookings.',
-        period: 'yearly',
-        limit: 200,
+          'Get up to $300 back in statement credits each calendar year on prepaid Fine Hotels + Resorts® or The Hotel Collection bookings.',
+        period: 'semiannually',
+        limit: 300,
         type: 'credit',
-        rewardDescription: '$200 Hotel Credit',
+        rewardDescription: '$300 Hotel Credit',
         criteria: {
           merchants: ['marriott', 'hyatt', 'ritz-carlton', 'fhr', 'hotel collection', 'the ritz-carlton'],
           highLevelCategories: ['TRAVEL'],
@@ -233,16 +234,29 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
       },
       {
         id: 'amex_plat_lululemon',
-        name: '$75 Quarterly lululemon Credit',
+        name: '$75 Quarterly Lululemon Credit',
         description:
-          'Earn up to $75 back in statement credits each quarter (up to $300 annually) for purchases at U.S. lululemon retail stores.',
+          'Earn up to $75 back in statement credits each quarter (up to $300 annually) for purchases at U.S. Lululemon retail stores.',
         period: 'quarterly',
         limit: 75,
         type: 'credit',
-        rewardDescription: '$75 lululemon Credit',
+        rewardDescription: '$75 Lululemon Credit',
         criteria: {
           merchants: ['lululemon'],
           highLevelCategories: ['SHOPPING'],
+        },
+      },
+      {
+        id: 'amex_plat_equinox',
+        name: '$300 Annual Equinox Credit',
+        description:
+          'Get up to $300 in statement credits per calendar year on eligible Equinox club memberships or Equinox+ subscription.',
+        period: 'yearly',
+        limit: 300,
+        type: 'credit',
+        rewardDescription: '$300 Equinox Credit',
+        criteria: {
+          merchants: ['equinox', 'equinox+'],
         },
       },
       {
@@ -283,17 +297,113 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         },
       },
       {
-        id: 'csr_doordash',
-        name: '$5 Monthly DoorDash Credit',
+        id: 'csr_the_edit',
+        name: '$500 Annual The Edit℠ Hotel Credit',
         description:
-          'Earn up to $5 in statement credits each month for DoorDash orders with complimentary DashPass.',
-        period: 'monthly',
-        limit: 5,
+          'Get up to $500 annually in statement credits for prepaid bookings made with The Edit℠ (up to $250 per stay, 2-night minimum).',
+        period: 'yearly',
+        limit: 500,
         type: 'credit',
-        rewardDescription: '$5 DoorDash Credit',
+        rewardDescription: '$500 The Edit Hotel Credit',
+        criteria: {
+          merchants: ['the edit', 'chase travel', 'cxloyalty'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'csr_select_hotels',
+        name: '$250 Annual Select Hotel Credit',
+        description:
+          'Get up to $250 in statement credits through December 31, 2026 on prepaid Chase Travel bookings for stays with IHG, Montage, Pendry, Omni, Virgin, Minor, and Pan Pacific hotels (2-night minimum).',
+        period: 'yearly',
+        limit: 250,
+        type: 'credit',
+        rewardDescription: '$250 Select Hotels Credit',
+        criteria: {
+          merchants: ['ihg', 'montage', 'pendry', 'omni', 'virgin hotels', 'minor hotels', 'pan pacific', 'chase travel'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'csr_dining_credit',
+        name: '$150 Semiannual Dining Credit',
+        description:
+          'Get up to $150 in statement credits Jan–Jun and Jul–Dec (up to $300 annually) for dining at Sapphire Reserve Exclusive Tables.',
+        period: 'semiannually',
+        limit: 150,
+        type: 'credit',
+        rewardDescription: '$150 Dining Credit ($300/yr)',
+        criteria: {
+          highLevelCategories: ['FOOD_AND_DRINK'],
+        },
+      },
+      {
+        id: 'csr_stubhub',
+        name: '$150 Semiannual StubHub & viagogo Credit',
+        description:
+          'Get up to $150 in statement credits Jan 1–Jun 30 and Jul 1–Dec 31 (up to $300 annually) for ticket purchases on StubHub.com and viagogo.com.',
+        period: 'semiannually',
+        limit: 150,
+        type: 'credit',
+        rewardDescription: '$150 StubHub Credit ($300/yr)',
+        criteria: {
+          merchants: ['stubhub', 'viagogo'],
+          highLevelCategories: ['ENTERTAINMENT'],
+        },
+      },
+      {
+        id: 'csr_lyft',
+        name: '$10 Monthly Lyft Credit',
+        description:
+          'Get access to up to $10 in monthly in-app credits (up to $120 annually) to use on Lyft rides through September 30, 2027.',
+        period: 'monthly',
+        limit: 10,
+        type: 'credit',
+        rewardDescription: '$10 Lyft Credit',
+        criteria: {
+          merchants: ['lyft'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'csr_doordash_food',
+        name: '$15 Monthly DoorDash Food Credit',
+        description:
+          'Receive up to $15 each month in DoorDash credits for restaurant dining orders with complimentary DashPass.',
+        period: 'monthly',
+        limit: 15,
+        type: 'credit',
+        rewardDescription: '$15 DoorDash Food Credit',
         criteria: {
           merchants: ['doordash', 'door dash', 'caviar'],
           highLevelCategories: ['FOOD_AND_DRINK'],
+        },
+      },
+      {
+        id: 'csr_doordash_grocery',
+        name: '$20 Monthly DoorDash Grocery Credit (2x$10)',
+        description:
+          'Receive two $10 credits each month (up to $20 total) for DoorDash grocery, convenience, and non-restaurant essentials orders.',
+        period: 'monthly',
+        limit: 20,
+        type: 'credit',
+        rewardDescription: '$20 DoorDash Grocery Credit (2x$10)',
+        criteria: {
+          merchants: ['doordash', 'door dash', 'caviar'],
+        },
+      },
+      {
+        id: 'csr_global_entry',
+        name: '$120 Global Entry / TSA PreCheck Credit',
+        description:
+          'Receive a statement credit of up to $120 every four years as reimbursement for the application fee charged to your card.',
+        period: 'yearly',
+        limit: 120,
+        type: 'credit',
+        rewardDescription: '$120 Global Entry / PreCheck Credit',
+        criteria: {
+          merchants: ['global entry', 'tsa precheck', 'tsa pre', 'nexus', 'cbp trust'],
+          highLevelCategories: ['TRAVEL'],
         },
       },
       {
@@ -377,11 +487,15 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
       'united quest',
       'united quest sm',
       'united questsm',
+      'united sm quest',
+      'unitedsm quest',
       'quest card',
       'chase united quest',
       'united quest card',
       'united quest sm card',
       'united questsm card',
+      'united sm quest card',
+      'unitedsm quest card',
     ],
     cardGradient: 'from-cyan-700 via-blue-900 to-slate-900',
     cardNetwork: 'VISA',
@@ -410,7 +524,7 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         type: 'credit',
         rewardDescription: '$8 Rideshare Credit',
         criteria: {
-          merchants: ['uber', 'lyft'],
+          merchants: ['uber', 'lyft', 'waymo'],
           highLevelCategories: ['TRAVEL'],
         },
       },
@@ -432,13 +546,40 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         id: 'quest_car_rental',
         name: '$80 Annual Avis/Budget Rental Credit',
         description:
-          'Earn up to $80 in travel credits annually on Avis or Budget car rental purchases.',
+          'Earn up to $80 in travel credits annually on Avis or Budget car rental purchases booked directly through mileageplustravel.united.com.',
         period: 'yearly',
         limit: 80,
         type: 'credit',
         rewardDescription: '$80 Car Rental Credit',
         criteria: {
-          merchants: ['avis', 'budget rent a car', 'budget rent-a-car'],
+          merchants: ['avis', 'budget rent a car', 'budget rent-a-car', 'mileageplustravel'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'quest_instacart',
+        name: '$15 Monthly Instacart Credit',
+        description:
+          'Receive up to $15 back each month (up to $180 per calendar year) for purchases made directly through Instacart with your United Quest Card.',
+        period: 'monthly',
+        limit: 15,
+        type: 'credit',
+        rewardDescription: '$15 Instacart Credit',
+        criteria: {
+          merchants: ['instacart'],
+        },
+      },
+      {
+        id: 'quest_jsx_flights',
+        name: '$150 Annual JSX Flight Credit',
+        description:
+          'Receive up to $150 in statement credits each anniversary year on flights purchased directly through JSX with your United Quest Card.',
+        period: 'yearly',
+        limit: 150,
+        type: 'credit',
+        rewardDescription: '$150 JSX Flight Credit',
+        criteria: {
+          merchants: ['jsx', 'jsx air', 'jetsuite'],
           highLevelCategories: ['TRAVEL'],
         },
       },
@@ -479,17 +620,46 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
       'united explorer',
       'united sm explorer',
       'unitedsm explorer',
+      'united explorer sm',
+      'united explorersm',
       'explorer card',
       'chase united explorer',
       'united sm explorer card',
       'unitedsm explorer card',
       'united explorer card',
-      'united sm',
-      'unitedsm',
+      'united explorer sm card',
+      'united explorersm card',
     ],
     cardGradient: 'from-blue-800 via-blue-950 to-slate-900',
     cardNetwork: 'VISA',
     benefits: [
+      {
+        id: 'explorer_travel_spend',
+        name: '$100 Annual United Travel Spend Milestone',
+        description:
+          'Earn a $100 United travel credit after you spend $10,000 on purchases with your United Explorer Card within a calendar year.',
+        period: 'yearly',
+        limit: 10000,
+        type: 'spend_threshold',
+        rewardDescription: '$100 United Travel Credit',
+        criteria: {
+          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+        },
+      },
+      {
+        id: 'explorer_hotel_credit',
+        name: '$100 Annual United Hotels Credit',
+        description:
+          'Receive up to $100 in statement credits each calendar year on prepaid hotel stays purchased directly through United Hotels with your United Explorer Card.',
+        period: 'yearly',
+        limit: 100,
+        type: 'credit',
+        rewardDescription: '$100 United Hotels Credit',
+        criteria: {
+          merchants: ['united hotels', 'renowned hotels'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
       {
         id: 'explorer_rideshare',
         name: '$5 Monthly Rideshare Credit',
@@ -500,7 +670,48 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         type: 'credit',
         rewardDescription: '$5 Rideshare Credit',
         criteria: {
-          merchants: ['uber', 'lyft'],
+          merchants: ['uber', 'lyft', 'waymo'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'explorer_car_rental',
+        name: '$50 Annual Avis/Budget Rental Credit',
+        description:
+          'Receive up to $50 in United travel credits annually when you book Avis or Budget car rentals directly through mileageplustravel.united.com.',
+        period: 'yearly',
+        limit: 50,
+        type: 'credit',
+        rewardDescription: '$50 Car Rental Credit',
+        criteria: {
+          merchants: ['avis', 'budget rent a car', 'budget rent-a-car', 'mileageplustravel'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'explorer_instacart',
+        name: '$10 Monthly Instacart Credit',
+        description:
+          'Receive up to $10 in statement credits each month (up to $120 each calendar year) for purchases made directly through Instacart with your United Explorer Card.',
+        period: 'monthly',
+        limit: 10,
+        type: 'credit',
+        rewardDescription: '$10 Instacart Credit',
+        criteria: {
+          merchants: ['instacart'],
+        },
+      },
+      {
+        id: 'explorer_jsx_flights',
+        name: '$100 Annual JSX Flight Credit',
+        description:
+          'Receive up to $100 in statement credits each anniversary year on flights purchased directly through JSX with your United Explorer Card.',
+        period: 'yearly',
+        limit: 100,
+        type: 'credit',
+        rewardDescription: '$100 JSX Flight Credit',
+        criteria: {
+          merchants: ['jsx', 'jsx air', 'jetsuite'],
           highLevelCategories: ['TRAVEL'],
         },
       },
@@ -663,40 +874,128 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
       'united club',
       'united club sm',
       'united clubsm',
+      'united sm club',
+      'unitedsm club',
       'club infinite',
+      'united club infinite',
       'chase united club',
+      'chase united club infinite',
       'united club card',
       'united club sm card',
       'united clubsm card',
+      'united sm club card',
+      'unitedsm club card',
     ],
     cardGradient: 'from-slate-800 via-zinc-900 to-black',
     cardNetwork: 'VISA',
     benefits: [
       {
-        id: 'club_pqp_bonus',
-        name: '1,000 PQP Spending Threshold',
+        id: 'club_hotel_credit',
+        name: '$200 Annual Renowned Hotels Credit',
         description:
-          'Earn 1,000 Premier Qualifying Points (PQP) for every $24,000 in net card spend, up to 10,000 PQP per calendar year.',
+          'Receive up to $200 back in statement credits each anniversary year on hotel accommodations when you prepay directly through Renowned Hotels and Resorts with your United Club Card.',
         period: 'yearly',
-        limit: 24000,
+        limit: 200,
+        type: 'credit',
+        rewardDescription: '$200 Renowned Hotels Credit',
+        criteria: {
+          merchants: ['renowned hotels', 'renowned hotels & resorts', 'united hotels'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'club_rideshare',
+        name: '$12 Monthly Rideshare Credit',
+        description:
+          'Enroll to receive up to $150 back as statement credits each calendar year on rideshare purchases when paying with your United Club Card: up to $12 back each month Jan–Nov, and up to $18 back in December.',
+        period: 'monthly',
+        limit: 12,
+        type: 'credit',
+        rewardDescription: '$12 Rideshare Credit',
+        criteria: {
+          merchants: ['uber', 'lyft', 'waymo'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'club_instacart',
+        name: '$20 Monthly Instacart Credit',
+        description:
+          'Receive two $10 Instacart credits monthly (up to $240 total each calendar year) for purchases made directly through Instacart with your United Club Card.',
+        period: 'monthly',
+        limit: 20,
+        type: 'credit',
+        rewardDescription: '$20 Instacart Credit',
+        criteria: {
+          merchants: ['instacart'],
+        },
+      },
+      {
+        id: 'club_car_rental',
+        name: '$100 Annual Avis/Budget Rental Credit',
+        description:
+          'Receive $50 in United TravelBank cash, up to $100 each anniversary year, for your 1st and 2nd Avis or Budget car rentals booked directly through mileageplustravel.united.com.',
+        period: 'yearly',
+        limit: 100,
+        type: 'credit',
+        rewardDescription: '$100 Car Rental Credit',
+        criteria: {
+          merchants: ['avis', 'budget rent a car', 'budget rent-a-car', 'mileageplustravel'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'club_jsx_flights',
+        name: '$200 Annual JSX Flight Credit',
+        description:
+          'Receive up to $200 in statement credits each anniversary year on flights purchased directly through JSX with your United Club Card.',
+        period: 'yearly',
+        limit: 200,
+        type: 'credit',
+        rewardDescription: '$200 JSX Flight Credit',
+        criteria: {
+          merchants: ['jsx', 'jsx air', 'jetsuite'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'club_award_discount',
+        name: '10,000-Mile Award Flight Discount Milestone',
+        description:
+          'Earn a 10,000-mile award flight discount after $20,000 in purchases to use toward an eligible award flight (up to two times each calendar year).',
+        period: 'yearly',
+        limit: 20000,
         type: 'spend_threshold',
-        rewardDescription: '1,000 Premier Qualifying Points (PQP)',
+        rewardDescription: '10,000-Mile Award Discount',
         criteria: {
           excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
         },
       },
       {
-        id: 'club_ihg_credit',
-        name: '$75 IHG Hotels Statement Credit',
+        id: 'club_pqp_bonus',
+        name: 'Premier Qualifying Points (PQP) Threshold',
         description:
-          'Earn up to $75 in statement credits for IHG Hotels and Resorts purchases every calendar year.',
+          'Earn 1 Premier Qualifying Point (PQP) for every $15 spent on purchases with your Club Card, up to 28,000 PQP per calendar year.',
         period: 'yearly',
-        limit: 75,
-        type: 'credit',
-        rewardDescription: '$75 IHG Hotels Credit',
+        limit: 15000,
+        type: 'spend_threshold',
+        rewardDescription: '1,000 PQP per $15,000 Spend',
         criteria: {
-          merchants: ['ihg', 'holiday inn', 'intercontinental', 'crowne plaza', 'kimpton'],
-          highLevelCategories: ['TRAVEL'],
+          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+        },
+      },
+      {
+        id: 'club_welcome',
+        name: '90,000 Miles Welcome Bonus',
+        description:
+          'Earn 90,000 bonus miles after you spend $5,000 on purchases in the first 3 months your account is open.',
+        period: 'one_time',
+        limit: 5000,
+        type: 'signup_bonus',
+        rewardDescription: '90,000 United MileagePlus® Miles',
+        timeLimitDays: 90,
+        criteria: {
+          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
         },
       },
     ],
