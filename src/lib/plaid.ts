@@ -194,6 +194,9 @@ export async function createPlaidLinkToken(
     products: [Products.Transactions],
     country_codes: [CountryCode.Us],
     language: "en",
+    transactions: {
+      days_requested: 365,
+    },
   });
 
   return response.data;
@@ -240,6 +243,9 @@ export async function syncPlaidTransactions(
       access_token: accessToken,
       cursor: nextCursor,
       count: 250,
+      options: {
+        days_requested: 365
+      }
     });
 
     const data = response.data;

@@ -68,7 +68,15 @@ export class BenefitsService {
         const isPeriodStillActive =
           now.getTime() >= existingStart.getTime() && now.getTime() <= existingEnd.getTime();
 
-        if (rule.period === "one_time" || isPeriodStillActive) {
+        if (rule.period === "one_time") {
+          if (currentWindow.periodStart.getTime() < existingStart.getTime()) {
+            periodStart = currentWindow.periodStart;
+            periodEnd = currentWindow.periodEnd;
+          } else {
+            periodStart = existingStart;
+            periodEnd = existingEnd;
+          }
+        } else if (isPeriodStillActive) {
           periodStart = existingStart;
           periodEnd = existingEnd;
         }
@@ -293,11 +301,21 @@ export class BenefitsService {
       let cardLimit = 0;
 
       for (const rule of cardConfig.benefits) {
+        const isOneTime = rule.period === "one_time";
         const state = stateMap.get(rule.id);
         const spentRaw = state?.spent_amount ?? 0;
-        const window = state
+        let window = state
           ? { periodStart: new Date(state.period_start), periodEnd: new Date(state.period_end) }
           : calculatePeriodWindow(rule, effectiveStartDate, now);
+
+        if (isOneTime && earliestTxDate) {
+          if (earliestTxDate.getTime() < window.periodStart.getTime()) {
+            const timeLimitDays = rule.timeLimitDays || 90;
+            const periodStart = earliestTxDate;
+            const periodEnd = new Date(periodStart.getTime() + timeLimitDays * 24 * 60 * 60 * 1000);
+            window = { periodStart, periodEnd };
+          }
+        }
 
         if (
           state?.last_transaction_date_applied &&
@@ -319,24 +337,10 @@ export class BenefitsService {
         const msRemaining = Math.max(0, window.periodEnd.getTime() - now.getTime());
         const daysRemaining = Math.ceil(msRemaining / (1000 * 60 * 60 * 24));
 
-        if (daysRemaining <= 30 && status === "active") {
-          expiringThisMonthCount++;
-        }
-
-        if (status === "completed") {
-          completedPerksCount++;
-        } else if (status === "active") {
-          activePerksCount++;
-        }
-
         let dailyPaceNeededRounded: number | undefined;
         if (rule.type === "signup_bonus" && status === "active" && daysRemaining > 0) {
           dailyPaceNeededRounded = Math.ceil(remainingAmountRounded / daysRemaining);
         }
-
-        const realizedTowardLimit = Math.min(spentAmountRounded, limitRounded);
-        cardRealized += realizedTowardLimit;
-        cardLimit += limitRounded;
 
         let periodLabel: string | undefined;
         if (rule.period === "monthly") {
@@ -352,22 +356,41 @@ export class BenefitsService {
           periodLabel = "Welcome Offer";
         }
 
-        evaluatedBenefits.push({
-          rule,
-          spentAmount: spentRaw,
-          spentAmountRounded,
-          limitRounded,
-          remainingAmountRounded,
-          percentage,
-          status,
-          periodStart: window.periodStart.toISOString(),
-          periodEnd: window.periodEnd.toISOString(),
-          periodLabel,
-          daysRemaining,
-          isOneTime: rule.period === "one_time",
-          dailyPaceNeededRounded,
-          lastTransactionDateApplied: state?.last_transaction_date_applied || null,
-        });
+        // If a one_time signup bonus is expired, do not show in active card perks or count in active card totals
+        if (isOneTime && isExpired) {
+          // Expired welcome offer on older account: omit from active card benefits
+        } else {
+          if (daysRemaining <= 30 && status === "active") {
+            expiringThisMonthCount++;
+          }
+
+          if (status === "completed") {
+            completedPerksCount++;
+          } else if (status === "active") {
+            activePerksCount++;
+          }
+
+          const realizedTowardLimit = Math.min(spentAmountRounded, limitRounded);
+          cardRealized += realizedTowardLimit;
+          cardLimit += limitRounded;
+
+          evaluatedBenefits.push({
+            rule,
+            spentAmount: spentRaw,
+            spentAmountRounded,
+            limitRounded,
+            remainingAmountRounded,
+            percentage,
+            status,
+            periodStart: window.periodStart.toISOString(),
+            periodEnd: window.periodEnd.toISOString(),
+            periodLabel,
+            daysRemaining,
+            isOneTime,
+            dailyPaceNeededRounded,
+            lastTransactionDateApplied: state?.last_transaction_date_applied || null,
+          });
+        }
 
         // Calculate Previous / Historical Benefit Cycles
         const previousWindows = calculatePreviousPeriodWindows(rule, effectiveStartDate, now);

@@ -248,5 +248,177 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
     assert.equal(dashboard.cards[0].account.id, "acc_gold");
     assert.ok(dashboard.totalTargetRounded > 0);
     assert.equal(dashboard.lastSyncedAt, "2026-10-02");
+
+    // Amex Gold welcome offer (180 days) is expired for account created Jan 1 (275 days ago)
+    const activeWelcome = dashboard.cards[0].benefits.find((b) => b.rule.type === "signup_bonus");
+    assert.equal(activeWelcome, undefined, "Expired welcome offer should not be in active benefits");
+    const prevWelcome = dashboard.cards[0].previousBenefits.find((b) => b.rule.type === "signup_bonus");
+    assert.ok(prevWelcome, "Expired welcome offer should be present in previousBenefits");
+    assert.equal(prevWelcome.status, "expired");
+  });
+
+  await t.test("omits expired signup bonus for CSR when oldest transaction is older than 90 days", async () => {
+    const mockCsrAccount: Account = {
+      id: "acc_csr",
+      user_id: "user_1",
+      item_id: "link_1",
+      name: "Chase Sapphire Reserve",
+      official_name: "Chase Sapphire Reserve",
+      mask: "4321",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 1200,
+      available_balance: 10000,
+      limit_amount: 15000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-10-01T00:00:00.000Z", // Linked recently
+      updated_at: "2026-10-01T00:00:00.000Z",
+    };
+
+    // Oldest transaction is from 200 days ago (Plaid fetched 365 days)
+    const oldTx: Transaction = {
+      id: "tx_old_flight",
+      account_id: "acc_csr",
+      amount: 450,
+      date: "2026-03-15", // ~202 days before referenceNow (2026-10-03)
+      authorized_date: null,
+      name: "United Airlines",
+      merchant_name: "United Airlines",
+      category: "TRAVEL",
+      category_detailed: "TRAVEL_FLIGHTS",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-03-15T12:00:00.000Z",
+      updated_at: "2026-03-15T12:00:00.000Z",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [mockCsrAccount],
+      getAccountBenefitStatesByUser: async () => [],
+      getTransactionsForAccount: async () => [oldTx],
+    });
+
+    const service = new BenefitsService(mockDb);
+    const dashboard = await service.getEvaluatedBenefitsDashboard("user_1", referenceNow);
+
+    assert.equal(dashboard.cards.length, 1);
+    const card = dashboard.cards[0];
+
+    // CSR welcome bonus requires $4,000 spend in 90 days.
+    // Since oldest transaction was 200 days ago, bonus is expired and must not be in active benefits.
+    const activeWelcome = card.benefits.find((b) => b.rule.id === "csr_welcome");
+    assert.equal(activeWelcome, undefined, "Old CSR welcome bonus should not be in active benefits");
+
+    // The active cardLimit must not include the $4,000 welcome bonus spend goal
+    // CSR has $300 travel + $500 the edit + $250 select hotel + $300 dining ($150 semiannual) + $300 stubhub ($150 semiannual) + $120 lyft + $180 doordash food + $240 doordash grocery + $120 global entry
+    const welcomeInLimit = card.benefits.some((b) => b.limitRounded === 4000);
+    assert.equal(welcomeInLimit, false);
+
+    // It should be archived in previousBenefits
+    const prevWelcome = card.previousBenefits.find((b) => b.rule.id === "csr_welcome");
+    assert.ok(prevWelcome, "Expired CSR welcome bonus should be in previousBenefits");
+    assert.equal(prevWelcome.periodLabel, "Welcome Offer");
+  });
+
+  await t.test("keeps signup bonus active for genuinely new CSR card with recent oldest transaction", async () => {
+    const mockCsrAccount: Account = {
+      id: "acc_csr_new",
+      user_id: "user_1",
+      item_id: "link_1",
+      name: "Chase Sapphire Reserve",
+      official_name: "Chase Sapphire Reserve",
+      mask: "9876",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 500,
+      available_balance: 10000,
+      limit_amount: 15000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-09-20T00:00:00.000Z", // Linked 13 days ago
+      updated_at: "2026-09-20T00:00:00.000Z",
+    };
+
+    // Oldest transaction is from 10 days ago (September 23, 2026)
+    const recentTx: Transaction = {
+      id: "tx_first_purchase",
+      account_id: "acc_csr_new",
+      amount: 120,
+      date: "2026-09-23", // 10 days before Oct 3
+      authorized_date: null,
+      name: "Dinner Restaurant",
+      merchant_name: "Restaurant",
+      category: "FOOD_AND_DRINK",
+      category_detailed: "FOOD_AND_DRINK_RESTAURANTS",
+      pending: false,
+      payment_channel: "in store",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-09-23T12:00:00.000Z",
+      updated_at: "2026-09-23T12:00:00.000Z",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [mockCsrAccount],
+      getAccountBenefitStatesByUser: async () => [],
+      getTransactionsForAccount: async () => [recentTx],
+    });
+
+    const service = new BenefitsService(mockDb);
+    const dashboard = await service.getEvaluatedBenefitsDashboard("user_1", referenceNow);
+
+    assert.equal(dashboard.cards.length, 1);
+    const card = dashboard.cards[0];
+
+    const activeWelcome = card.benefits.find((b) => b.rule.id === "csr_welcome");
+    assert.ok(activeWelcome, "Recent CSR card should have active welcome bonus");
+    assert.equal(activeWelcome.status, "active");
+    assert.equal(activeWelcome.limitRounded, 4000);
+    assert.ok(activeWelcome.daysRemaining > 0);
+    assert.ok(activeWelcome.dailyPaceNeededRounded! > 0);
+    // Period start should be anchored to the earliest transaction date
+    assert.equal(activeWelcome.periodStart.startsWith("2026-09-23"), true);
+  });
+
+  await t.test("keeps signup bonus active for newly linked card with 0 transactions", async () => {
+    const mockCsrAccount: Account = {
+      id: "acc_csr_brand_new",
+      user_id: "user_1",
+      item_id: "link_1",
+      name: "Chase Sapphire Reserve",
+      official_name: "Chase Sapphire Reserve",
+      mask: "5555",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 0,
+      available_balance: 10000,
+      limit_amount: 15000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-10-02T00:00:00.000Z", // Linked 1 day ago
+      updated_at: "2026-10-02T00:00:00.000Z",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [mockCsrAccount],
+      getAccountBenefitStatesByUser: async () => [],
+      getTransactionsForAccount: async () => [], // 0 transactions
+    });
+
+    const service = new BenefitsService(mockDb);
+    const dashboard = await service.getEvaluatedBenefitsDashboard("user_1", referenceNow);
+
+    assert.equal(dashboard.cards.length, 1);
+    const card = dashboard.cards[0];
+
+    const activeWelcome = card.benefits.find((b) => b.rule.id === "csr_welcome");
+    assert.ok(activeWelcome, "Brand new card with 0 transactions should have active welcome bonus");
+    assert.equal(activeWelcome.status, "active");
+    assert.equal(activeWelcome.spentAmountRounded, 0);
+    assert.equal(activeWelcome.periodStart.startsWith("2026-10-02"), true);
   });
 });
+
