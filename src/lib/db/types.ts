@@ -257,6 +257,8 @@ export interface DatabaseAdapter {
   getEarliestTransactionForAccount(accountId: string): Promise<Transaction | null>;
 }
 
+export type BenefitStatus = "active" | "completed" | "expired";
+
 export interface AccountBenefitStateRecord {
   id: string;
   account_id: string;
@@ -264,6 +266,7 @@ export interface AccountBenefitStateRecord {
   period_start: string;
   period_end: string;
   spent_amount: number;
+  status?: BenefitStatus | null;
   last_transaction_date_applied: string | null;
   updated_at: string;
 }
@@ -274,6 +277,7 @@ export interface UpsertAccountBenefitStateInput {
   period_start: Date | string;
   period_end: Date | string;
   spent_amount: number;
+  status?: BenefitStatus | null;
   last_transaction_date_applied?: string | null;
 }
 

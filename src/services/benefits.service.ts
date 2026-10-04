@@ -1,6 +1,7 @@
 import {
   DatabaseAdapter,
   AccountBenefitStateRecord,
+  BenefitStatus,
 } from "@/lib/db/types";
 import { db as defaultDb } from "@/lib/db";
 import { matchCardConfig } from "@/lib/benefits/config";
@@ -68,7 +69,15 @@ export class BenefitsService {
         const isPeriodStillActive =
           now.getTime() >= existingStart.getTime() && now.getTime() <= existingEnd.getTime();
 
-        if (rule.period === "one_time" || isPeriodStillActive) {
+        if (rule.period === "one_time") {
+          if (currentWindow.periodStart.getTime() < existingStart.getTime()) {
+            periodStart = currentWindow.periodStart;
+            periodEnd = currentWindow.periodEnd;
+          } else {
+            periodStart = existingStart;
+            periodEnd = existingEnd;
+          }
+        } else if (isPeriodStillActive) {
           periodStart = existingStart;
           periodEnd = existingEnd;
         }
@@ -110,6 +119,14 @@ export class BenefitsService {
 
       totalSpent = Math.max(0, totalSpent);
 
+      const isCompleted = totalSpent >= rule.limit;
+      const isExpired = now.getTime() > periodEnd.getTime();
+      const status: BenefitStatus = isCompleted
+        ? "completed"
+        : isExpired
+        ? "expired"
+        : "active";
+
       // Persist state to DB
       await this.db.upsertAccountBenefitState({
         account_id: account.id,
@@ -117,6 +134,7 @@ export class BenefitsService {
         period_start: periodStart,
         period_end: periodEnd,
         spent_amount: totalSpent,
+        status,
         last_transaction_date_applied: maxDate,
       });
     }
@@ -293,6 +311,7 @@ export class BenefitsService {
       let cardLimit = 0;
 
       for (const rule of cardConfig.benefits) {
+        const isOneTime = rule.period === "one_time";
         const state = stateMap.get(rule.id);
         const spentRaw = state?.spent_amount ?? 0;
         const window = state
@@ -313,30 +332,18 @@ export class BenefitsService {
         const percentage = Math.min(100, Math.round((spentRaw / rule.limit) * 100));
 
         const isCompleted = spentRaw >= rule.limit;
-        const isExpired = now.getTime() > window.periodEnd.getTime();
-        const status = isCompleted ? "completed" : isExpired ? "expired" : "active";
+        const isExpired = state?.status === "expired" || now.getTime() > window.periodEnd.getTime();
+        const status: BenefitStatus =
+          (state?.status as BenefitStatus) ||
+          (isCompleted ? "completed" : isExpired ? "expired" : "active");
 
         const msRemaining = Math.max(0, window.periodEnd.getTime() - now.getTime());
         const daysRemaining = Math.ceil(msRemaining / (1000 * 60 * 60 * 24));
-
-        if (daysRemaining <= 30 && status === "active") {
-          expiringThisMonthCount++;
-        }
-
-        if (status === "completed") {
-          completedPerksCount++;
-        } else if (status === "active") {
-          activePerksCount++;
-        }
 
         let dailyPaceNeededRounded: number | undefined;
         if (rule.type === "signup_bonus" && status === "active" && daysRemaining > 0) {
           dailyPaceNeededRounded = Math.ceil(remainingAmountRounded / daysRemaining);
         }
-
-        const realizedTowardLimit = Math.min(spentAmountRounded, limitRounded);
-        cardRealized += realizedTowardLimit;
-        cardLimit += limitRounded;
 
         let periodLabel: string | undefined;
         if (rule.period === "monthly") {
@@ -352,22 +359,41 @@ export class BenefitsService {
           periodLabel = "Welcome Offer";
         }
 
-        evaluatedBenefits.push({
-          rule,
-          spentAmount: spentRaw,
-          spentAmountRounded,
-          limitRounded,
-          remainingAmountRounded,
-          percentage,
-          status,
-          periodStart: window.periodStart.toISOString(),
-          periodEnd: window.periodEnd.toISOString(),
-          periodLabel,
-          daysRemaining,
-          isOneTime: rule.period === "one_time",
-          dailyPaceNeededRounded,
-          lastTransactionDateApplied: state?.last_transaction_date_applied || null,
-        });
+        // If a one_time signup bonus is expired, do not show in active card perks or count in active card totals
+        if (isOneTime && isExpired) {
+          // Expired welcome offer on older account: omit from active card benefits
+        } else {
+          if (daysRemaining <= 30 && status === "active") {
+            expiringThisMonthCount++;
+          }
+
+          if (status === "completed") {
+            completedPerksCount++;
+          } else if (status === "active") {
+            activePerksCount++;
+          }
+
+          const realizedTowardLimit = Math.min(spentAmountRounded, limitRounded);
+          cardRealized += realizedTowardLimit;
+          cardLimit += limitRounded;
+
+          evaluatedBenefits.push({
+            rule,
+            spentAmount: spentRaw,
+            spentAmountRounded,
+            limitRounded,
+            remainingAmountRounded,
+            percentage,
+            status,
+            periodStart: window.periodStart.toISOString(),
+            periodEnd: window.periodEnd.toISOString(),
+            periodLabel,
+            daysRemaining,
+            isOneTime,
+            dailyPaceNeededRounded,
+            lastTransactionDateApplied: state?.last_transaction_date_applied || null,
+          });
+        }
 
         // Calculate Previous / Historical Benefit Cycles
         const previousWindows = calculatePreviousPeriodWindows(rule, effectiveStartDate, now);
