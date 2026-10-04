@@ -297,17 +297,30 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         },
       },
       {
-        id: 'csr_doordash',
-        name: '$5 Monthly DoorDash Credit',
+        id: 'csr_doordash_food',
+        name: '$15 Monthly DoorDash Food Credit',
         description:
-          'Earn up to $5 in statement credits each month for DoorDash orders with complimentary DashPass.',
+          'Receive up to $15 each month in DoorDash credits for restaurant dining orders with complimentary DashPass.',
         period: 'monthly',
-        limit: 5,
+        limit: 15,
         type: 'credit',
-        rewardDescription: '$5 DoorDash Credit',
+        rewardDescription: '$15 DoorDash Food Credit',
         criteria: {
           merchants: ['doordash', 'door dash', 'caviar'],
           highLevelCategories: ['FOOD_AND_DRINK'],
+        },
+      },
+      {
+        id: 'csr_doordash_grocery',
+        name: '$20 Monthly DoorDash Grocery Credit (2x$10)',
+        description:
+          'Receive two $10 credits each month (up to $20 total) for DoorDash grocery, convenience, and non-restaurant essentials orders.',
+        period: 'monthly',
+        limit: 20,
+        type: 'credit',
+        rewardDescription: '$20 DoorDash Grocery Credit (2x$10)',
+        criteria: {
+          merchants: ['doordash', 'door dash', 'caviar'],
         },
       },
       {

@@ -134,9 +134,14 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
     assert.ok(dining.criteria.merchants?.includes('wonder'));
   });
 
-  await t.test('amex_platinum includes updated credits (Resy, lululemon, Saks, Equinox, CLEAR+, entertainment)', () => {
+  await t.test('amex_platinum includes updated credits (Hotel $300 semiannual, Resy, Lululemon, Equinox, CLEAR+, entertainment)', () => {
     const plat = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'amex_platinum');
     assert.ok(plat);
+
+    const hotel = plat.benefits.find((b) => b.id === 'amex_plat_hotel');
+    assert.ok(hotel);
+    assert.equal(hotel.limit, 300);
+    assert.equal(hotel.period, 'semiannually');
 
     const entertainment = plat.benefits.find((b) => b.id === 'amex_plat_digital_entertainment');
     assert.ok(entertainment);
@@ -155,11 +160,6 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
     assert.ok(resy);
     assert.equal(resy.limit, 100);
     assert.equal(resy.period, 'quarterly');
-
-    const saks = plat.benefits.find((b) => b.id === 'amex_plat_saks');
-    assert.ok(saks);
-    assert.equal(saks.limit, 50);
-    assert.equal(saks.period, 'semiannually');
 
     const equinox = plat.benefits.find((b) => b.id === 'amex_plat_equinox');
     assert.ok(equinox);
@@ -272,6 +272,27 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
 
     const inflight = explorer.benefits.find((b) => b.id === 'explorer_inflight_savings');
     assert.ok(inflight);
+  });
+
+  await t.test('chase_sapphire_reserve splits DoorDash benefits into food ($15) and groceries (2x$10)', () => {
+    const csr = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_sapphire_reserve');
+    assert.ok(csr);
+
+    const travelCredit = csr.benefits.find((b) => b.id === 'csr_travel_credit');
+    assert.ok(travelCredit);
+    assert.equal(travelCredit.limit, 300);
+
+    const foodCredit = csr.benefits.find((b) => b.id === 'csr_doordash_food');
+    assert.ok(foodCredit);
+    assert.equal(foodCredit.limit, 15);
+    assert.equal(foodCredit.period, 'monthly');
+    assert.ok(foodCredit.criteria.highLevelCategories?.includes('FOOD_AND_DRINK'));
+
+    const groceryCredit = csr.benefits.find((b) => b.id === 'csr_doordash_grocery');
+    assert.ok(groceryCredit);
+    assert.equal(groceryCredit.limit, 20);
+    assert.equal(groceryCredit.period, 'monthly');
+    assert.equal(groceryCredit.rewardDescription, '$20 DoorDash Grocery Credit (2x$10)');
   });
 
   await t.test('chase_ultimate_rewards provides comprehensive Ultimate Rewards tracking', () => {
