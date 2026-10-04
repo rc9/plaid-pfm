@@ -264,6 +264,7 @@ export interface AccountBenefitStateRecord {
   period_start: string;
   period_end: string;
   spent_amount: number;
+  status?: string | null;
   last_transaction_date_applied: string | null;
   updated_at: string;
 }
@@ -274,6 +275,7 @@ export interface UpsertAccountBenefitStateInput {
   period_start: Date | string;
   period_end: Date | string;
   spent_amount: number;
+  status?: string | null;
   last_transaction_date_applied?: string | null;
 }
 

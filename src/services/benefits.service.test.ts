@@ -420,5 +420,77 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
     assert.equal(activeWelcome.spentAmountRounded, 0);
     assert.equal(activeWelcome.periodStart.startsWith("2026-10-02"), true);
   });
+
+  await t.test("evaluateAccountBenefits persists status: 'expired' in DB for signup bonuses on older accounts", async () => {
+    let savedWelcomeState: UpsertAccountBenefitStateInput | null = null;
+
+    const mockCsrAccount: Account = {
+      id: "acc_csr_old",
+      user_id: "user_1",
+      item_id: "link_1",
+      name: "Chase Sapphire Reserve",
+      official_name: "Chase Sapphire Reserve",
+      mask: "1234",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 100,
+      available_balance: 10000,
+      limit_amount: 15000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-10-01T00:00:00.000Z",
+      updated_at: "2026-10-01T00:00:00.000Z",
+    };
+
+    const oldTx: Transaction = {
+      id: "tx_old",
+      account_id: "acc_csr_old",
+      amount: 100,
+      date: "2026-03-01", // ~216 days ago (> 90 days)
+      authorized_date: null,
+      name: "Old Purchase",
+      merchant_name: "Merchant",
+      category: "SHOPPING",
+      category_detailed: "SHOPPING_RETAIL",
+      pending: false,
+      payment_channel: "in store",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-03-01T12:00:00.000Z",
+      updated_at: "2026-03-01T12:00:00.000Z",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [mockCsrAccount],
+      getEarliestTransactionForAccount: async () => oldTx,
+      getTransactionsForAccount: async () => [oldTx],
+      upsertAccountBenefitState: async (input) => {
+        if (input.benefit_id === "csr_welcome") {
+          savedWelcomeState = input;
+        }
+        return {
+          id: "state_csr",
+          account_id: input.account_id,
+          benefit_id: input.benefit_id,
+          period_start: String(input.period_start),
+          period_end: String(input.period_end),
+          spent_amount: input.spent_amount,
+          status: input.status ?? "active",
+          last_transaction_date_applied: input.last_transaction_date_applied ?? null,
+          updated_at: new Date().toISOString(),
+        };
+      },
+    });
+
+    const service = new BenefitsService(mockDb);
+    await service.evaluateAccountBenefits({
+      id: "acc_csr_old",
+      name: "Chase Sapphire Reserve",
+      createdAt: "2026-10-01T00:00:00.000Z",
+    }, referenceNow);
+
+    assert.ok(savedWelcomeState, "Welcome bonus state should be saved");
+    assert.equal((savedWelcomeState as UpsertAccountBenefitStateInput).status, "expired");
+  });
 });
 

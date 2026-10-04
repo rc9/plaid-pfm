@@ -1560,6 +1560,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       period_start: periodStart instanceof Date ? periodStart.toISOString() : String(periodStart),
       period_end: periodEnd instanceof Date ? periodEnd.toISOString() : String(periodEnd),
       spent_amount: Number(raw.spentAmount ?? raw.spent_amount ?? 0),
+      status: raw.status ?? "active",
       last_transaction_date_applied: raw.lastTransactionDateApplied ?? raw.last_transaction_date_applied ?? null,
       updated_at: updatedAt instanceof Date ? updatedAt.toISOString() : String(updatedAt),
     };
@@ -1616,12 +1617,14 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         periodStart,
         periodEnd,
         spentAmount: data.spent_amount,
+        status: data.status ?? "active",
         lastTransactionDateApplied: data.last_transaction_date_applied ?? null,
       },
       update: {
         periodStart,
         periodEnd,
         spentAmount: data.spent_amount,
+        status: data.status ?? "active",
         lastTransactionDateApplied: data.last_transaction_date_applied ?? null,
       },
     });

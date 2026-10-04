@@ -118,6 +118,14 @@ export class BenefitsService {
 
       totalSpent = Math.max(0, totalSpent);
 
+      const isCompleted = totalSpent >= rule.limit;
+      const isExpired = now.getTime() > periodEnd.getTime();
+      const status: "completed" | "expired" | "active" = isCompleted
+        ? "completed"
+        : isExpired
+        ? "expired"
+        : "active";
+
       // Persist state to DB
       await this.db.upsertAccountBenefitState({
         account_id: account.id,
@@ -125,6 +133,7 @@ export class BenefitsService {
         period_start: periodStart,
         period_end: periodEnd,
         spent_amount: totalSpent,
+        status,
         last_transaction_date_applied: maxDate,
       });
     }
@@ -304,18 +313,9 @@ export class BenefitsService {
         const isOneTime = rule.period === "one_time";
         const state = stateMap.get(rule.id);
         const spentRaw = state?.spent_amount ?? 0;
-        let window = state
+        const window = state
           ? { periodStart: new Date(state.period_start), periodEnd: new Date(state.period_end) }
           : calculatePeriodWindow(rule, effectiveStartDate, now);
-
-        if (isOneTime && earliestTxDate) {
-          if (earliestTxDate.getTime() < window.periodStart.getTime()) {
-            const timeLimitDays = rule.timeLimitDays || 90;
-            const periodStart = earliestTxDate;
-            const periodEnd = new Date(periodStart.getTime() + timeLimitDays * 24 * 60 * 60 * 1000);
-            window = { periodStart, periodEnd };
-          }
-        }
 
         if (
           state?.last_transaction_date_applied &&
@@ -331,8 +331,10 @@ export class BenefitsService {
         const percentage = Math.min(100, Math.round((spentRaw / rule.limit) * 100));
 
         const isCompleted = spentRaw >= rule.limit;
-        const isExpired = now.getTime() > window.periodEnd.getTime();
-        const status = isCompleted ? "completed" : isExpired ? "expired" : "active";
+        const isExpired = state?.status === "expired" || now.getTime() > window.periodEnd.getTime();
+        const status: "completed" | "expired" | "active" =
+          (state?.status as "completed" | "expired" | "active") ||
+          (isCompleted ? "completed" : isExpired ? "expired" : "active");
 
         const msRemaining = Math.max(0, window.periodEnd.getTime() - now.getTime());
         const daysRemaining = Math.ceil(msRemaining / (1000 * 60 * 60 * 24));
