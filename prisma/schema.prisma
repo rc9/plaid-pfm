@@ -138,10 +138,10 @@ model AccountBenefitState {
   benefitId                  String   @map("benefit_id")
   periodStart                DateTime @map("period_start")
   periodEnd                  DateTime @map("period_end")
-  spentAmount                Float    @default(0) @map("spent_amount")
-  status                     String   @default("active") @map("status")
-  lastTransactionDateApplied String?  @map("last_transaction_date_applied")
-  updatedAt                  DateTime @updatedAt @map("updated_at")
+  spentAmount                Float         @default(0) @map("spent_amount")
+  status                     BenefitStatus @default(active) @map("status")
+  lastTransactionDateApplied String?       @map("last_transaction_date_applied")
+  updatedAt                  DateTime      @updatedAt @map("updated_at")
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
@@ -149,3 +149,10 @@ model AccountBenefitState {
   @@index([accountId])
   @@map("account_benefit_states")
 }
+
+enum BenefitStatus {
+  active
+  completed
+  expired
+}
+

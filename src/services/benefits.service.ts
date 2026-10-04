@@ -1,6 +1,7 @@
 import {
   DatabaseAdapter,
   AccountBenefitStateRecord,
+  BenefitStatus,
 } from "@/lib/db/types";
 import { db as defaultDb } from "@/lib/db";
 import { matchCardConfig } from "@/lib/benefits/config";
@@ -120,7 +121,7 @@ export class BenefitsService {
 
       const isCompleted = totalSpent >= rule.limit;
       const isExpired = now.getTime() > periodEnd.getTime();
-      const status: "completed" | "expired" | "active" = isCompleted
+      const status: BenefitStatus = isCompleted
         ? "completed"
         : isExpired
         ? "expired"
@@ -332,8 +333,8 @@ export class BenefitsService {
 
         const isCompleted = spentRaw >= rule.limit;
         const isExpired = state?.status === "expired" || now.getTime() > window.periodEnd.getTime();
-        const status: "completed" | "expired" | "active" =
-          (state?.status as "completed" | "expired" | "active") ||
+        const status: BenefitStatus =
+          (state?.status as BenefitStatus) ||
           (isCompleted ? "completed" : isExpired ? "expired" : "active");
 
         const msRemaining = Math.max(0, window.periodEnd.getTime() - now.getTime());
