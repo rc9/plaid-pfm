@@ -274,13 +274,37 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
     assert.ok(inflight);
   });
 
-  await t.test('chase_sapphire_reserve splits DoorDash benefits into food ($15) and groceries (2x$10)', () => {
+  await t.test('chase_sapphire_reserve includes comprehensive credits (travel, The Edit, select hotels, dining, StubHub, Lyft, DoorDash split, Global Entry)', () => {
     const csr = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_sapphire_reserve');
     assert.ok(csr);
 
     const travelCredit = csr.benefits.find((b) => b.id === 'csr_travel_credit');
     assert.ok(travelCredit);
     assert.equal(travelCredit.limit, 300);
+
+    const theEdit = csr.benefits.find((b) => b.id === 'csr_the_edit');
+    assert.ok(theEdit);
+    assert.equal(theEdit.limit, 500);
+    assert.equal(theEdit.period, 'yearly');
+
+    const selectHotels = csr.benefits.find((b) => b.id === 'csr_select_hotels');
+    assert.ok(selectHotels);
+    assert.equal(selectHotels.limit, 250);
+
+    const dining = csr.benefits.find((b) => b.id === 'csr_dining_credit');
+    assert.ok(dining);
+    assert.equal(dining.limit, 150);
+    assert.equal(dining.period, 'semiannually');
+
+    const stubhub = csr.benefits.find((b) => b.id === 'csr_stubhub');
+    assert.ok(stubhub);
+    assert.equal(stubhub.limit, 150);
+    assert.equal(stubhub.period, 'semiannually');
+
+    const lyft = csr.benefits.find((b) => b.id === 'csr_lyft');
+    assert.ok(lyft);
+    assert.equal(lyft.limit, 10);
+    assert.equal(lyft.period, 'monthly');
 
     const foodCredit = csr.benefits.find((b) => b.id === 'csr_doordash_food');
     assert.ok(foodCredit);
@@ -293,6 +317,10 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
     assert.equal(groceryCredit.limit, 20);
     assert.equal(groceryCredit.period, 'monthly');
     assert.equal(groceryCredit.rewardDescription, '$20 DoorDash Grocery Credit (2x$10)');
+
+    const globalEntry = csr.benefits.find((b) => b.id === 'csr_global_entry');
+    assert.ok(globalEntry);
+    assert.equal(globalEntry.limit, 120);
   });
 
   await t.test('chase_ultimate_rewards provides comprehensive Ultimate Rewards tracking', () => {

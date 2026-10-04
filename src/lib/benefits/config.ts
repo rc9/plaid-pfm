@@ -297,6 +297,75 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         },
       },
       {
+        id: 'csr_the_edit',
+        name: '$500 Annual The Edit℠ Hotel Credit',
+        description:
+          'Get up to $500 annually in statement credits for prepaid bookings made with The Edit℠ (up to $250 per stay, 2-night minimum).',
+        period: 'yearly',
+        limit: 500,
+        type: 'credit',
+        rewardDescription: '$500 The Edit Hotel Credit',
+        criteria: {
+          merchants: ['the edit', 'chase travel', 'cxloyalty'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'csr_select_hotels',
+        name: '$250 Annual Select Hotel Credit',
+        description:
+          'Get up to $250 in statement credits through December 31, 2026 on prepaid Chase Travel bookings for stays with IHG, Montage, Pendry, Omni, Virgin, Minor, and Pan Pacific hotels (2-night minimum).',
+        period: 'yearly',
+        limit: 250,
+        type: 'credit',
+        rewardDescription: '$250 Select Hotels Credit',
+        criteria: {
+          merchants: ['ihg', 'montage', 'pendry', 'omni', 'virgin hotels', 'minor hotels', 'pan pacific', 'chase travel'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
+        id: 'csr_dining_credit',
+        name: '$150 Semiannual Dining Credit',
+        description:
+          'Get up to $150 in statement credits Jan–Jun and Jul–Dec (up to $300 annually) for dining at Sapphire Reserve Exclusive Tables.',
+        period: 'semiannually',
+        limit: 150,
+        type: 'credit',
+        rewardDescription: '$150 Dining Credit ($300/yr)',
+        criteria: {
+          highLevelCategories: ['FOOD_AND_DRINK'],
+        },
+      },
+      {
+        id: 'csr_stubhub',
+        name: '$150 Semiannual StubHub & viagogo Credit',
+        description:
+          'Get up to $150 in statement credits Jan 1–Jun 30 and Jul 1–Dec 31 (up to $300 annually) for ticket purchases on StubHub.com and viagogo.com.',
+        period: 'semiannually',
+        limit: 150,
+        type: 'credit',
+        rewardDescription: '$150 StubHub Credit ($300/yr)',
+        criteria: {
+          merchants: ['stubhub', 'viagogo'],
+          highLevelCategories: ['ENTERTAINMENT'],
+        },
+      },
+      {
+        id: 'csr_lyft',
+        name: '$10 Monthly Lyft Credit',
+        description:
+          'Get access to up to $10 in monthly in-app credits (up to $120 annually) to use on Lyft rides through September 30, 2027.',
+        period: 'monthly',
+        limit: 10,
+        type: 'credit',
+        rewardDescription: '$10 Lyft Credit',
+        criteria: {
+          merchants: ['lyft'],
+          highLevelCategories: ['TRAVEL'],
+        },
+      },
+      {
         id: 'csr_doordash_food',
         name: '$15 Monthly DoorDash Food Credit',
         description:
@@ -321,6 +390,20 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         rewardDescription: '$20 DoorDash Grocery Credit (2x$10)',
         criteria: {
           merchants: ['doordash', 'door dash', 'caviar'],
+        },
+      },
+      {
+        id: 'csr_global_entry',
+        name: '$120 Global Entry / TSA PreCheck Credit',
+        description:
+          'Receive a statement credit of up to $120 every four years as reimbursement for the application fee charged to your card.',
+        period: 'yearly',
+        limit: 120,
+        type: 'credit',
+        rewardDescription: '$120 Global Entry / PreCheck Credit',
+        criteria: {
+          merchants: ['global entry', 'tsa precheck', 'tsa pre', 'nexus', 'cbp trust'],
+          highLevelCategories: ['TRAVEL'],
         },
       },
       {
@@ -587,7 +670,7 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         type: 'credit',
         rewardDescription: '$5 Rideshare Credit',
         criteria: {
-          merchants: ['uber', 'lyft'],
+          merchants: ['uber', 'lyft', 'waymo'],
           highLevelCategories: ['TRAVEL'],
         },
       },

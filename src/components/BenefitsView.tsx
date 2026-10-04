@@ -20,6 +20,7 @@ import {
   X,
   ShieldCheck,
   TrendingUp,
+  Ticket,
 } from "lucide-react";
 import { BenefitsDashboardData, EvaluatedCardBenefits, EvaluatedBenefit } from "@/lib/benefits/types";
 import { formatWholeDollar } from "@/lib/format";
@@ -64,6 +65,9 @@ function getBenefitIcon(id: string, name: string) {
   }
   if (lower.includes("hotel") || lower.includes("resort") || lower.includes("stay")) {
     return Hotel;
+  }
+  if (lower.includes("stubhub") || lower.includes("viagogo") || lower.includes("ticket") || lower.includes("concert")) {
+    return Ticket;
   }
   if (lower.includes("entertainment") || lower.includes("streaming") || lower.includes("disney")) {
     return Tv;
