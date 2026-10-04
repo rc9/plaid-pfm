@@ -88,6 +88,21 @@ test('Benefits Config - matchCardConfig with Plaid account names', async (t) => 
     assert.equal(card.shortName, 'Venture X');
   });
 
+  await t.test('matches United Club℠ Infinite Card correctly', () => {
+    const card1 = matchCardConfig('CREDIT CARD', 'United Club℠ Infinite Card');
+    assert.ok(card1);
+    assert.equal(card1.id, 'chase_united_club');
+    assert.equal(card1.shortName, 'United Club');
+
+    const card2 = matchCardConfig('CREDIT CARD', 'UnitedSM Club Card');
+    assert.ok(card2);
+    assert.equal(card2.id, 'chase_united_club');
+
+    const card3 = matchCardConfig('United Club', null);
+    assert.ok(card3);
+    assert.equal(card3.id, 'chase_united_club');
+  });
+
   await t.test('returns null for non-credit and unconfigured accounts', () => {
     assert.equal(matchCardConfig('Spending Account', 'Spending Account'), null);
     assert.equal(matchCardConfig('Savings Account', 'Savings Account'), null);
@@ -98,7 +113,7 @@ test('Benefits Config - matchCardConfig with Plaid account names', async (t) => 
 });
 
 test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
-  await t.test('amex_gold includes 2024 refresh credits (Resy, Dunkin, updated dining partners)', () => {
+  await t.test('amex_gold includes 2024 refresh credits (Resy, Dunkin, updated dining partners with Wonder)', () => {
     const amexGold = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'amex_gold');
     assert.ok(amexGold);
 
@@ -116,9 +131,10 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
     assert.ok(dining);
     assert.ok(dining.criteria.merchants?.includes('five guys'));
     assert.ok(dining.criteria.merchants?.includes('buffalo wild wings'));
+    assert.ok(dining.criteria.merchants?.includes('wonder'));
   });
 
-  await t.test('amex_platinum includes updated credits (Resy, lululemon, CLEAR+, entertainment)', () => {
+  await t.test('amex_platinum includes updated credits (Resy, lululemon, Saks, Equinox, CLEAR+, entertainment)', () => {
     const plat = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'amex_platinum');
     assert.ok(plat);
 
@@ -139,9 +155,61 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
     assert.ok(resy);
     assert.equal(resy.limit, 100);
     assert.equal(resy.period, 'quarterly');
+
+    const saks = plat.benefits.find((b) => b.id === 'amex_plat_saks');
+    assert.ok(saks);
+    assert.equal(saks.limit, 50);
+    assert.equal(saks.period, 'semiannually');
+
+    const equinox = plat.benefits.find((b) => b.id === 'amex_plat_equinox');
+    assert.ok(equinox);
+    assert.equal(equinox.limit, 300);
+    assert.equal(equinox.period, 'yearly');
   });
 
-  await t.test('chase_united_quest includes 2025 refresh credits (Travel credit $200, rideshare, hotels, rental)', () => {
+  await t.test('chase_united_club includes 2025/2026 refresh credits (hotels, rideshare, instacart, rental, jsx, award discount, pqp, welcome)', () => {
+    const club = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_united_club');
+    assert.ok(club);
+
+    const hotel = club.benefits.find((b) => b.id === 'club_hotel_credit');
+    assert.ok(hotel);
+    assert.equal(hotel.limit, 200);
+    assert.equal(hotel.period, 'yearly');
+
+    const rideshare = club.benefits.find((b) => b.id === 'club_rideshare');
+    assert.ok(rideshare);
+    assert.equal(rideshare.limit, 12);
+    assert.equal(rideshare.period, 'monthly');
+
+    const instacart = club.benefits.find((b) => b.id === 'club_instacart');
+    assert.ok(instacart);
+    assert.equal(instacart.limit, 20);
+    assert.equal(instacart.period, 'monthly');
+
+    const rental = club.benefits.find((b) => b.id === 'club_car_rental');
+    assert.ok(rental);
+    assert.equal(rental.limit, 100);
+
+    const jsx = club.benefits.find((b) => b.id === 'club_jsx_flights');
+    assert.ok(jsx);
+    assert.equal(jsx.limit, 200);
+
+    const awardDiscount = club.benefits.find((b) => b.id === 'club_award_discount');
+    assert.ok(awardDiscount);
+    assert.equal(awardDiscount.limit, 20000);
+    assert.equal(awardDiscount.type, 'spend_threshold');
+
+    const pqp = club.benefits.find((b) => b.id === 'club_pqp_bonus');
+    assert.ok(pqp);
+    assert.equal(pqp.type, 'spend_threshold');
+
+    const welcome = club.benefits.find((b) => b.id === 'club_welcome');
+    assert.ok(welcome);
+    assert.equal(welcome.limit, 5000);
+    assert.equal(welcome.type, 'signup_bonus');
+  });
+
+  await t.test('chase_united_quest includes refreshed credits (Travel credit $200, rideshare, hotels, rental, instacart, jsx)', () => {
     const quest = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_united_quest');
     assert.ok(quest);
 
@@ -161,16 +229,49 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
     const rental = quest.benefits.find((b) => b.id === 'quest_car_rental');
     assert.ok(rental);
     assert.equal(rental.limit, 80);
+
+    const instacart = quest.benefits.find((b) => b.id === 'quest_instacart');
+    assert.ok(instacart);
+    assert.equal(instacart.limit, 15);
+    assert.equal(instacart.period, 'monthly');
+
+    const jsx = quest.benefits.find((b) => b.id === 'quest_jsx_flights');
+    assert.ok(jsx);
+    assert.equal(jsx.limit, 150);
   });
 
-  await t.test('chase_united_explorer includes rideshare benefit', () => {
+  await t.test('chase_united_explorer includes full partner suite (travel spend, hotels, rideshare, rental, instacart, jsx, inflight)', () => {
     const explorer = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_united_explorer');
     assert.ok(explorer);
+
+    const travelSpend = explorer.benefits.find((b) => b.id === 'explorer_travel_spend');
+    assert.ok(travelSpend);
+    assert.equal(travelSpend.limit, 10000);
+
+    const hotel = explorer.benefits.find((b) => b.id === 'explorer_hotel_credit');
+    assert.ok(hotel);
+    assert.equal(hotel.limit, 100);
 
     const rideshare = explorer.benefits.find((b) => b.id === 'explorer_rideshare');
     assert.ok(rideshare);
     assert.equal(rideshare.limit, 5);
     assert.equal(rideshare.period, 'monthly');
+
+    const rental = explorer.benefits.find((b) => b.id === 'explorer_car_rental');
+    assert.ok(rental);
+    assert.equal(rental.limit, 50);
+
+    const instacart = explorer.benefits.find((b) => b.id === 'explorer_instacart');
+    assert.ok(instacart);
+    assert.equal(instacart.limit, 10);
+    assert.equal(instacart.period, 'monthly');
+
+    const jsx = explorer.benefits.find((b) => b.id === 'explorer_jsx_flights');
+    assert.ok(jsx);
+    assert.equal(jsx.limit, 100);
+
+    const inflight = explorer.benefits.find((b) => b.id === 'explorer_inflight_savings');
+    assert.ok(inflight);
   });
 
   await t.test('chase_ultimate_rewards provides comprehensive Ultimate Rewards tracking', () => {
