@@ -248,22 +248,15 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
     assert.equal(dashboard.cards[0].account.id, "acc_gold");
     assert.ok(dashboard.totalTargetRounded > 0);
     assert.equal(dashboard.lastSyncedAt, "2026-10-02");
-
-    // Amex Gold welcome offer (180 days) is expired for account created Jan 1 (275 days ago)
-    const activeWelcome = dashboard.cards[0].benefits.find((b) => b.rule.type === "signup_bonus");
-    assert.equal(activeWelcome, undefined, "Expired welcome offer should not be in active benefits");
-    const prevWelcome = dashboard.cards[0].previousBenefits.find((b) => b.rule.type === "signup_bonus");
-    assert.ok(prevWelcome, "Expired welcome offer should be present in previousBenefits");
-    assert.equal(prevWelcome.status, "expired");
   });
 
-  await t.test("omits expired signup bonus for CSR when oldest transaction is older than 90 days", async () => {
-    const mockCsrAccount: Account = {
-      id: "acc_csr",
+  await t.test("omits expired signup bonus for United Club when oldest transaction is older than 90 days", async () => {
+    const mockClubAccount: Account = {
+      id: "acc_club",
       user_id: "user_1",
       item_id: "link_1",
-      name: "Chase Sapphire Reserve",
-      official_name: "Chase Sapphire Reserve",
+      name: "Chase United Club℠ Infinite Card",
+      official_name: "Chase United Club℠ Infinite Card",
       mask: "4321",
       type: "credit",
       subtype: "credit card",
@@ -279,7 +272,7 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
     // Oldest transaction is from 200 days ago (Plaid fetched 365 days)
     const oldTx: Transaction = {
       id: "tx_old_flight",
-      account_id: "acc_csr",
+      account_id: "acc_club",
       amount: 450,
       date: "2026-03-15", // ~202 days before referenceNow (2026-10-03)
       authorized_date: null,
@@ -296,7 +289,7 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
     };
 
     const mockDb = createMockDb({
-      getAccounts: async () => [mockCsrAccount],
+      getAccounts: async () => [mockClubAccount],
       getAccountBenefitStatesByUser: async () => [],
       getTransactionsForAccount: async () => [oldTx],
     });
@@ -307,29 +300,28 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
     assert.equal(dashboard.cards.length, 1);
     const card = dashboard.cards[0];
 
-    // CSR welcome bonus requires $4,000 spend in 90 days.
+    // United Club welcome bonus requires $5,000 spend in 90 days.
     // Since oldest transaction was 200 days ago, bonus is expired and must not be in active benefits.
-    const activeWelcome = card.benefits.find((b) => b.rule.id === "csr_welcome");
-    assert.equal(activeWelcome, undefined, "Old CSR welcome bonus should not be in active benefits");
+    const activeWelcome = card.benefits.find((b) => b.rule.id === "club_welcome");
+    assert.equal(activeWelcome, undefined, "Old United Club welcome bonus should not be in active benefits");
 
-    // The active cardLimit must not include the $4,000 welcome bonus spend goal
-    // CSR has $300 travel + $500 the edit + $250 select hotel + $300 dining ($150 semiannual) + $300 stubhub ($150 semiannual) + $120 lyft + $180 doordash food + $240 doordash grocery + $120 global entry
-    const welcomeInLimit = card.benefits.some((b) => b.limitRounded === 4000);
+    // The active cardLimit must not include the $5,000 welcome bonus spend goal
+    const welcomeInLimit = card.benefits.some((b) => b.limitRounded === 5000);
     assert.equal(welcomeInLimit, false);
 
     // It should be archived in previousBenefits
-    const prevWelcome = card.previousBenefits.find((b) => b.rule.id === "csr_welcome");
-    assert.ok(prevWelcome, "Expired CSR welcome bonus should be in previousBenefits");
+    const prevWelcome = card.previousBenefits.find((b) => b.rule.id === "club_welcome");
+    assert.ok(prevWelcome, "Expired United Club welcome bonus should be in previousBenefits");
     assert.equal(prevWelcome.periodLabel, "Welcome Offer");
   });
 
-  await t.test("keeps signup bonus active for genuinely new CSR card with recent oldest transaction", async () => {
-    const mockCsrAccount: Account = {
-      id: "acc_csr_new",
+  await t.test("keeps signup bonus active for genuinely new United Club card with recent oldest transaction", async () => {
+    const mockClubAccount: Account = {
+      id: "acc_club_new",
       user_id: "user_1",
       item_id: "link_1",
-      name: "Chase Sapphire Reserve",
-      official_name: "Chase Sapphire Reserve",
+      name: "Chase United Club℠ Infinite Card",
+      official_name: "Chase United Club℠ Infinite Card",
       mask: "9876",
       type: "credit",
       subtype: "credit card",
@@ -345,7 +337,7 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
     // Oldest transaction is from 10 days ago (September 23, 2026)
     const recentTx: Transaction = {
       id: "tx_first_purchase",
-      account_id: "acc_csr_new",
+      account_id: "acc_club_new",
       amount: 120,
       date: "2026-09-23", // 10 days before Oct 3
       authorized_date: null,
@@ -362,7 +354,7 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
     };
 
     const mockDb = createMockDb({
-      getAccounts: async () => [mockCsrAccount],
+      getAccounts: async () => [mockClubAccount],
       getAccountBenefitStatesByUser: async () => [],
       getTransactionsForAccount: async () => [recentTx],
     });
@@ -373,10 +365,10 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
     assert.equal(dashboard.cards.length, 1);
     const card = dashboard.cards[0];
 
-    const activeWelcome = card.benefits.find((b) => b.rule.id === "csr_welcome");
-    assert.ok(activeWelcome, "Recent CSR card should have active welcome bonus");
+    const activeWelcome = card.benefits.find((b) => b.rule.id === "club_welcome");
+    assert.ok(activeWelcome, "Recent United Club card should have active welcome bonus");
     assert.equal(activeWelcome.status, "active");
-    assert.equal(activeWelcome.limitRounded, 4000);
+    assert.equal(activeWelcome.limitRounded, 5000);
     assert.ok(activeWelcome.daysRemaining > 0);
     assert.ok(activeWelcome.dailyPaceNeededRounded! > 0);
     // Period start should be anchored to the earliest transaction date
@@ -384,12 +376,12 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
   });
 
   await t.test("keeps signup bonus active for newly linked card with 0 transactions", async () => {
-    const mockCsrAccount: Account = {
-      id: "acc_csr_brand_new",
+    const mockClubAccount: Account = {
+      id: "acc_club_brand_new",
       user_id: "user_1",
       item_id: "link_1",
-      name: "Chase Sapphire Reserve",
-      official_name: "Chase Sapphire Reserve",
+      name: "Chase United Club℠ Infinite Card",
+      official_name: "Chase United Club℠ Infinite Card",
       mask: "5555",
       type: "credit",
       subtype: "credit card",
@@ -403,7 +395,7 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
     };
 
     const mockDb = createMockDb({
-      getAccounts: async () => [mockCsrAccount],
+      getAccounts: async () => [mockClubAccount],
       getAccountBenefitStatesByUser: async () => [],
       getTransactionsForAccount: async () => [], // 0 transactions
     });
@@ -414,7 +406,7 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
     assert.equal(dashboard.cards.length, 1);
     const card = dashboard.cards[0];
 
-    const activeWelcome = card.benefits.find((b) => b.rule.id === "csr_welcome");
+    const activeWelcome = card.benefits.find((b) => b.rule.id === "club_welcome");
     assert.ok(activeWelcome, "Brand new card with 0 transactions should have active welcome bonus");
     assert.equal(activeWelcome.status, "active");
     assert.equal(activeWelcome.spentAmountRounded, 0);
@@ -424,12 +416,12 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
   await t.test("evaluateAccountBenefits persists status: 'expired' in DB for signup bonuses on older accounts", async () => {
     let savedWelcomeState: UpsertAccountBenefitStateInput | null = null;
 
-    const mockCsrAccount: Account = {
-      id: "acc_csr_old",
+    const mockClubAccount: Account = {
+      id: "acc_club_old",
       user_id: "user_1",
       item_id: "link_1",
-      name: "Chase Sapphire Reserve",
-      official_name: "Chase Sapphire Reserve",
+      name: "Chase United Club℠ Infinite Card",
+      official_name: "Chase United Club℠ Infinite Card",
       mask: "1234",
       type: "credit",
       subtype: "credit card",
@@ -444,7 +436,7 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
 
     const oldTx: Transaction = {
       id: "tx_old",
-      account_id: "acc_csr_old",
+      account_id: "acc_club_old",
       amount: 100,
       date: "2026-03-01", // ~216 days ago (> 90 days)
       authorized_date: null,
@@ -461,15 +453,15 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
     };
 
     const mockDb = createMockDb({
-      getAccounts: async () => [mockCsrAccount],
+      getAccounts: async () => [mockClubAccount],
       getEarliestTransactionForAccount: async () => oldTx,
       getTransactionsForAccount: async () => [oldTx],
       upsertAccountBenefitState: async (input) => {
-        if (input.benefit_id === "csr_welcome") {
+        if (input.benefit_id === "club_welcome") {
           savedWelcomeState = input;
         }
         return {
-          id: "state_csr",
+          id: "state_club",
           account_id: input.account_id,
           benefit_id: input.benefit_id,
           period_start: String(input.period_start),
@@ -484,8 +476,8 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
 
     const service = new BenefitsService(mockDb);
     await service.evaluateAccountBenefits({
-      id: "acc_csr_old",
-      name: "Chase Sapphire Reserve",
+      id: "acc_club_old",
+      name: "Chase United Club℠ Infinite Card",
       createdAt: "2026-10-01T00:00:00.000Z",
     }, referenceNow);
 

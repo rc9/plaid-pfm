@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { transactionsService } from "@/services";
 import { TransactionFilters } from "@/lib/db/types";
 import { requireAuth } from "@/lib/auth/session";
 import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
       offset: searchParams.has("offset") ? parseInt(searchParams.get("offset")!, 10) : 0,
     };
 
-    const data = await db.getTransactions(filters);
+    const data = await transactionsService.getTransactions(filters);
     return NextResponse.json(data);
   } catch (error: any) {
     if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);

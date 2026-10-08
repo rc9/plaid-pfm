@@ -71,6 +71,14 @@ export interface TransactionFilters {
   offset?: number;
 }
 
+export interface TransactionStatsFilters {
+  userId: string;
+  accountId?: string;
+  accountType?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
 export interface CategorySummary {
   category: string;
   amount: number;
@@ -221,7 +229,7 @@ export interface DatabaseAdapter {
   
   // Transactions
   getTransactions(filters: TransactionFilters): Promise<{ transactions: Transaction[]; total: number }>;
-  getTransactionStats(filters: { userId: string; accountId?: string; accountType?: string; startDate?: string; endDate?: string }): Promise<FinancialStats>;
+  getTransactionStats(filters: TransactionStatsFilters): Promise<FinancialStats>;
   getCashflowBreakdown(filters: CashflowBreakdownFilters): Promise<CashflowBreakdownData>;
   upsertTransactions(transactions: Omit<Transaction, 'created_at' | 'updated_at'>[]): Promise<void>;
   deleteTransactions(transactionIds: string[]): Promise<void>;

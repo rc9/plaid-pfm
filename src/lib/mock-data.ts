@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { Account, Transaction, PlaidLink, User } from "./db/types";
-import { benefitsService } from "@/services";
+import { benefitsService } from "@/services/benefits.service";
 import sampleOverrideAccountsJson from "@/data/sample-override-accounts.json";
 
 export interface PlaidOverrideTransaction {

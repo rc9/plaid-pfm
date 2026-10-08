@@ -8,7 +8,7 @@ import {
   evaluateAllUserBenefits,
   evaluateAndSaveUserBenefits,
   getEvaluatedBenefitsDashboard,
-} from '@/services';
+} from '@/services/benefits.service';
 
 export interface DateWindow {
   periodStart: Date;

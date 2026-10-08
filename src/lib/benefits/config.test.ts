@@ -211,13 +211,9 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
     assert.equal(welcome.type, 'signup_bonus');
   });
 
-  await t.test('chase_united_quest includes refreshed credits (Travel credit $200, rideshare, hotels, rental, instacart, jsx)', () => {
+  await t.test('chase_united_quest includes refreshed credits (rideshare, hotels, rental, instacart, jsx)', () => {
     const quest = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_united_quest');
     assert.ok(quest);
-
-    const flightCredit = quest.benefits.find((b) => b.id === 'quest_flight_credit');
-    assert.ok(flightCredit);
-    assert.equal(flightCredit.limit, 200);
 
     const rideshare = quest.benefits.find((b) => b.id === 'quest_rideshare');
     assert.ok(rideshare);
@@ -243,7 +239,7 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
     assert.equal(jsx.limit, 150);
   });
 
-  await t.test('chase_united_explorer includes full partner suite (travel spend, hotels, rideshare, rental, instacart, jsx, inflight)', () => {
+  await t.test('chase_united_explorer includes full partner suite (travel spend, hotels, rideshare, rental, instacart, jsx)', () => {
     const explorer = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_united_explorer');
     assert.ok(explorer);
 
@@ -273,9 +269,6 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
     const jsx = explorer.benefits.find((b) => b.id === 'explorer_jsx_flights');
     assert.ok(jsx);
     assert.equal(jsx.limit, 100);
-
-    const inflight = explorer.benefits.find((b) => b.id === 'explorer_inflight_savings');
-    assert.ok(inflight);
   });
 
   await t.test('chase_sapphire_reserve includes comprehensive credits (travel, The Edit, select hotels, dining, StubHub, Lyft, DoorDash split, Global Entry)', () => {

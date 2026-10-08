@@ -1,39 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  getPlaidConfig,
-  isServerPlaidConfigured,
-  verifyPlaidCredentials,
-  persistPlaidEnv,
-  setPlaidRuntimeCredentials,
-} from "@/lib/plaid";
+import { plaidService } from "@/services";
 import { requireAuth } from "@/lib/auth/session";
 import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 
 export async function GET(req?: NextRequest) {
   try {
     await requireAuth(req);
-
-    const isServerConfigured = isServerPlaidConfigured();
-    const config = getPlaidConfig();
-    const hasSecret = Boolean(config.secret && config.secret.trim());
-
-    // Mask client ID for UI display (e.g. 6ab4...8077)
-    let maskedClientId = "";
-    if (config.clientId) {
-      if (config.clientId.length > 8) {
-        maskedClientId = `${config.clientId.slice(0, 4)}...${config.clientId.slice(-4)}`;
-      } else {
-        maskedClientId = config.clientId;
-      }
-    }
-
-    return NextResponse.json({
-      serverConfigured: isServerConfigured,
-      clientId: isServerConfigured ? config.clientId : "",
-      maskedClientId: isServerConfigured ? maskedClientId : "",
-      environment: config.env || "sandbox",
-      hasSecret,
-    });
+    const summary = plaidService.getPlaidConfigSummary();
+    return NextResponse.json(summary);
   } catch (error: any) {
     if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
     return NextResponse.json(
@@ -76,45 +50,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Verify credentials against Plaid API statelessly
-    if (!skipVerification) {
-      try {
-        await verifyPlaidCredentials(clientId, secret, environment);
-      } catch (verifyErr: any) {
-        const plaidErr = verifyErr?.response?.data;
-        const msg =
-          plaidErr?.error_message ||
-          plaidErr?.display_message ||
-          verifyErr?.message ||
-          "Failed to verify Plaid credentials with Plaid API.";
+    try {
+      const result = await plaidService.configureCredentials({
+        clientId,
+        secret,
+        environment,
+        skipVerification,
+        persistToLocalEnv: persistToEnv,
+      });
+      return NextResponse.json(result);
+    } catch (verifyErr: any) {
+      const plaidErr = verifyErr?.response?.data;
+      const msg =
+        plaidErr?.error_message ||
+        plaidErr?.display_message ||
+        verifyErr?.message ||
+        "Failed to verify Plaid credentials with Plaid API.";
 
-        return NextResponse.json(
-          {
-            error: `Plaid verification failed: ${msg}`,
-            plaidErrorType: plaidErr?.error_type,
-            plaidErrorCode: plaidErr?.error_code,
-          },
-          { status: 400 }
-        );
-      }
+      return NextResponse.json(
+        {
+          error: `Plaid verification failed: ${msg}`,
+          plaidErrorType: plaidErr?.error_type,
+          plaidErrorCode: plaidErr?.error_code,
+        },
+        { status: 400 }
+      );
     }
-
-    // Only persist to .env.local if explicitly requested (e.g. local dev server setting up environment)
-    if (persistToEnv) {
-      try {
-        setPlaidRuntimeCredentials(clientId, secret, environment);
-        persistPlaidEnv(clientId, secret, environment);
-      } catch (persistErr) {
-        console.warn("Could not write to .env.local file:", persistErr);
-      }
-    }
-
-    return NextResponse.json({
-      success: true,
-      isConfigured: true,
-      environment,
-      message: "Plaid credentials verified successfully!",
-    });
   } catch (error: any) {
     if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
     console.error("Error setting up Plaid:", error);
