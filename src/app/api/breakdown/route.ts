@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { transactionsService } from "@/services";
 import { requireAuth } from "@/lib/auth/session";
 import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 import { CashflowBreakdownFilters } from "@/lib/db/types";
@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
       categories: categories.length > 0 ? categories : undefined,
     };
 
-    const breakdown = await db.getCashflowBreakdown(filters);
+    const breakdown = await transactionsService.getCashflowBreakdown(filters);
     return NextResponse.json(breakdown);
   } catch (error: any) {
     if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);

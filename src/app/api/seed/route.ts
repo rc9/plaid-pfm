@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { seedDemoData, seedPlaidOverrideAccounts, SAMPLE_OVERRIDE_ACCOUNTS } from "@/lib/mock-data";
+import { seedService } from "@/services";
 import { requireAuth } from "@/lib/auth/session";
 import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 
 export async function GET() {
-  return NextResponse.json(SAMPLE_OVERRIDE_ACCOUNTS);
+  return NextResponse.json(seedService.getSampleOverrideAccounts());
 }
 
 export async function POST(req: NextRequest) {
@@ -25,16 +25,8 @@ export async function POST(req: NextRequest) {
       // Body is empty or not JSON, default to force = true
     }
 
-    if (customData) {
-      const result = await seedPlaidOverrideAccounts(customData, user.id);
-      return NextResponse.json({
-        success: true,
-        message: `Custom sample data seeded successfully! (${result.accountsCount} accounts, ${result.transactionsCount} transactions)`,
-      });
-    }
-
-    await seedDemoData(force, user.id);
-    return NextResponse.json({ success: true, message: "Demo data seeded successfully!" });
+    const result = await seedService.seedUserData(user.id, { force, customData });
+    return NextResponse.json(result);
   } catch (error: any) {
     if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
     console.error("Failed to seed demo data:", error);
