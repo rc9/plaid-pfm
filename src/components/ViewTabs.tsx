@@ -3,7 +3,7 @@
 import React from "react";
 import { SlidingToggle } from "@/components/SlidingToggle";
 import { NavTab } from "@/components/BottomNav";
-import { LayoutDashboard, BarChart3, Sparkles, Wallet } from "lucide-react";
+import { LayoutDashboard, BarChart3, Sparkles, Wallet, CalendarDays } from "lucide-react";
 
 interface ViewTabsProps {
   activeTab: NavTab;
@@ -17,6 +17,7 @@ const TAB_OPTIONS: Array<{
 }> = [
   { id: "overview", label: "Overview Dashboard", icon: LayoutDashboard },
   { id: "breakdown", label: "Cashflow Breakdown", icon: BarChart3 },
+  { id: "bills", label: "Bills & Calendar", icon: CalendarDays },
   { id: "benefits", label: "Card Benefits", icon: Sparkles },
   { id: "accounts", label: "Accounts & Balances", icon: Wallet },
 ];

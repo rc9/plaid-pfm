@@ -19,10 +19,12 @@ model User {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  passkeys   PasskeyCredential[]
-  sessions   Session[]
-  plaidLinks PlaidLink[]
-  accounts   Account[]
+  passkeys                 PasskeyCredential[]
+  sessions                 Session[]
+  plaidLinks               PlaidLink[]
+  accounts                 Account[]
+  bills                    Bill[]
+  billNotificationSettings BillNotificationSettings?
 
   @@map("users")
 }
@@ -97,10 +99,11 @@ model Account {
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
-  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  link         PlaidLink?    @relation(fields: [itemId], references: [id], onDelete: SetNull)
-  transactions Transaction[]
+  user          User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  link          PlaidLink?            @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  transactions  Transaction[]
   benefitStates AccountBenefitState[]
+  bills         Bill[]
 
   @@index([userId])
   @@index([itemId])
@@ -154,5 +157,44 @@ enum BenefitStatus {
   active
   completed
   expired
+}
+
+model Bill {
+  id               String   @id @default(cuid())
+  userId           String   @map("user_id")
+  accountId        String?  @map("account_id")
+  name             String
+  statementAmount  Float    @map("statement_amount")
+  minimumAmountDue Float?   @map("minimum_amount_due")
+  dueDate          String   @map("due_date") // "YYYY-MM-DD"
+  isPaid           Boolean  @default(false) @map("is_paid")
+  paidDate         String?  @map("paid_date")
+  autoPayEnabled   Boolean  @default(false) @map("auto_pay_enabled")
+  category         String?  @default("Bills")
+  notes            String?
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([dueDate])
+  @@map("bills")
+}
+
+model BillNotificationSettings {
+  id               String   @id @default(cuid())
+  userId           String   @unique @map("user_id")
+  enabled          Boolean  @default(true)
+  leadDays         Int      @default(3) @map("lead_days")
+  notifyOnDueDate  Boolean  @default(true) @map("notify_on_due_date")
+  pushSubscription String?  @map("push_subscription")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("bill_notification_settings")
 }
 
