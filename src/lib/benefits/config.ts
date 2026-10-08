@@ -47,19 +47,20 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
           highLevelCategories: ['FOOD_AND_DRINK'],
         },
       },
-      {
-        id: 'amex_gold_uber',
-        name: '$10 Monthly Uber Cash',
-        description: 'Get $10 in Uber Cash each month for Uber Rides or Uber Eats orders in the U.S.',
-        period: 'monthly',
-        limit: 10,
-        type: 'credit',
-        rewardDescription: '$10 Uber Cash',
-        criteria: {
-          merchants: ['uber', 'uber eats', 'ubr*'],
-          highLevelCategories: ['TRAVEL', 'FOOD_AND_DRINK'],
-        },
-      },
+      // {
+      //   id: 'amex_gold_uber',
+      // // auto deposited so don't need to measure
+      //   name: '$10 Monthly Uber Cash',
+      //   description: 'Get $10 in Uber Cash each month for Uber Rides or Uber Eats orders in the U.S.',
+      //   period: 'monthly',
+      //   limit: 10,
+      //   type: 'credit',
+      //   rewardDescription: '$10 Uber Cash',
+      //   criteria: {
+      //     merchants: ['uber', 'uber eats', 'ubr*'],
+      //     highLevelCategories: ['TRAVEL', 'FOOD_AND_DRINK'],
+      //   },
+      // },
       {
         id: 'amex_gold_resy',
         name: '$50 Semiannual Resy Credit',
@@ -88,20 +89,20 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
           highLevelCategories: ['FOOD_AND_DRINK'],
         },
       },
-      {
-        id: 'amex_gold_welcome',
-        name: 'Welcome Offer Bonus',
-        description:
-          'Earn 60,000 Membership Rewards points after spending $6,000 on eligible purchases in the first 6 months.',
-        period: 'one_time',
-        limit: 6000,
-        type: 'signup_bonus',
-        rewardDescription: '60,000 Membership Rewards® Points',
-        timeLimitDays: 180,
-        criteria: {
-          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
-        },
-      },
+      // {
+      //   id: 'amex_gold_welcome',
+      //   name: 'Welcome Offer Bonus',
+      //   description:
+      //     'Earn 60,000 Membership Rewards points after spending $6,000 on eligible purchases in the first 6 months.',
+      //   period: 'one_time',
+      //   limit: 6000,
+      //   type: 'signup_bonus',
+      //   rewardDescription: '60,000 Membership Rewards® Points',
+      //   timeLimitDays: 180,
+      //   criteria: {
+      //     excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+      //   },
+      // },
     ],
   },
   {
@@ -136,24 +137,27 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
             'jetblue',
             'southwest',
             'alaska airlines',
+            'hawaiian airlines',
+            'atmos airlines',
           ],
           highLevelCategories: ['TRAVEL'],
         },
       },
-      {
-        id: 'amex_plat_uber',
-        name: '$15 Monthly Uber Cash',
-        description:
-          'Enjoy $15 in Uber Cash each month ($35 in December, $200 total per year) for U.S. rides and eats.',
-        period: 'monthly',
-        limit: 15,
-        type: 'credit',
-        rewardDescription: '$15 Uber Cash',
-        criteria: {
-          merchants: ['uber', 'uber eats', 'ubr*'],
-          highLevelCategories: ['TRAVEL', 'FOOD_AND_DRINK'],
-        },
-      },
+      // {
+      //   id: 'amex_plat_uber',
+      //   // auto deposited so don't need to measure
+      //   name: '$15 Monthly Uber Cash',
+      //   description:
+      //     'Enjoy $15 in Uber Cash each month ($35 in December, $200 total per year) for U.S. rides and eats.',
+      //   period: 'monthly',
+      //   limit: 15,
+      //   type: 'credit',
+      //   rewardDescription: '$15 Uber Cash',
+      //   criteria: {
+      //     merchants: ['uber', 'uber eats', 'ubr*'],
+      //     highLevelCategories: ['TRAVEL', 'FOOD_AND_DRINK'],
+      //   },
+      // },
       {
         id: 'amex_plat_digital_entertainment',
         name: '$25 Monthly Digital Entertainment Credit',
@@ -212,7 +216,7 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
         name: '$12.95 Monthly Walmart+ Credit',
         description: 'Cover monthly Walmart+ membership fees ($12.95 plus local sales tax) each month.',
         period: 'monthly',
-        limit: 13,
+        limit: 14,
         type: 'credit',
         rewardDescription: '$12.95 Walmart+ Credit',
         criteria: {
@@ -259,20 +263,20 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
           merchants: ['equinox', 'equinox+'],
         },
       },
-      {
-        id: 'amex_plat_welcome',
-        name: 'Platinum Welcome Offer',
-        description:
-          'Earn 80,000 Membership Rewards points after spending $8,000 on eligible purchases in the first 6 months.',
-        period: 'one_time',
-        limit: 8000,
-        type: 'signup_bonus',
-        rewardDescription: '80,000 Membership Rewards® Points',
-        timeLimitDays: 180,
-        criteria: {
-          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
-        },
-      },
+      // {
+      //   id: 'amex_plat_welcome',
+      //   name: 'Platinum Welcome Offer',
+      //   description:
+      //     'Earn 80,000 Membership Rewards points after spending $8,000 on eligible purchases in the first 6 months.',
+      //   period: 'one_time',
+      //   limit: 8000,
+      //   type: 'signup_bonus',
+      //   rewardDescription: '80,000 Membership Rewards® Points',
+      //   timeLimitDays: 180,
+      //   criteria: {
+      //     excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+      //   },
+      // },
     ],
   },
   {
@@ -406,20 +410,20 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
           highLevelCategories: ['TRAVEL'],
         },
       },
-      {
-        id: 'csr_welcome',
-        name: 'Sapphire Reserve Welcome Bonus',
-        description:
-          'Earn 60,000 bonus points after you spend $4,000 on purchases in the first 3 months from account opening.',
-        period: 'one_time',
-        limit: 4000,
-        type: 'signup_bonus',
-        rewardDescription: '60,000 Chase Ultimate Rewards® Points',
-        timeLimitDays: 90,
-        criteria: {
-          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
-        },
-      },
+      // {
+      //   id: 'csr_welcome',
+      //   name: 'Sapphire Reserve Welcome Bonus',
+      //   description:
+      //     'Earn 60,000 bonus points after you spend $4,000 on purchases in the first 3 months from account opening.',
+      //   period: 'one_time',
+      //   limit: 4000,
+      //   type: 'signup_bonus',
+      //   rewardDescription: '60,000 Chase Ultimate Rewards® Points',
+      //   timeLimitDays: 90,
+      //   criteria: {
+      //     excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+      //   },
+      // },
     ],
   },
   {
@@ -436,6 +440,8 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
     cardGradient: 'from-blue-600 via-indigo-700 to-slate-800',
     cardNetwork: 'VISA',
     benefits: [
+        // doordash monthly $10
+        // global_entry_stipend ($120)
       {
         id: 'csp_hotel_credit',
         name: '$50 Annual Chase Travel Hotel Credit',
@@ -450,33 +456,20 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
           highLevelCategories: ['TRAVEL'],
         },
       },
-      {
-        id: 'csp_anniversary_bonus',
-        name: '10% Anniversary Points Milestone',
-        description:
-          'Earn bonus points equal to 10% of your total spend made each account anniversary year.',
-        period: 'yearly',
-        limit: 10000,
-        type: 'spend_threshold',
-        rewardDescription: '10% Anniversary Points Bonus',
-        criteria: {
-          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
-        },
-      },
-      {
-        id: 'csp_welcome',
-        name: 'Sapphire Preferred Welcome Bonus',
-        description:
-          'Earn 60,000 bonus points after you spend $4,000 on purchases in the first 3 months from account opening.',
-        period: 'one_time',
-        limit: 4000,
-        type: 'signup_bonus',
-        rewardDescription: '60,000 Chase Ultimate Rewards® Points',
-        timeLimitDays: 90,
-        criteria: {
-          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
-        },
-      },
+      // {
+      //   id: 'csp_welcome',
+      //   name: 'Sapphire Preferred Welcome Bonus',
+      //   description:
+      //     'Earn 60,000 bonus points after you spend $4,000 on purchases in the first 3 months from account opening.',
+      //   period: 'one_time',
+      //   limit: 4000,
+      //   type: 'signup_bonus',
+      //   rewardDescription: '60,000 Chase Ultimate Rewards® Points',
+      //   timeLimitDays: 90,
+      //   criteria: {
+      //     excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+      //   },
+      // },
     ],
   },
   {
@@ -500,20 +493,21 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
     cardGradient: 'from-cyan-700 via-blue-900 to-slate-900',
     cardNetwork: 'VISA',
     benefits: [
-      {
-        id: 'quest_flight_credit',
-        name: '$200 Annual United Travel Credit',
-        description:
-          'Up to $200 in United TravelBank cash credit each anniversary year for United and United Express flights.',
-        period: 'yearly',
-        limit: 200,
-        type: 'credit',
-        rewardDescription: '$200 United Travel Credit',
-        criteria: {
-          merchants: ['united airlines', 'united.com', 'united inflight', 'united travelbank'],
-          highLevelCategories: ['TRAVEL'],
-        },
-      },
+      // {
+      //   id: 'quest_flight_credit',
+      //  // this is automatically deposited in travel bank, do not need to monitor
+      //   name: '$200 Annual United TravelBank',
+      //   description:
+      //     'Up to $200 in United TravelBank cash credit each anniversary year for United and United Express flights.',
+      //   period: 'yearly',
+      //   limit: 200,
+      //   type: 'credit',
+      //   rewardDescription: '$200 United Travel Credit',
+      //   criteria: {
+      //     merchants: ['united airlines', 'united.com', 'united inflight', 'united travelbank'],
+      //     highLevelCategories: ['TRAVEL'],
+      //   },
+      // },
       {
         id: 'quest_rideshare',
         name: '$8 Monthly Rideshare Credit',
@@ -583,33 +577,20 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
           highLevelCategories: ['TRAVEL'],
         },
       },
-      {
-        id: 'quest_pqp_bonus',
-        name: '500 PQP Spending Threshold',
-        description:
-          'Earn 500 Premier Qualifying Points (PQP) for every $12,000 in net purchases, up to 6,000 PQP per calendar year.',
-        period: 'yearly',
-        limit: 12000,
-        type: 'spend_threshold',
-        rewardDescription: '500 Premier Qualifying Points (PQP)',
-        criteria: {
-          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
-        },
-      },
-      {
-        id: 'quest_welcome_bonus',
-        name: '80,000 Miles Welcome Bonus',
-        description:
-          'Earn 80,000 bonus miles after you spend $4,000 on purchases in the first 3 months your account is open.',
-        period: 'one_time',
-        limit: 4000,
-        type: 'signup_bonus',
-        rewardDescription: '80,000 United MileagePlus® Miles',
-        timeLimitDays: 90,
-        criteria: {
-          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
-        },
-      },
+      // {
+      //   id: 'quest_welcome_bonus',
+      //   name: '80,000 Miles Welcome Bonus',
+      //   description:
+      //     'Earn 80,000 bonus miles after you spend $4,000 on purchases in the first 3 months your account is open.',
+      //   period: 'one_time',
+      //   limit: 4000,
+      //   type: 'signup_bonus',
+      //   rewardDescription: '80,000 United MileagePlus® Miles',
+      //   timeLimitDays: 90,
+      //   criteria: {
+      //     excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+      //   },
+      // },
     ],
   },
   {
@@ -715,46 +696,20 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
           highLevelCategories: ['TRAVEL'],
         },
       },
-      {
-        id: 'explorer_inflight_savings',
-        name: '25% United Inflight Purchase Savings',
-        description:
-          '25% back as statement credit on purchases of food, beverages, and Wi-Fi on United flights.',
-        period: 'yearly',
-        limit: 100,
-        type: 'credit',
-        rewardDescription: 'Inflight Food & Wi-Fi Savings',
-        criteria: {
-          merchants: ['united inflight', 'united airlines wifi'],
-        },
-      },
-      {
-        id: 'explorer_pqp_bonus',
-        name: '500 PQP Spending Threshold',
-        description:
-          'Earn 500 Premier Qualifying Points (PQP) for every $12,000 in net card spend, up to 1,000 PQP per calendar year.',
-        period: 'yearly',
-        limit: 12000,
-        type: 'spend_threshold',
-        rewardDescription: '500 Premier Qualifying Points (PQP)',
-        criteria: {
-          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
-        },
-      },
-      {
-        id: 'explorer_welcome',
-        name: '60,000 Miles Welcome Bonus',
-        description:
-          'Earn 60,000 bonus miles after you spend $3,000 on purchases in the first 3 months your account is open.',
-        period: 'one_time',
-        limit: 3000,
-        type: 'signup_bonus',
-        rewardDescription: '60,000 United MileagePlus® Miles',
-        timeLimitDays: 90,
-        criteria: {
-          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
-        },
-      },
+      // {
+      //   id: 'explorer_welcome',
+      //   name: '60,000 Miles Welcome Bonus',
+      //   description:
+      //     'Earn 60,000 bonus miles after you spend $3,000 on purchases in the first 3 months your account is open.',
+      //   period: 'one_time',
+      //   limit: 3000,
+      //   type: 'signup_bonus',
+      //   rewardDescription: '60,000 United MileagePlus® Miles',
+      //   timeLimitDays: 90,
+      //   criteria: {
+      //     excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+      //   },
+      // },
     ],
   },
   {
@@ -772,32 +727,19 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
     cardGradient: 'from-slate-700 via-sky-900 to-slate-900',
     cardNetwork: 'VISA',
     benefits: [
-      {
-        id: 'amazon_spend_bonus',
-        name: 'Annual Amazon Prime Spend Milestone',
-        description:
-          'Track cumulative spend at Amazon & Whole Foods toward top tier reward perks.',
-        period: 'yearly',
-        limit: 10000,
-        type: 'spend_threshold',
-        rewardDescription: 'Top Tier 5% Cash Back Milestone',
-        criteria: {
-          merchants: ['amazon', 'whole foods', 'amazon prime', 'amzn', 'amazon.com'],
-        },
-      },
-      {
-        id: 'amazon_welcome',
-        name: '$150 Amazon Gift Card Bonus',
-        description: 'Instantly receive a $150 Amazon Gift Card upon approval.',
-        period: 'one_time',
-        limit: 1,
-        type: 'signup_bonus',
-        rewardDescription: '$150 Amazon Gift Card',
-        timeLimitDays: 30,
-        criteria: {
-          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
-        },
-      },
+      // {
+      //   id: 'amazon_welcome',
+      //   name: '$150 Amazon Gift Card Bonus',
+      //   description: 'Instantly receive a $150 Amazon Gift Card upon approval.',
+      //   period: 'one_time',
+      //   limit: 1,
+      //   type: 'signup_bonus',
+      //   rewardDescription: '$150 Amazon Gift Card',
+      //   timeLimitDays: 30,
+      //   criteria: {
+      //     excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+      //   },
+      // },
     ],
   },
   {
@@ -813,20 +755,20 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
     cardGradient: 'from-blue-600 via-cyan-700 to-indigo-900',
     cardNetwork: 'VISA',
     benefits: [
-      {
-        id: 'cfu_welcome',
-        name: '$200 Signup Bonus',
-        description:
-          'Earn a $200 bonus after you spend $500 on purchases in the first 3 months from account opening.',
-        period: 'one_time',
-        limit: 500,
-        type: 'signup_bonus',
-        rewardDescription: '$200 Bonus Cash Back',
-        timeLimitDays: 90,
-        criteria: {
-          excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
-        },
-      },
+      // {
+      //   id: 'cfu_welcome',
+      //   name: '$200 Signup Bonus',
+      //   description:
+      //     'Earn a $200 bonus after you spend $500 on purchases in the first 3 months from account opening.',
+      //   period: 'one_time',
+      //   limit: 500,
+      //   type: 'signup_bonus',
+      //   rewardDescription: '$200 Bonus Cash Back',
+      //   timeLimitDays: 90,
+      //   criteria: {
+      //     excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+      //   },
+      // },
     ],
   },
   {
@@ -917,6 +859,7 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
           highLevelCategories: ['TRAVEL'],
         },
       },
+        // club_instacart_membership - yearly
       {
         id: 'club_instacart',
         name: '$20 Monthly Instacart Credit',
@@ -998,6 +941,7 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
           excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
         },
       },
+        // add $120 for global entry
     ],
   },
   {
