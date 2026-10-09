@@ -322,7 +322,7 @@ export function BillsCalendarView({
   const renderStatusBadge = (bill: EnrichedBillItem) => {
     if (bill.isPaid) {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 shrink-0 whitespace-nowrap">
           <Check className="w-3 h-3" />
           Paid
         </span>
@@ -330,7 +330,7 @@ export function BillsCalendarView({
     }
     if (bill.status === "overdue") {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/20 border border-rose-500/40 text-rose-300">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/20 border border-rose-500/40 text-rose-300 shrink-0 whitespace-nowrap">
           <AlertCircle className="w-3 h-3" />
           Overdue
         </span>
@@ -338,7 +338,7 @@ export function BillsCalendarView({
     }
     if (bill.status === "due_today") {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/25 border border-amber-500/50 text-amber-300 animate-pulse">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/25 border border-amber-500/50 text-amber-300 animate-pulse shrink-0 whitespace-nowrap">
           <Clock className="w-3 h-3" />
           Due Today
         </span>
@@ -346,14 +346,14 @@ export function BillsCalendarView({
     }
     if (bill.status === "due_soon") {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 border border-amber-500/35 text-amber-300">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 border border-amber-500/35 text-amber-300 shrink-0 whitespace-nowrap">
           <Clock className="w-3 h-3" />
           Due in {bill.daysRemaining}d
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 shrink-0 whitespace-nowrap">
         <Clock className="w-3 h-3" />
         Due in {bill.daysRemaining}d
       </span>
@@ -459,27 +459,29 @@ export function BillsCalendarView({
             <Clock className="w-4 h-4 text-amber-400" />
           </div>
           {data?.summary.nextBillDue ? (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mt-1">
-              <div>
-                <h4 className="text-lg font-bold text-white flex items-center gap-2">
-                  <span>{data.summary.nextBillDue.name}</span>
+            <div className="flex items-start justify-between gap-3 mt-1">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h4 className="text-base sm:text-lg font-bold text-white break-words">
+                    {data.summary.nextBillDue.name}
+                  </h4>
                   {data.summary.nextBillDue.account?.mask && (
-                    <span className="text-xs font-normal text-slate-400">
+                    <span className="text-xs font-normal text-slate-400 shrink-0">
                       (•••• {data.summary.nextBillDue.account.mask})
                     </span>
                   )}
-                </h4>
-                <p className="text-xs text-slate-400 mt-0.5">
+                </div>
+                <p className="text-xs text-slate-400 mt-1">
                   Due {data.summary.nextBillDue.dueDate} · Min:{" "}
                   {formatCurrency(data.summary.nextBillDue.minimumAmountDue || 0, { decimals: 2 })}
                 </p>
               </div>
-              <div className="flex items-center gap-3">
-                <div className="text-right">
-                  <div className="text-xl font-bold text-white">
-                    {formatCurrency(data.summary.nextBillDue.statementAmount, { decimals: 2 })}
-                  </div>
-                  <div>{renderStatusBadge(data.summary.nextBillDue)}</div>
+              <div className="text-right shrink-0">
+                <div className="text-lg sm:text-xl font-extrabold text-white">
+                  {formatCurrency(data.summary.nextBillDue.statementAmount, { decimals: 2 })}
+                </div>
+                <div className="mt-1.5 flex justify-end">
+                  {renderStatusBadge(data.summary.nextBillDue)}
                 </div>
               </div>
             </div>
@@ -574,13 +576,13 @@ export function BillsCalendarView({
                   <div
                     key={day.dateStr}
                     onClick={() => setSelectedDate(day.dateStr)}
-                    className={`min-h-[90px] sm:min-h-[110px] p-1.5 sm:p-2 bg-[#0F1424] transition-all cursor-pointer flex flex-col justify-between hover:bg-[#151C33] relative ${
+                    className={`min-h-[52px] sm:min-h-[110px] p-1 sm:p-2 bg-[#0F1424] transition-all cursor-pointer flex flex-col justify-between hover:bg-[#151C33] relative ${
                       !day.isCurrentMonth ? "opacity-35" : ""
                     } ${
                       day.isSelected ? "ring-2 ring-cyan-400 ring-inset bg-[#141B32]" : ""
                     }`}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-center sm:justify-between w-full">
                       <span
                         className={`text-xs sm:text-sm font-semibold rounded-full w-6 h-6 flex items-center justify-center ${
                           day.isToday
@@ -593,7 +595,7 @@ export function BillsCalendarView({
                         {day.dayNumber}
                       </span>
                       {hasBills && (
-                        <div className="flex items-center gap-1">
+                        <div className="hidden sm:flex items-center gap-1">
                           {hasOverdue && (
                             <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shadow-sm shadow-rose-500" />
                           )}
@@ -607,8 +609,28 @@ export function BillsCalendarView({
                       )}
                     </div>
 
-                    {/* Bills badges stack */}
-                    <div className="mt-1 space-y-1 overflow-y-auto max-h-[65px] no-scrollbar">
+                    {/* Mobile: dot of bill state instead of truncated text */}
+                    {hasBills && (
+                      <div className="flex sm:hidden items-center justify-center gap-1 mt-1">
+                        {day.bills.slice(0, 3).map((bill) => (
+                          <span
+                            key={bill.id}
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              bill.isPaid
+                                ? "bg-emerald-400 shadow-sm shadow-emerald-400/50"
+                                : bill.status === "overdue"
+                                ? "bg-rose-500 shadow-sm shadow-rose-500/50"
+                                : bill.status === "due_today" || bill.status === "due_soon"
+                                ? "bg-amber-400 shadow-sm shadow-amber-400/50"
+                                : "bg-cyan-400 shadow-sm shadow-cyan-400/50"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Desktop: Bills badges stack */}
+                    <div className="hidden sm:block mt-1 space-y-1 overflow-y-auto max-h-[65px] no-scrollbar">
                       {day.bills.map((bill) => (
                         <div
                           key={bill.id}
@@ -662,19 +684,19 @@ export function BillsCalendarView({
                       key={bill.id}
                       className="rounded-xl bg-[#0F1424] p-4 border border-white/10 flex flex-col justify-between gap-3 hover:border-cyan-500/30 transition-all"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-white text-base">{bill.name}</span>
-                            {renderStatusBadge(bill)}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-white text-base break-words">{bill.name}</span>
+                            <span className="hidden sm:inline-flex">{renderStatusBadge(bill)}</span>
                           </div>
-                          <div className="text-xs text-slate-400 mt-1 flex items-center gap-2">
+                          <div className="text-xs text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
                             <span>Category: {bill.category || "General"}</span>
                             {bill.account?.mask && <span>•••• {bill.account.mask}</span>}
                           </div>
                         </div>
 
-                        <div className="text-right">
+                        <div className="text-right shrink-0">
                           <div className="text-lg font-extrabold text-white">
                             {formatCurrency(bill.statementAmount, { decimals: 2 })}
                           </div>
@@ -686,7 +708,7 @@ export function BillsCalendarView({
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-white/5">
+                      <div className="flex items-center justify-between pt-2.5 border-t border-white/5">
                         <button
                           onClick={() => handleTogglePaid(bill)}
                           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
@@ -698,6 +720,9 @@ export function BillsCalendarView({
                           <Check className="w-3.5 h-3.5" />
                           <span>{bill.isPaid ? "Mark as Unpaid" : "Mark as Paid"}</span>
                         </button>
+                        <div className="sm:hidden shrink-0">
+                          {renderStatusBadge(bill)}
+                        </div>
                       </div>
                     </div>
                   ))}
