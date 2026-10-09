@@ -5,7 +5,6 @@ import { Account, FinancialStats } from "@/lib/db/types";
 import { NetWorthHero } from "@/components/NetWorthHero";
 import { AccountCards, AccountTypeFilter } from "@/components/AccountCards";
 import { OverviewMetrics } from "@/components/OverviewMetrics";
-import { BillsCalendarView } from "@/components/BillsCalendarView";
 
 export interface OverviewViewProps {
   stats: FinancialStats | null;
@@ -17,8 +16,6 @@ export interface OverviewViewProps {
   selectedAccountType: AccountTypeFilter;
   onSelectAccountType: (type: AccountTypeFilter) => void;
   onResetAllFilters: () => void;
-  isOffline?: boolean;
-  refreshTrigger?: number | boolean;
 }
 
 export function OverviewView({
@@ -31,8 +28,6 @@ export function OverviewView({
   selectedAccountType,
   onSelectAccountType,
   onResetAllFilters,
-  isOffline = false,
-  refreshTrigger,
 }: OverviewViewProps) {
   return (
     <>
@@ -63,11 +58,6 @@ export function OverviewView({
           onClearAccountFilter={() => onSelectAccount("all")}
           onResetAllFilters={onResetAllFilters}
         />
-      </section>
-
-      {/* 4. Bill Due Dates & Statement Calendar */}
-      <section id="bills-calendar" className="pt-2">
-        <BillsCalendarView isOffline={isOffline} refreshTrigger={refreshTrigger} />
       </section>
     </>
   );
