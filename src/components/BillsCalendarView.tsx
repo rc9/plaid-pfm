@@ -578,7 +578,7 @@ export function BillsCalendarView({
                       !day.isCurrentMonth ? "opacity-35" : ""
                     } ${
                       day.isSelected ? "ring-2 ring-cyan-400 ring-inset bg-[#141B32]" : ""
-                    } ${day.isToday ? "border-t-2 border-t-cyan-400" : ""}`}
+                    }`}
                   >
                     <div className="flex items-center justify-between">
                       <span
@@ -923,4 +923,3 @@ export function BillsCalendarView({
     </div>
   );
 }
-
