@@ -213,16 +213,29 @@ export function CashflowBreakdown({
     return colors[index % colors.length];
   };
 
+  // Comparison items in descending order (most recent on the left)
+  const comparisonMonths = useMemo(() => {
+    if (!data?.comparisonMonths || data.comparisonMonths.length === 0) return [];
+    // Ensure descending order (most recent first) even if cached data was stored ascending
+    if (
+      data.comparisonMonths.length > 1 &&
+      data.comparisonMonths[0].month < data.comparisonMonths[data.comparisonMonths.length - 1].month
+    ) {
+      return [...data.comparisonMonths].reverse();
+    }
+    return data.comparisonMonths;
+  }, [data]);
+
   // Find max value in comparison months to scale bars
   const maxComparisonVal = useMemo(() => {
-    if (!data?.comparisonMonths || data.comparisonMonths.length === 0) return 1;
+    if (!comparisonMonths || comparisonMonths.length === 0) return 1;
     let max = 1;
-    for (const m of data.comparisonMonths) {
+    for (const m of comparisonMonths) {
       if (m.inflow > max) max = m.inflow;
       if (m.outflow > max) max = m.outflow;
     }
     return max;
-  }, [data]);
+  }, [comparisonMonths]);
 
   return (
     <div className="space-y-6 pb-20 sm:pb-8">
@@ -579,7 +592,7 @@ export function CashflowBreakdown({
                   </div>
                 ))
               ) : (
-                data.comparisonMonths.map((m) => {
+                comparisonMonths.map((m) => {
                 const isCurrent =
                   timeframe === "monthly"
                     ? m.month === (selectedMonth || data.selectedPeriod)
