@@ -287,7 +287,14 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.equal(monthly.categoriesMeta["Groceries"]?.icon, "food");
     assert.equal(monthly.categoriesMeta["Groceries"]?.highLevelCategory, "Food & Dining");
 
-    // Check comparison month
+    // Check comparison month & descending order (most recent first)
+    assert.ok(monthly.comparisonMonths.length >= 2);
+    for (let i = 0; i < monthly.comparisonMonths.length - 1; i++) {
+      assert.ok(
+        monthly.comparisonMonths[i].month > monthly.comparisonMonths[i + 1].month,
+        `Expected comparisonMonths[${i}] (${monthly.comparisonMonths[i].month}) > comparisonMonths[${i + 1}] (${monthly.comparisonMonths[i + 1].month})`
+      );
+    }
     const sepComp = monthly.comparisonMonths.find((m) => m.month === "2026-09");
     assert.ok(sepComp);
     assert.equal(sepComp?.label, "Sep");
@@ -306,7 +313,13 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.equal(yearlyFiltered.filteredCategoryName, "Groceries");
     assert.ok(yearlyFiltered.outflow >= 85.5);
     assert.ok(yearlyFiltered.categoryShareOfTotal !== undefined);
-    assert.ok(yearlyFiltered.comparisonMonths.length >= 1);
+    assert.ok(yearlyFiltered.comparisonMonths.length >= 2);
+    for (let i = 0; i < yearlyFiltered.comparisonMonths.length - 1; i++) {
+      assert.ok(
+        yearlyFiltered.comparisonMonths[i].month > yearlyFiltered.comparisonMonths[i + 1].month,
+        `Expected yearly comparisonMonths[${i}] (${yearlyFiltered.comparisonMonths[i].month}) > comparisonMonths[${i + 1}] (${yearlyFiltered.comparisonMonths[i + 1].month})`
+      );
+    }
     const yrItem = yearlyFiltered.comparisonMonths.find((m) => m.month === "2026" || m.label === "2026");
     assert.ok(yrItem);
     assert.equal(yrItem?.label, "2026");

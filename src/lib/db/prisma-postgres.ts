@@ -711,17 +711,17 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     }
 
     if (timeframe === "yearly") {
-      // Show YEARS in carousel when in yearly mode
+      // Show YEARS in carousel when in yearly mode (descending order: most recent on the left)
       const sortedYears = [...availableYears].sort();
       const latestYearNum = parseInt(sortedYears[sortedYears.length - 1] || currentYearStr, 10);
       const yearWindow: string[] = [];
       for (let offset = 4; offset >= 0; offset--) {
         yearWindow.push(String(latestYearNum - offset));
       }
-      const targetYears = Array.from(new Set([...yearWindow, ...sortedYears])).sort().slice(-5);
+      const ascYears = Array.from(new Set([...yearWindow, ...sortedYears])).sort().slice(-5);
 
-      const minYearDate = `${targetYears[0]}-01-01`;
-      const maxYearDate = `${targetYears[targetYears.length - 1]}-12-31`;
+      const minYearDate = `${ascYears[0]}-01-01`;
+      const maxYearDate = `${ascYears[ascYears.length - 1]}-12-31`;
 
       const txsInTarget = await this.prisma.transaction.findMany({
         where: {
@@ -733,6 +733,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           date: true,
         },
       });
+
+      const targetYears = [...ascYears].reverse();
 
       const yearDataMap = new Map<string, { inSum: number; outSum: number; count: number }>();
       for (const y of targetYears) {
@@ -773,7 +775,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         };
       });
     } else {
-      // Monthly: Stable chronological window ending at the latest available month
+      // Monthly: Stable chronological window ending at the latest available month, descending (most recent on the left)
       const sortedMonths = [...availableMonths].sort();
       const latestMonthStr = sortedMonths[sortedMonths.length - 1] || currentMonthStr;
       const [latY, latM] = latestMonthStr.split("-").map(Number);
@@ -782,10 +784,10 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         const d = new Date(latY, latM - 1 - offset, 1);
         monthWindow.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
       }
-      const targetMonths = Array.from(new Set([...monthWindow, ...sortedMonths])).sort().slice(-12);
+      const ascMonths = Array.from(new Set([...monthWindow, ...sortedMonths])).sort().slice(-12);
 
-      const minTargetDate = `${targetMonths[0]}-01`;
-      const maxTargetDate = `${targetMonths[targetMonths.length - 1]}-31`;
+      const minTargetDate = `${ascMonths[0]}-01`;
+      const maxTargetDate = `${ascMonths[ascMonths.length - 1]}-31`;
 
       const txsInTarget = await this.prisma.transaction.findMany({
         where: {
@@ -797,6 +799,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           date: true,
         },
       });
+
+      const targetMonths = [...ascMonths].reverse();
 
       const monthDataMap = new Map<string, { inSum: number; outSum: number; count: number }>();
       for (const m of targetMonths) {
