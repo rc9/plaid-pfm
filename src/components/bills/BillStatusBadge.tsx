@@ -1,0 +1,70 @@
+"use client";
+
+import React from "react";
+import { Check, AlertCircle, Clock } from "lucide-react";
+import { EnrichedBillItem } from "@/services/bills.service";
+
+interface BillStatusBadgeProps {
+  bill: Pick<EnrichedBillItem, "isPaid" | "status" | "daysRemaining">;
+  className?: string;
+}
+
+export function BillStatusBadge({ bill, className = "" }: BillStatusBadgeProps) {
+  if (bill.isPaid) {
+    return (
+      <span
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 shrink-0 whitespace-nowrap ${className}`}
+      >
+        <Check className="w-3 h-3" />
+        Paid
+      </span>
+    );
+  }
+  if (bill.status === "overdue") {
+    return (
+      <span
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/20 border border-rose-500/40 text-rose-300 shrink-0 whitespace-nowrap ${className}`}
+      >
+        <AlertCircle className="w-3 h-3" />
+        Overdue
+      </span>
+    );
+  }
+  if (bill.status === "due_today") {
+    return (
+      <span
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/25 border border-amber-500/50 text-amber-300 animate-pulse shrink-0 whitespace-nowrap ${className}`}
+      >
+        <Clock className="w-3 h-3" />
+        Due Today
+      </span>
+    );
+  }
+  if (bill.status === "due_soon") {
+    return (
+      <span
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 border border-amber-500/35 text-amber-300 shrink-0 whitespace-nowrap ${className}`}
+      >
+        <Clock className="w-3 h-3" />
+        Due in {bill.daysRemaining}d
+      </span>
+    );
+  }
+  return (
+    <span
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 shrink-0 whitespace-nowrap ${className}`}
+    >
+      <Clock className="w-3 h-3" />
+      Due in {bill.daysRemaining}d
+    </span>
+  );
+}
+
+export function getBillDotColorClass(bill: Pick<EnrichedBillItem, "isPaid" | "status">): string {
+  if (bill.isPaid) return "bg-emerald-400 shadow-sm shadow-emerald-400/50";
+  if (bill.status === "overdue") return "bg-rose-500 shadow-sm shadow-rose-500/50";
+  if (bill.status === "due_today" || bill.status === "due_soon") {
+    return "bg-amber-400 shadow-sm shadow-amber-400/50";
+  }
+  return "bg-cyan-400 shadow-sm shadow-cyan-400/50";
+}
