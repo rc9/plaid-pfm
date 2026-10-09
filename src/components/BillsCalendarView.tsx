@@ -6,14 +6,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Bell,
-  Plus,
   CheckCircle2,
   AlertCircle,
   Clock,
-  CreditCard,
   DollarSign,
-  Trash2,
-  Edit2,
   X,
   List,
   Sparkles,
@@ -53,8 +49,6 @@ export function BillsCalendarView({
   const [viewMode, setViewMode] = useState<"calendar" | "agenda">("calendar");
   const [selectedDate, setSelectedDate] = useState<string | null>(todayStr);
   const [showNotificationModal, setShowNotificationModal] = useState<boolean>(false);
-  const [showAddBillModal, setShowAddBillModal] = useState<boolean>(false);
-  const [editingBill, setEditingBill] = useState<EnrichedBillItem | null>(null);
 
   // Notification state
   const [notifEnabled, setNotifEnabled] = useState<boolean>(true);
@@ -64,14 +58,6 @@ export function BillsCalendarView({
   const [testNotifMessage, setTestNotifMessage] = useState<string | null>(null);
   const [savingNotif, setSavingNotif] = useState<boolean>(false);
 
-  // Custom Bill form state
-  const [billFormName, setBillFormName] = useState<string>("");
-  const [billFormAmount, setBillFormAmount] = useState<string>("");
-  const [billFormMinAmount, setBillFormMinAmount] = useState<string>("");
-  const [billFormDueDate, setBillFormDueDate] = useState<string>(todayStr);
-  const [billFormCategory, setBillFormCategory] = useState<string>("Credit Cards");
-  const [billFormNotes, setBillFormNotes] = useState<string>("");
-  const [submittingBill, setSubmittingBill] = useState<boolean>(false);
 
   // Check notification permission
   useEffect(() => {
@@ -184,19 +170,6 @@ export function BillsCalendarView({
     }
   };
 
-  // Delete bill
-  const handleDeleteBill = async (billId: string) => {
-    if (!confirm("Are you sure you want to remove this bill?")) return;
-    try {
-      const res = await fetch(`/api/bills/${billId}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete bill");
-      fetchCalendar();
-    } catch (err: any) {
-      console.error("Error deleting bill:", err);
-      alert(err.message || "Failed to delete bill");
-    }
-  };
-
   // Save notification settings
   const handleSaveNotifications = async () => {
     try {
@@ -262,69 +235,6 @@ export function BillsCalendarView({
     }
   };
 
-  // Handle Add/Edit Bill submit
-  const handleSaveBill = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!billFormName || !billFormDueDate || !billFormAmount) {
-      alert("Please provide a bill name, due date, and statement amount.");
-      return;
-    }
-
-    try {
-      setSubmittingBill(true);
-      const res = await fetch("/api/bills", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: editingBill ? editingBill.id : undefined,
-          accountId: editingBill?.accountId || null,
-          name: billFormName,
-          statementAmount: parseFloat(billFormAmount),
-          minimumAmountDue: billFormMinAmount ? parseFloat(billFormMinAmount) : null,
-          dueDate: billFormDueDate,
-          category: billFormCategory,
-          notes: billFormNotes || null,
-        }),
-      });
-
-      if (!res.ok) throw new Error("Failed to save bill");
-      setShowAddBillModal(false);
-      setEditingBill(null);
-      resetBillForm();
-      fetchCalendar();
-    } catch (err: any) {
-      console.error("Error saving bill:", err);
-      alert(err.message || "Failed to save bill");
-    } finally {
-      setSubmittingBill(false);
-    }
-  };
-
-  const openAddBillModal = () => {
-    setEditingBill(null);
-    resetBillForm();
-    setShowAddBillModal(true);
-  };
-
-  const openEditBillModal = (bill: EnrichedBillItem) => {
-    setEditingBill(bill);
-    setBillFormName(bill.name);
-    setBillFormAmount(bill.statementAmount.toString());
-    setBillFormMinAmount(bill.minimumAmountDue ? bill.minimumAmountDue.toString() : "");
-    setBillFormDueDate(bill.dueDate);
-    setBillFormCategory(bill.category || "Credit Cards");
-    setBillFormNotes(bill.notes || "");
-    setShowAddBillModal(true);
-  };
-
-  const resetBillForm = () => {
-    setBillFormName("");
-    setBillFormAmount("");
-    setBillFormMinAmount("");
-    setBillFormDueDate(selectedDate || todayStr);
-    setBillFormCategory("Credit Cards");
-    setBillFormNotes("");
-  };
 
   // Group bills by due date for quick lookup in calendar
   const billsByDate = useMemo(() => {
@@ -469,14 +379,6 @@ export function BillsCalendarView({
               {notifEnabled && (
                 <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-sm shadow-cyan-400/50" />
               )}
-            </button>
-
-            <button
-              onClick={openAddBillModal}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-xs sm:text-sm font-medium text-white shadow-lg shadow-cyan-500/20 transition-all active:scale-95"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Bill</span>
             </button>
 
             <div className="flex items-center bg-[#151928] border border-white/10 rounded-xl p-0.5">
@@ -751,17 +653,7 @@ export function BillsCalendarView({
 
               {selectedDateBills.length === 0 ? (
                 <div className="py-8 text-center text-slate-400 text-sm">
-                  <p>No bills scheduled for {selectedDate}.</p>
-                  <button
-                    onClick={() => {
-                      setBillFormDueDate(selectedDate);
-                      openAddBillModal();
-                    }}
-                    className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-cyan-400 text-xs font-semibold transition-all"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Bill for this Date</span>
-                  </button>
+                  <p>No bills due on {selectedDate}.</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -795,38 +687,17 @@ export function BillsCalendarView({
                       </div>
 
                       <div className="flex items-center justify-between pt-2 border-t border-white/5">
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => handleTogglePaid(bill)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                              bill.isPaid
-                                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-rose-500/20 hover:text-rose-300 hover:border-rose-500/30"
-                                : "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30"
-                            }`}
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            <span>{bill.isPaid ? "Mark as Unpaid" : "Mark as Paid"}</span>
-                          </button>
-                        </div>
-
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            onClick={() => openEditBillModal(bill)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-all"
-                            title="Edit"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                          {!bill.id.startsWith("derived_") && (
-                            <button
-                              onClick={() => handleDeleteBill(bill.id)}
-                              className="p-1.5 rounded-lg text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-all"
-                              title="Delete"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
+                        <button
+                          onClick={() => handleTogglePaid(bill)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+                            bill.isPaid
+                              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-rose-500/20 hover:text-rose-300 hover:border-rose-500/30"
+                              : "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30"
+                          }`}
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>{bill.isPaid ? "Mark as Unpaid" : "Mark as Paid"}</span>
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -901,25 +772,6 @@ export function BillsCalendarView({
                         <div className="text-[11px] text-slate-400">
                           Min: {formatCurrency(bill.minimumAmountDue, { decimals: 2 })}
                         </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => openEditBillModal(bill)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-all"
-                        title="Edit"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      {!bill.id.startsWith("derived_") && (
-                        <button
-                          onClick={() => handleDeleteBill(bill.id)}
-                          className="p-1.5 rounded-lg text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-all"
-                          title="Delete"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
                       )}
                     </div>
                   </div>
@@ -1068,145 +920,7 @@ export function BillsCalendarView({
           </div>
         </div>
       )}
-
-      {/* Add / Edit Bill Modal */}
-      {showAddBillModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0F1424] border border-white/10 rounded-3xl p-6 max-w-lg w-full shadow-2xl relative space-y-5 animate-in fade-in duration-200">
-            <button
-              onClick={() => setShowAddBillModal(false)}
-              className="absolute top-5 right-5 p-1 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-all"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
-                <CreditCard className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-white">
-                  {editingBill ? "Edit Bill" : "Add Custom Bill"}
-                </h3>
-                <p className="text-xs text-slate-400">
-                  Track recurring bills, utilities, loans, or subscriptions.
-                </p>
-              </div>
-            </div>
-
-            <form onSubmit={handleSaveBill} className="space-y-4 pt-2 border-t border-white/10">
-              <div>
-                <label className="text-xs font-semibold text-slate-300 block mb-1">
-                  Bill / Creditor Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Electric Utility, Auto Loan, Rent"
-                  value={billFormName}
-                  onChange={(e) => setBillFormName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-cyan-400 transition-all"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold text-slate-300 block mb-1">
-                    Statement Amount ($)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    placeholder="0.00"
-                    value={billFormAmount}
-                    onChange={(e) => setBillFormAmount(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-cyan-400 transition-all"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-slate-300 block mb-1">
-                    Minimum Due ($) (Optional)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    placeholder="0.00"
-                    value={billFormMinAmount}
-                    onChange={(e) => setBillFormMinAmount(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-cyan-400 transition-all"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold text-slate-300 block mb-1">
-                    Due Date
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={billFormDueDate}
-                    onChange={(e) => setBillFormDueDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-cyan-400 transition-all"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-slate-300 block mb-1">
-                    Category
-                  </label>
-                  <select
-                    value={billFormCategory}
-                    onChange={(e) => setBillFormCategory(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-[#151928] border border-white/10 text-white text-sm focus:outline-none focus:border-cyan-400 transition-all"
-                  >
-                    <option value="Credit Cards">Credit Cards</option>
-                    <option value="Loans & Mortgages">Loans & Mortgages</option>
-                    <option value="Utilities">Utilities</option>
-                    <option value="Subscriptions">Subscriptions</option>
-                    <option value="Insurance">Insurance</option>
-                    <option value="Rent">Rent</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-slate-300 block mb-1">
-                  Notes (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Autopay from Chase checking"
-                  value={billFormNotes}
-                  onChange={(e) => setBillFormNotes(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-cyan-400 transition-all"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={() => setShowAddBillModal(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-white/5 transition-all"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingBill}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-xs font-semibold text-white shadow-lg shadow-cyan-500/25 transition-all"
-                >
-                  {submittingBill ? "Saving..." : editingBill ? "Update Bill" : "Add Bill"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
+

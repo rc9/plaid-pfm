@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { LayoutDashboard, BarChart3, Sparkles, Wallet, User } from "lucide-react";
+import { LayoutDashboard, BarChart3, Sparkles, Wallet } from "lucide-react";
 
 export type NavTab = "overview" | "breakdown" | "benefits" | "accounts" | "profile";
 
@@ -23,7 +23,6 @@ export function BottomNav({
     { id: "breakdown" as NavTab, label: "Breakdown", icon: BarChart3 },
     { id: "benefits" as NavTab, label: "Benefits", icon: Sparkles },
     { id: "accounts" as NavTab, label: "Accounts", icon: Wallet },
-    { id: "profile" as NavTab, label: "Profile", icon: User },
   ];
 
   const handleSelect = (tabId: NavTab) => {
