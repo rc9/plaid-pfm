@@ -372,6 +372,123 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     const sepCatComp = multiCatFiltered.comparisonMonths.find((m) => m.month === "2026-09");
     assert.ok(sepCatComp);
     assert.ok(sepCatComp?.outflow >= 130.5);
+
+    // 6. Cashflow Heuristic Verification (RYO-95)
+    await adapter.upsertTransactions([
+      {
+        id: "tx_test_transfer_out",
+        account_id: "acc_pg_depository",
+        amount: 500.0,
+        date: "2026-09-10",
+        authorized_date: null,
+        name: "Internet transfer from Spending account",
+        merchant_name: null,
+        category: "Transfer",
+        category_detailed: "TRANSFER_OUT_ACCOUNT_TRANSFER",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+      {
+        id: "tx_test_interbank_transfer",
+        account_id: "acc_pg_depository",
+        amount: 1500.0,
+        date: "2026-09-11",
+        authorized_date: null,
+        name: "ONLINE TRANSFER TO ALLY BANK CHK",
+        merchant_name: null,
+        category: "Transfer",
+        category_detailed: "TRANSFER_OUT_ACCOUNT_TRANSFER",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+      {
+        id: "tx_test_cc_autopay",
+        account_id: "acc_pg_credit",
+        amount: -500.0,
+        date: "2026-09-12",
+        authorized_date: null,
+        name: "AUTOPAY PAYMENT - THANK YOU",
+        merchant_name: null,
+        category: "Loan Payments",
+        category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+      {
+        id: "tx_test_venmo",
+        account_id: "acc_pg_depository",
+        amount: -300.0,
+        date: "2026-09-13",
+        authorized_date: null,
+        name: "Venmo cashout transfer to checking",
+        merchant_name: "Venmo",
+        category: "Transfer",
+        category_detailed: "TRANSFER_IN_PERSONAL_TRANSFER",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+      {
+        id: "tx_test_check",
+        account_id: "acc_pg_depository",
+        amount: -500.0,
+        date: "2026-09-14",
+        authorized_date: null,
+        name: "Mobile Check Deposit",
+        merchant_name: null,
+        category: "Deposit",
+        category_detailed: "CHECK_DEPOSIT",
+        pending: false,
+        payment_channel: "check",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+      {
+        id: "tx_test_brokerage",
+        account_id: "acc_pg_investment",
+        amount: -1000.0,
+        date: "2026-09-15",
+        authorized_date: null,
+        name: "Increase from Brokerage activity",
+        merchant_name: null,
+        category: "Investment",
+        category_detailed: "INVESTMENT_ACTIVITY",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+    ]);
+
+    const breakdownHeuristics = await adapter.getCashflowBreakdown({
+      userId: testUser.id,
+      timeframe: "monthly",
+      month: "2026-09",
+    });
+
+    // Inflow must include: Payroll 4500 + Venmo 300 + Check 500 + Brokerage 1000 = 6300
+    // Must NOT include: AUTOPAY PAYMENT - THANK YOU (-500)
+    assert.equal(breakdownHeuristics.inflow, 6300);
+
+    // Outflow must include: Blue Bottle 45 + Groceries 85.5 = 130.5
+    // Must NOT include: Internet transfer (500) or ONLINE TRANSFER TO ALLY BANK CHK (1500)
+    assert.equal(breakdownHeuristics.outflow, 130.5);
+
+    // Net must be 6300 - 130.5 = 6169.5
+    assert.equal(breakdownHeuristics.net, 6169.5);
+
+    // Verify stats also respect heuristic
+    const statsHeuristics = await adapter.getTransactionStats({ userId: testUser.id });
+    assert.equal(statsHeuristics.totalSpend, 130.5);
+    assert.equal(statsHeuristics.totalIncome, 6300);
+    assert.equal(statsHeuristics.netCashflow, 6169.5);
   });
 
   await t.test("Cascade delete on PlaidLink", async () => {
