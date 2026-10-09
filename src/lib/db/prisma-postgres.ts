@@ -22,6 +22,10 @@ import {
   AccountBenefitStateRecord,
   UpsertAccountBenefitStateInput,
   BenefitStatus,
+  Bill,
+  UpsertBillInput,
+  BillNotificationSettings,
+  UpsertBillNotificationSettingsInput,
 } from "./types";
 
 const GRADIENT_PALETTES = [
@@ -1673,5 +1677,159 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       orderBy: { date: "asc" },
     });
     return row ? this.mapTransaction(row) : null;
+  }
+
+  private mapBill(r: any): Bill {
+    return {
+      id: r.id,
+      userId: r.userId,
+      accountId: r.accountId,
+      name: r.name,
+      statementAmount: Number(r.statementAmount),
+      minimumAmountDue: r.minimumAmountDue !== null ? Number(r.minimumAmountDue) : null,
+      dueDate: r.dueDate,
+      isPaid: Boolean(r.isPaid),
+      paidDate: r.paidDate || null,
+      autoPayEnabled: Boolean(r.autoPayEnabled),
+      category: r.category || null,
+      notes: r.notes || null,
+      createdAt: r.createdAt.toISOString(),
+      updatedAt: r.updatedAt.toISOString(),
+    };
+  }
+
+  private mapBillNotificationSettings(r: any): BillNotificationSettings {
+    return {
+      id: r.id,
+      userId: r.userId,
+      enabled: Boolean(r.enabled),
+      leadDays: Number(r.leadDays),
+      notifyOnDueDate: Boolean(r.notifyOnDueDate),
+      pushSubscription: r.pushSubscription || null,
+      createdAt: r.createdAt.toISOString(),
+      updatedAt: r.updatedAt.toISOString(),
+    };
+  }
+
+  async getBills(userId: string, month?: string): Promise<Bill[]> {
+    await this.init();
+    const where: Prisma.BillWhereInput = { userId };
+    if (month) {
+      where.dueDate = { startsWith: month };
+    }
+    const rows = await this.prisma.bill.findMany({
+      where,
+      orderBy: [{ dueDate: "asc" }, { name: "asc" }],
+    });
+    return rows.map((r: any) => this.mapBill(r));
+  }
+
+  async getBill(id: string, userId: string): Promise<Bill | null> {
+    await this.init();
+    const row = await this.prisma.bill.findFirst({
+      where: { id, userId },
+    });
+    return row ? this.mapBill(row) : null;
+  }
+
+  async upsertBill(bill: UpsertBillInput): Promise<Bill> {
+    await this.init();
+    if (bill.id) {
+      const row = await this.prisma.bill.upsert({
+        where: { id: bill.id },
+        create: {
+          id: bill.id,
+          userId: bill.userId,
+          accountId: bill.accountId || null,
+          name: bill.name,
+          statementAmount: bill.statementAmount,
+          minimumAmountDue: bill.minimumAmountDue ?? null,
+          dueDate: bill.dueDate,
+          isPaid: bill.isPaid ?? false,
+          paidDate: bill.paidDate ?? null,
+          autoPayEnabled: bill.autoPayEnabled ?? false,
+          category: bill.category ?? "Bills",
+          notes: bill.notes ?? null,
+        },
+        update: {
+          accountId: bill.accountId !== undefined ? bill.accountId : undefined,
+          name: bill.name,
+          statementAmount: bill.statementAmount,
+          minimumAmountDue: bill.minimumAmountDue !== undefined ? bill.minimumAmountDue : undefined,
+          dueDate: bill.dueDate,
+          isPaid: bill.isPaid !== undefined ? bill.isPaid : undefined,
+          paidDate: bill.paidDate !== undefined ? bill.paidDate : undefined,
+          autoPayEnabled: bill.autoPayEnabled !== undefined ? bill.autoPayEnabled : undefined,
+          category: bill.category !== undefined ? bill.category : undefined,
+          notes: bill.notes !== undefined ? bill.notes : undefined,
+        },
+      });
+      return this.mapBill(row);
+    } else {
+      const row = await this.prisma.bill.create({
+        data: {
+          userId: bill.userId,
+          accountId: bill.accountId || null,
+          name: bill.name,
+          statementAmount: bill.statementAmount,
+          minimumAmountDue: bill.minimumAmountDue ?? null,
+          dueDate: bill.dueDate,
+          isPaid: bill.isPaid ?? false,
+          paidDate: bill.paidDate ?? null,
+          autoPayEnabled: bill.autoPayEnabled ?? false,
+          category: bill.category ?? "Bills",
+          notes: bill.notes ?? null,
+        },
+      });
+      return this.mapBill(row);
+    }
+  }
+
+  async markBillPaid(id: string, userId: string, isPaid: boolean, paidDate?: string): Promise<Bill> {
+    await this.init();
+    const row = await this.prisma.bill.update({
+      where: { id },
+      data: {
+        isPaid,
+        paidDate: isPaid ? (paidDate || new Date().toISOString().split("T")[0]) : null,
+      },
+    });
+    return this.mapBill(row);
+  }
+
+  async deleteBill(id: string, userId: string): Promise<void> {
+    await this.init();
+    await this.prisma.bill.deleteMany({
+      where: { id, userId },
+    });
+  }
+
+  async getBillNotificationSettings(userId: string): Promise<BillNotificationSettings | null> {
+    await this.init();
+    const row = await this.prisma.billNotificationSettings.findUnique({
+      where: { userId },
+    });
+    return row ? this.mapBillNotificationSettings(row) : null;
+  }
+
+  async upsertBillNotificationSettings(settings: UpsertBillNotificationSettingsInput): Promise<BillNotificationSettings> {
+    await this.init();
+    const row = await this.prisma.billNotificationSettings.upsert({
+      where: { userId: settings.userId },
+      create: {
+        userId: settings.userId,
+        enabled: settings.enabled ?? true,
+        leadDays: settings.leadDays ?? 3,
+        notifyOnDueDate: settings.notifyOnDueDate ?? true,
+        pushSubscription: settings.pushSubscription ?? null,
+      },
+      update: {
+        enabled: settings.enabled !== undefined ? settings.enabled : undefined,
+        leadDays: settings.leadDays !== undefined ? settings.leadDays : undefined,
+        notifyOnDueDate: settings.notifyOnDueDate !== undefined ? settings.notifyOnDueDate : undefined,
+        pushSubscription: settings.pushSubscription !== undefined ? settings.pushSubscription : undefined,
+      },
+    });
+    return this.mapBillNotificationSettings(row);
   }
 }

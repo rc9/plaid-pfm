@@ -6,6 +6,7 @@ import { BottomNav, NavTab } from "@/components/BottomNav";
 import { useAuth } from "@/context/AuthContext";
 import { CashflowBreakdown } from "@/components/CashflowBreakdown";
 import { BenefitsView } from "@/components/BenefitsView";
+import { BillsCalendarView } from "@/components/BillsCalendarView";
 import { AccountsView } from "@/components/AccountsView";
 import { ProfileView } from "@/components/ProfileView";
 import { OverviewView } from "@/components/OverviewView";
@@ -71,6 +72,8 @@ export default function Home() {
                 initialAccountId={filters.selectedAccountId}
                 isOffline={isOffline}
               />
+            ) : activeTab === "bills" ? (
+              <BillsCalendarView isOffline={isOffline} refreshTrigger={refreshKey} />
             ) : activeTab === "benefits" ? (
               <BenefitsView isOffline={isOffline} refreshTrigger={refreshKey} />
             ) : activeTab === "accounts" ? (
@@ -115,19 +118,6 @@ export default function Home() {
                 selectedAccountType={filters.selectedAccountType}
                 onSelectAccountType={filters.handleSelectAccountType}
                 onResetAllFilters={filters.handleResetAllFilters}
-                transactions={transactions}
-                totalTransactions={totalTransactions}
-                loadingTransactions={loadingTransactions || authLoading}
-                searchQuery={filters.searchQuery}
-                onSearchChange={filters.setSearchQuery}
-                categoryFilter={filters.categoryFilter}
-                onCategoryChange={filters.setCategoryFilter}
-                typeFilter={filters.typeFilter}
-                onTypeFilterChange={filters.setTypeFilter}
-                sortBy={filters.sortBy}
-                sortOrder={filters.sortOrder}
-                onSortChange={filters.handleSortChange}
-                categories={categories}
               />
             )}
           </>

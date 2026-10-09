@@ -263,6 +263,17 @@ export interface DatabaseAdapter {
   getTransactionsForAccount(accountId: string, options?: { startDate?: string; endDate?: string; orderByDate?: "asc" | "desc" }): Promise<Transaction[]>;
   getLatestTransactionForAccount(accountId: string): Promise<Transaction | null>;
   getEarliestTransactionForAccount(accountId: string): Promise<Transaction | null>;
+
+  // Bills
+  getBills(userId: string, month?: string): Promise<Bill[]>;
+  getBill(id: string, userId: string): Promise<Bill | null>;
+  upsertBill(bill: UpsertBillInput): Promise<Bill>;
+  markBillPaid(id: string, userId: string, isPaid: boolean, paidDate?: string): Promise<Bill>;
+  deleteBill(id: string, userId: string): Promise<void>;
+
+  // Bill Notification Settings
+  getBillNotificationSettings(userId: string): Promise<BillNotificationSettings | null>;
+  upsertBillNotificationSettings(settings: UpsertBillNotificationSettingsInput): Promise<BillNotificationSettings>;
 }
 
 export type BenefitStatus = "active" | "completed" | "expired";
@@ -319,4 +330,55 @@ export interface Session {
   expires_at: string;
   created_at: string;
   user_agent?: string | null;
+}
+
+export interface Bill {
+  id: string;
+  userId: string;
+  accountId: string | null;
+  name: string;
+  statementAmount: number;
+  minimumAmountDue: number | null;
+  dueDate: string; // "YYYY-MM-DD"
+  isPaid: boolean;
+  paidDate: string | null;
+  autoPayEnabled: boolean;
+  category: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertBillInput {
+  id?: string;
+  userId: string;
+  accountId?: string | null;
+  name: string;
+  statementAmount: number;
+  minimumAmountDue?: number | null;
+  dueDate: string; // "YYYY-MM-DD"
+  isPaid?: boolean;
+  paidDate?: string | null;
+  autoPayEnabled?: boolean;
+  category?: string | null;
+  notes?: string | null;
+}
+
+export interface BillNotificationSettings {
+  id: string;
+  userId: string;
+  enabled: boolean;
+  leadDays: number;
+  notifyOnDueDate: boolean;
+  pushSubscription: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertBillNotificationSettingsInput {
+  userId: string;
+  enabled?: boolean;
+  leadDays?: number;
+  notifyOnDueDate?: boolean;
+  pushSubscription?: string | null;
 }
