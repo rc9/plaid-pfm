@@ -49,6 +49,25 @@ npm run db:migrate
 ### Production (Supabase / Neon / AWS RDS / Vercel Postgres)
 Set `POSTGRES_URL` and `POSTGRES_URL_NON_POOLING` in your deployment environment variables and run `npm run db:deploy`.
 
+### Staging vs. Production Database Isolation
+Staging and pull request preview environments are completely decoupled from production tables and migrations using PostgreSQL **schemas**:
+- **Production** uses schema `public` (`public.users`, `public.accounts`, `public._prisma_migrations`).
+- **Staging / Preview** uses schema `stage` (`stage.users`, `stage.accounts`, `stage._prisma_migrations`).
+
+When building on Vercel Preview (`VERCEL_ENV=preview`), the application automatically defaults to schema `stage`. Migrations run via `npm run vercel-build` only alter the `stage` schema, ensuring production tables and customer data are never touched prior to merging to `main`.
+
+Commands for managing staging:
+```bash
+# Deploy migrations specifically to stage schema
+npm run db:deploy:stage
+
+# Push schema directly to stage schema
+npm run db:push:stage
+
+# Verify stage database schema isolation
+npm run test:stage-db
+```
+
 ---
 
 ## Getting Started
