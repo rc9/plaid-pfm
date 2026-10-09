@@ -8,24 +8,48 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 /**
+ * Determines the target database schema.
+ * - Explicit POSTGRES_SCHEMA or DB_SCHEMA env var takes top precedence.
+ * - In Vercel Preview environments (`VERCEL_ENV === "preview"`), defaults to "stage"
+ *   to guarantee that staging/preview builds never accidentally touch prod.
+ * - In Vercel Production (`VERCEL_ENV === "production"`) or local default, uses "public".
+ */
+export function getEffectiveDbSchema(): string {
+  if (process.env.POSTGRES_SCHEMA) return process.env.POSTGRES_SCHEMA;
+  if (process.env.DB_SCHEMA) return process.env.DB_SCHEMA;
+  if (process.env.VERCEL_ENV === "preview") return "stage";
+  return "public";
+}
+
+/**
  * Normalizes PostgreSQL connection strings for Prisma.
  * Appends `pgbouncer=true` to prevent PostgreSQL error 42P05:
  * ("prepared statement 'sX' already exists") when running in serverless,
  * pooled, or concurrent connection environments.
+ * Ensures the target schema is specified (?schema=stage or ?schema=public).
  */
-export function normalizePostgresUrl(rawUrl: string): string {
+export function normalizePostgresUrl(rawUrl: string, targetSchema?: string): string {
+  const schema = targetSchema || getEffectiveDbSchema();
   try {
     const parsed = new URL(rawUrl);
     if (!parsed.searchParams.has("pgbouncer")) {
       parsed.searchParams.set("pgbouncer", "true");
     }
+    if (targetSchema || !parsed.searchParams.has("schema")) {
+      parsed.searchParams.set("schema", schema);
+    }
     return parsed.toString();
   } catch {
-    if (!rawUrl.includes("pgbouncer=true")) {
-      const sep = rawUrl.includes("?") ? "&" : "?";
-      return `${rawUrl}${sep}pgbouncer=true`;
+    let res = rawUrl;
+    if (!res.includes("pgbouncer=true")) {
+      const sep = res.includes("?") ? "&" : "?";
+      res = `${res}${sep}pgbouncer=true`;
     }
-    return rawUrl;
+    if (targetSchema || !res.includes("schema=")) {
+      const sep = res.includes("?") ? "&" : "?";
+      res = `${res}${sep}schema=${schema}`;
+    }
+    return res;
   }
 }
 
