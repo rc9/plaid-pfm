@@ -1,11 +1,11 @@
 "use client";
 
 import React from "react";
-import { Account, FinancialStats, Transaction } from "@/lib/db/types";
+import { Account, FinancialStats } from "@/lib/db/types";
 import { NetWorthHero } from "@/components/NetWorthHero";
 import { AccountCards, AccountTypeFilter } from "@/components/AccountCards";
 import { OverviewMetrics } from "@/components/OverviewMetrics";
-import { TransactionsLedger } from "@/components/TransactionsLedger";
+import { BillsCalendarView } from "@/components/BillsCalendarView";
 
 export interface OverviewViewProps {
   stats: FinancialStats | null;
@@ -17,19 +17,8 @@ export interface OverviewViewProps {
   selectedAccountType: AccountTypeFilter;
   onSelectAccountType: (type: AccountTypeFilter) => void;
   onResetAllFilters: () => void;
-  transactions: Transaction[];
-  totalTransactions: number;
-  loadingTransactions: boolean;
-  searchQuery: string;
-  onSearchChange: (q: string) => void;
-  categoryFilter: string;
-  onCategoryChange: (cat: string) => void;
-  typeFilter: "all" | "expense" | "income";
-  onTypeFilterChange: (type: "all" | "expense" | "income") => void;
-  sortBy: "date" | "amount" | "name";
-  sortOrder: "asc" | "desc";
-  onSortChange: (by: "date" | "amount" | "name", order: "asc" | "desc") => void;
-  categories: string[];
+  isOffline?: boolean;
+  refreshTrigger?: number | boolean;
 }
 
 export function OverviewView({
@@ -42,19 +31,8 @@ export function OverviewView({
   selectedAccountType,
   onSelectAccountType,
   onResetAllFilters,
-  transactions,
-  totalTransactions,
-  loadingTransactions,
-  searchQuery,
-  onSearchChange,
-  categoryFilter,
-  onCategoryChange,
-  typeFilter,
-  onTypeFilterChange,
-  sortBy,
-  sortOrder,
-  onSortChange,
-  categories,
+  isOffline = false,
+  refreshTrigger,
 }: OverviewViewProps) {
   return (
     <>
@@ -87,24 +65,11 @@ export function OverviewView({
         />
       </section>
 
-      {/* 4. Interactive Transactions Ledger */}
-      <section>
-        <TransactionsLedger
-          transactions={transactions}
-          total={totalTransactions}
-          loading={loadingTransactions}
-          searchQuery={searchQuery}
-          onSearchChange={onSearchChange}
-          categoryFilter={categoryFilter}
-          onCategoryChange={onCategoryChange}
-          typeFilter={typeFilter}
-          onTypeFilterChange={onTypeFilterChange}
-          sortBy={sortBy}
-          sortOrder={sortOrder}
-          onSortChange={onSortChange}
-          categories={categories}
-        />
+      {/* 4. Bill Due Dates & Statement Calendar */}
+      <section id="bills-calendar" className="pt-2">
+        <BillsCalendarView isOffline={isOffline} refreshTrigger={refreshTrigger} />
       </section>
     </>
   );
 }
+
