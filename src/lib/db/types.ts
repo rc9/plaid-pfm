@@ -77,6 +77,8 @@ export interface TransactionStatsFilters {
   accountType?: string;
   startDate?: string;
   endDate?: string;
+  month?: string; // "YYYY-MM"
+  allTime?: boolean;
 }
 
 export interface CategorySummary {
@@ -120,6 +122,8 @@ export interface FinancialStats {
   totalSpend: number;
   totalIncome: number;
   netCashflow: number;
+  period?: string; // "YYYY-MM" or "all"
+  periodLabel?: string; // e.g. "October 2026"
 
   categories: CategorySummary[];
   accounts: AccountSummary[];

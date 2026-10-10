@@ -26,6 +26,18 @@ test("Dashboard Helpers - buildStatsQueryParams", async (t) => {
     assert.equal(params.get("accountId"), "acc_123");
     assert.equal(params.get("accountType"), "credit");
   });
+
+  await t.test("sets date parameters and allTime when specified", () => {
+    const params1 = buildStatsQueryParams({ month: "2026-10" });
+    assert.equal(params1.get("month"), "2026-10");
+
+    const params2 = buildStatsQueryParams({ startDate: "2026-10-01", endDate: "2026-10-31" });
+    assert.equal(params2.get("startDate"), "2026-10-01");
+    assert.equal(params2.get("endDate"), "2026-10-31");
+
+    const params3 = buildStatsQueryParams({ allTime: true });
+    assert.equal(params3.get("allTime"), "true");
+  });
 });
 
 test("Dashboard Helpers - buildTransactionsQueryParams", async (t) => {

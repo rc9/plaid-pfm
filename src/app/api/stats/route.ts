@@ -12,6 +12,8 @@ export async function GET(req: NextRequest) {
     const accountType = searchParams.get("accountType") || undefined;
     const startDate = searchParams.get("startDate") || undefined;
     const endDate = searchParams.get("endDate") || undefined;
+    const month = searchParams.get("month") || undefined;
+    const allTime = searchParams.get("allTime") === "true";
 
     const stats = await transactionsService.getStats({
       userId: user.id,
@@ -19,6 +21,8 @@ export async function GET(req: NextRequest) {
       accountType,
       startDate,
       endDate,
+      month,
+      allTime,
     });
     return NextResponse.json(stats);
   } catch (error: any) {

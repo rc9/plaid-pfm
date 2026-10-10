@@ -125,6 +125,12 @@ export function OverviewMetrics({
             <span className="text-cyan-300 font-mono font-medium hidden sm:inline">
               Balance: {formatCurrency(selectedAccount.currentBalance)}
             </span>
+            {stats.periodLabel && (
+              <>
+                <span className="text-white/40 hidden md:inline">•</span>
+                <span className="text-white/60 hidden md:inline">{stats.periodLabel}</span>
+              </>
+            )}
           </div>
 
           {onClearAccountFilter && (
@@ -147,7 +153,7 @@ export function OverviewMetrics({
             </span>
             <span className="text-white/40 hidden sm:inline">•</span>
             <span className="text-white/60 hidden sm:inline">
-              Totals below reflect only {getTypeLabel(selectedAccountType).toLowerCase()}
+              Totals below reflect only {getTypeLabel(selectedAccountType).toLowerCase()}{stats.periodLabel ? ` for ${stats.periodLabel}` : ""}
             </span>
           </div>
 
@@ -165,7 +171,7 @@ export function OverviewMetrics({
         <div className="flex items-center justify-between text-xs text-white/50 px-1">
           <div className="flex items-center gap-1.5 font-medium">
             <Layers className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Monthly Cashflow & Outflows (All Accounts)</span>
+            <span>Monthly Cashflow & Outflows (All Accounts){stats.periodLabel ? ` • ${stats.periodLabel}` : ""}</span>
           </div>
           <span>Updated in real-time</span>
         </div>
@@ -278,6 +284,7 @@ export function OverviewMetrics({
               : selectedAccountType !== "all"
               ? `Spending by Category: ${getTypeLabel(selectedAccountType)}`
               : "Spending by Category"}
+            {stats.periodLabel ? ` (${stats.periodLabel})` : ""}
           </span>
           <span className="text-white/40">
             {stats.categories.length > 0 ? `${stats.categories.length} categories` : "No spending recorded"}

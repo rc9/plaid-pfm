@@ -2,12 +2,14 @@ import { PrismaClient, Prisma } from "@prisma/client";
 import { getPrismaClient } from "@/lib/prisma";
 import crypto from "crypto";
 import { getCategoryMeta } from "../categories";
+import { classifyCashflowTransaction } from "../cashflow";
 import {
   DatabaseAdapter,
   PlaidLink,
   Account,
   Transaction,
   TransactionFilters,
+  TransactionStatsFilters,
   FinancialStats,
   CategorySummary,
   AccountSummary,
@@ -329,7 +331,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
   }
 
   async getTransactionStats(
-    filters: { userId: string; accountId?: string; accountType?: string; startDate?: string; endDate?: string }
+    filters: TransactionStatsFilters
   ): Promise<FinancialStats> {
     await this.init();
 
@@ -347,53 +349,107 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       where.accountId = filters.accountId;
     }
 
-    if (filters.startDate || filters.endDate) {
+    let period: string | undefined;
+    let periodLabel: string | undefined;
+
+    if (filters.allTime) {
+      period = "all";
+      periodLabel = "All Time";
+    } else if (filters.startDate || filters.endDate) {
       where.date = {};
       if (filters.startDate) where.date.gte = filters.startDate;
       if (filters.endDate) where.date.lte = filters.endDate;
+      period = filters.startDate ? filters.startDate.substring(0, 7) : undefined;
+    } else {
+      const now = new Date();
+      const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+
+      let targetMonth = filters.month;
+      if (!targetMonth) {
+        const latestTx = await this.prisma.transaction.findFirst({
+          where: { account: { userId: filters.userId } },
+          select: { date: true },
+          orderBy: { date: "desc" },
+        });
+        targetMonth =
+          latestTx?.date && latestTx.date.length >= 7
+            ? latestTx.date.substring(0, 7)
+            : currentMonthStr;
+      }
+
+      where.date = {
+        gte: `${targetMonth}-01`,
+        lte: `${targetMonth}-31`,
+      };
+      period = targetMonth;
     }
 
-    // Spend & Income sums
-    const [spendAgg, incomeAgg] = await Promise.all([
-      this.prisma.transaction.aggregate({
-        where: { ...where, amount: { gt: 0 } },
-        _sum: { amount: true },
-      }),
-      this.prisma.transaction.aggregate({
-        where: { ...where, amount: { lt: 0 } },
-        _sum: { amount: true },
-      }),
-    ]);
+    if (period && period !== "all") {
+      const monthNames = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+      ];
+      const [yStr, mStr] = period.split("-");
+      const mNum = parseInt(mStr, 10);
+      if (mNum >= 1 && mNum <= 12) {
+        periodLabel = `${monthNames[mNum - 1]} ${yStr}`;
+      }
+    }
 
-    const totalSpend = spendAgg._sum.amount ?? 0;
-    const totalIncome = Math.abs(incomeAgg._sum.amount ?? 0);
-
-    // Categories breakdown
-    const categoryGroups = await this.prisma.transaction.groupBy({
-      by: ["category"],
-      where: { ...where, amount: { gt: 0 } },
-      _sum: { amount: true },
-      _count: { _all: true },
-      orderBy: {
-        _sum: {
-          amount: "desc",
+    const transactions = await this.prisma.transaction.findMany({
+      where,
+      include: {
+        account: {
+          select: {
+            id: true,
+            type: true,
+            subtype: true,
+            name: true,
+            officialName: true,
+          },
         },
       },
     });
 
-    const categories: CategorySummary[] = categoryGroups.map((cg) => {
-      const catName = cg.category || "Uncategorized";
-      const meta = getCategoryMeta(catName);
-      const amt = cg._sum.amount ?? 0;
-      return {
-        category: catName,
-        amount: amt,
-        percentage: totalSpend > 0 ? Math.round((amt / totalSpend) * 100) : 0,
-        count: cg._count._all,
-        highLevelCategory: meta.highLevelCategory,
-        icon: meta.icon,
-      };
-    });
+    let rawSpend = 0;
+    let rawIncome = 0;
+    const spendMap = new Map<string, number>();
+    const categorySpendMap = new Map<string, { sum: number; count: number }>();
+
+    for (const tx of transactions) {
+      const classification = classifyCashflowTransaction(tx);
+      if (classification === "outflow") {
+        const amt = Math.abs(tx.amount);
+        rawSpend += amt;
+        spendMap.set(tx.accountId, (spendMap.get(tx.accountId) || 0) + amt);
+
+        const catName = tx.category || "Uncategorized";
+        const catData = categorySpendMap.get(catName) || { sum: 0, count: 0 };
+        catData.sum += amt;
+        catData.count += 1;
+        categorySpendMap.set(catName, catData);
+      } else if (classification === "inflow") {
+        rawIncome += Math.abs(tx.amount);
+      }
+    }
+
+    const totalSpend = Math.round(rawSpend * 100) / 100;
+    const totalIncome = Math.round(rawIncome * 100) / 100;
+
+    const categories: CategorySummary[] = Array.from(categorySpendMap.entries())
+      .map(([catName, data]) => {
+        const amt = Math.round(data.sum * 100) / 100;
+        const meta = getCategoryMeta(catName);
+        return {
+          category: catName,
+          amount: amt,
+          percentage: totalSpend > 0 ? Math.round((amt / totalSpend) * 100) : 0,
+          count: data.count,
+          highLevelCategory: meta.highLevelCategory,
+          icon: meta.icon,
+        };
+      })
+      .sort((a, b) => b.amount - a.amount);
 
     // Accounts balance sheet
     const accounts = await this.getAccounts({ userId: filters.userId });
@@ -402,18 +458,6 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     let creditDebt = 0;
     let mortgageDebt = 0;
     let otherDebt = 0;
-
-    // Per-account spend aggregation
-    const accountSpendGroups = await this.prisma.transaction.groupBy({
-      by: ["accountId"],
-      where: { ...where, amount: { gt: 0 } },
-      _sum: { amount: true },
-    });
-
-    const spendMap = new Map<string, number>();
-    for (const sg of accountSpendGroups) {
-      spendMap.set(sg.accountId, sg._sum.amount ?? 0);
-    }
 
     const accountSummaries: AccountSummary[] = [];
 
@@ -465,6 +509,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       totalSpend,
       totalIncome,
       netCashflow: totalIncome - totalSpend,
+      period,
+      periodLabel,
       categories,
       accounts: accountSummaries,
     };
@@ -634,37 +680,90 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       periodWhere.category = categoryCondition;
     }
 
-    const [spendAgg, incomeAgg] = await Promise.all([
-      this.prisma.transaction.aggregate({
-        where: { ...periodWhere, amount: { gt: 0 } },
-        _sum: { amount: true },
-      }),
-      this.prisma.transaction.aggregate({
-        where: { ...periodWhere, amount: { lt: 0 } },
-        _sum: { amount: true },
-      }),
-    ]);
+    const periodTransactions = await this.prisma.transaction.findMany({
+      where: periodWhere,
+      include: {
+        account: {
+          select: {
+            id: true,
+            type: true,
+            subtype: true,
+            name: true,
+            officialName: true,
+          },
+        },
+      },
+    });
+
+    let rawOutflow = 0;
+    let rawInflow = 0;
+    const outCatMap = new Map<string, { amount: number; count: number; subcatMap: Map<string, { amount: number; count: number }> }>();
+    const inCatMap = new Map<string, { amount: number; count: number }>();
+
+    for (const tx of periodTransactions) {
+      const classification = classifyCashflowTransaction(tx);
+      if (classification === "outflow") {
+        const amt = Math.abs(tx.amount);
+        rawOutflow += amt;
+
+        const catName = tx.category || "Uncategorized";
+        const subName = tx.categoryDetailed || "General";
+
+        if (!outCatMap.has(catName)) {
+          outCatMap.set(catName, { amount: 0, count: 0, subcatMap: new Map() });
+        }
+        const catEntry = outCatMap.get(catName)!;
+        catEntry.amount += amt;
+        catEntry.count += 1;
+
+        if (!catEntry.subcatMap.has(subName)) {
+          catEntry.subcatMap.set(subName, { amount: 0, count: 0 });
+        }
+        const subEntry = catEntry.subcatMap.get(subName)!;
+        subEntry.amount += amt;
+        subEntry.count += 1;
+      } else if (classification === "inflow") {
+        const amt = Math.abs(tx.amount);
+        rawInflow += amt;
+
+        const catName = tx.category || "Income";
+        if (!inCatMap.has(catName)) {
+          inCatMap.set(catName, { amount: 0, count: 0 });
+        }
+        const catEntry = inCatMap.get(catName)!;
+        catEntry.amount += amt;
+        catEntry.count += 1;
+      }
+    }
 
     const cleanZero = (n: number) => (Math.abs(n) < 0.005 ? 0 : n);
 
-    const outflow = cleanZero(Math.round((spendAgg._sum.amount ?? 0) * 100) / 100);
-    const inflow = cleanZero(Math.round(Math.abs(incomeAgg._sum.amount ?? 0) * 100) / 100);
+    const outflow = cleanZero(Math.round(rawOutflow * 100) / 100);
+    const inflow = cleanZero(Math.round(rawInflow * 100) / 100);
     const net = cleanZero(Math.round((inflow - outflow) * 100) / 100);
     const savingsRate = inflow > 0 ? cleanZero(Math.round(((inflow - outflow) / inflow) * 100)) : 0;
 
     let categoryShareOfTotal: number | undefined;
     if (isCategoryFiltered) {
-      const allSpendInPeriod = await this.prisma.transaction.aggregate({
+      const allTxInPeriod = await this.prisma.transaction.findMany({
         where: {
           ...baseWhere,
-          amount: { gt: 0 },
           ...(periodStartDate && periodEndDate
             ? { date: { gte: periodStartDate, lte: periodEndDate } }
             : {}),
         },
-        _sum: { amount: true },
+        include: {
+          account: {
+            select: { id: true, type: true, subtype: true, name: true, officialName: true },
+          },
+        },
       });
-      const totalAllSpend = allSpendInPeriod._sum.amount ?? 0;
+      let totalAllSpend = 0;
+      for (const tx of allTxInPeriod) {
+        if (classifyCashflowTransaction(tx) === "outflow") {
+          totalAllSpend += Math.abs(tx.amount);
+        }
+      }
       categoryShareOfTotal =
         totalAllSpend > 0 ? cleanZero(Math.round((outflow / totalAllSpend) * 100)) : 0;
     }
@@ -684,16 +783,24 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         ? `${priorYearStr}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
         : `${priorYearStr}-12-31`;
 
-      const priorYearSpendAgg = await this.prisma.transaction.aggregate({
+      const priorYearTxs = await this.prisma.transaction.findMany({
         where: {
           ...baseWhere,
           ...(categoryCondition ? { category: categoryCondition } : {}),
-          amount: { gt: 0 },
           date: { gte: priorYearStart, lte: priorYearEnd },
         },
-        _sum: { amount: true },
+        include: {
+          account: {
+            select: { id: true, type: true, subtype: true, name: true, officialName: true },
+          },
+        },
       });
-      const priorSpend = priorYearSpendAgg._sum.amount ?? 0;
+      let priorSpend = 0;
+      for (const tx of priorYearTxs) {
+        if (classifyCashflowTransaction(tx) === "outflow") {
+          priorSpend += Math.abs(tx.amount);
+        }
+      }
       if (priorSpend > 0) {
         yoyPaceChangePercent =
           cleanZero(Math.round(((outflow - priorSpend) / priorSpend) * 1000) / 10);
@@ -728,9 +835,10 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           ...comparisonWhere,
           date: { gte: minYearDate, lte: maxYearDate },
         },
-        select: {
-          amount: true,
-          date: true,
+        include: {
+          account: {
+            select: { id: true, type: true, subtype: true, name: true, officialName: true },
+          },
         },
       });
 
@@ -742,13 +850,16 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       }
 
       for (const tx of txsInTarget) {
+        const classification = classifyCashflowTransaction(tx);
+        if (classification === "excluded") continue;
+
         const yKey = tx.date.substring(0, 4);
         const entry = yearDataMap.get(yKey);
         if (entry) {
           entry.count++;
-          if (tx.amount > 0) {
-            entry.outSum += tx.amount;
-          } else if (tx.amount < 0) {
+          if (classification === "outflow") {
+            entry.outSum += Math.abs(tx.amount);
+          } else if (classification === "inflow") {
             entry.inSum += Math.abs(tx.amount);
           }
         }
@@ -794,9 +905,10 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           ...comparisonWhere,
           date: { gte: minTargetDate, lte: maxTargetDate },
         },
-        select: {
-          amount: true,
-          date: true,
+        include: {
+          account: {
+            select: { id: true, type: true, subtype: true, name: true, officialName: true },
+          },
         },
       });
 
@@ -808,13 +920,16 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       }
 
       for (const tx of txsInTarget) {
+        const classification = classifyCashflowTransaction(tx);
+        if (classification === "excluded") continue;
+
         const mKey = tx.date.substring(0, 7);
         const entry = monthDataMap.get(mKey);
         if (entry) {
           entry.count++;
-          if (tx.amount > 0) {
-            entry.outSum += tx.amount;
-          } else if (tx.amount < 0) {
+          if (classification === "outflow") {
+            entry.outSum += Math.abs(tx.amount);
+          } else if (classification === "inflow") {
             entry.inSum += Math.abs(tx.amount);
           }
         }
@@ -851,30 +966,23 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     let topInflows: CategoryBreakdownItem[] = [];
 
     if (isCategoryFiltered && activeCategories.length === 1 && filteredCategoryName) {
-      const subcatGroups = await this.prisma.transaction.groupBy({
-        by: ["categoryDetailed"],
-        where: {
-          ...periodWhere,
-          amount: { gt: 0 },
-        },
-        _sum: { amount: true },
-        _count: { _all: true },
-        orderBy: { _sum: { amount: "desc" } },
-      });
-
-      const subcategories: SubcategoryItem[] = subcatGroups.map((sg) => {
-        const amt = Math.round((sg._sum.amount ?? 0) * 100) / 100;
-        const subName = sg.categoryDetailed || "General";
-        const meta = getCategoryMeta(subName);
-        return {
-          name: subName,
-          amount: amt,
-          percentage: outflow > 0 ? Math.round((amt / outflow) * 100) : 0,
-          count: sg._count._all,
-          highLevelCategory: meta.highLevelCategory,
-          icon: meta.icon,
-        };
-      });
+      const catEntry = outCatMap.get(filteredCategoryName);
+      const subcategories: SubcategoryItem[] = catEntry
+        ? Array.from(catEntry.subcatMap.entries())
+            .map(([subName, subData]) => {
+              const amt = Math.round(subData.amount * 100) / 100;
+              const meta = getCategoryMeta(subName);
+              return {
+                name: subName,
+                amount: amt,
+                percentage: outflow > 0 ? Math.round((amt / outflow) * 100) : 0,
+                count: subData.count,
+                highLevelCategory: meta.highLevelCategory,
+                icon: meta.icon,
+              };
+            })
+            .sort((a, b) => b.amount - a.amount)
+        : [];
 
       const parentMeta = getCategoryMeta(filteredCategoryName);
       topOutflows = [
@@ -889,88 +997,52 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         },
       ];
     } else {
-      const [outGroups, inGroups] = await Promise.all([
-        this.prisma.transaction.groupBy({
-          by: ["category"],
-          where: { ...periodWhere, amount: { gt: 0 } },
-          _sum: { amount: true },
-          _count: { _all: true },
-          orderBy: { _sum: { amount: "desc" } },
-        }),
-        this.prisma.transaction.groupBy({
-          by: ["category"],
-          where: { ...periodWhere, amount: { lt: 0 } },
-          _sum: { amount: true },
-          _count: { _all: true },
-          orderBy: { _sum: { amount: "asc" } },
-        }),
-      ]);
+      topOutflows = Array.from(outCatMap.entries())
+        .map(([catName, data]) => {
+          const amt = Math.round(data.amount * 100) / 100;
+          const meta = getCategoryMeta(catName);
+          const subcategories: SubcategoryItem[] = Array.from(data.subcatMap.entries())
+            .map(([subName, subData]) => {
+              const subAmt = Math.round(subData.amount * 100) / 100;
+              const subMeta = getCategoryMeta(subName);
+              return {
+                name: subName,
+                amount: subAmt,
+                percentage: amt > 0 ? Math.round((subAmt / amt) * 100) : 0,
+                count: subData.count,
+                highLevelCategory: subMeta.highLevelCategory,
+                icon: subMeta.icon,
+              };
+            })
+            .sort((a, b) => b.amount - a.amount);
 
-      const topOutflowNames = outGroups
-        .slice(0, 8)
-        .map((og) => og.category || "Uncategorized");
+          return {
+            category: catName,
+            amount: amt,
+            percentage: outflow > 0 ? Math.round((amt / outflow) * 100) : 0,
+            count: data.count,
+            highLevelCategory: meta.highLevelCategory,
+            icon: meta.icon,
+            subcategories,
+          };
+        })
+        .sort((a, b) => b.amount - a.amount);
 
-      const detailedGroups = await this.prisma.transaction.groupBy({
-        by: ["category", "categoryDetailed"],
-        where: {
-          ...periodWhere,
-          amount: { gt: 0 },
-          category: { in: topOutflowNames },
-        },
-        _sum: { amount: true },
-        _count: { _all: true },
-        orderBy: { _sum: { amount: "desc" } },
-      });
-
-      const subcatMap = new Map<string, SubcategoryItem[]>();
-      for (const dg of detailedGroups) {
-        const catKey = dg.category || "Uncategorized";
-        if (!subcatMap.has(catKey)) subcatMap.set(catKey, []);
-        const catTotal =
-          outGroups.find((og) => (og.category || "Uncategorized") === catKey)?._sum.amount ??
-          1;
-        const amt = Math.round((dg._sum.amount ?? 0) * 100) / 100;
-        const subName = dg.categoryDetailed || "General";
-        const subMeta = getCategoryMeta(subName);
-        subcatMap.get(catKey)!.push({
-          name: subName,
-          amount: amt,
-          percentage: catTotal > 0 ? Math.round((amt / catTotal) * 100) : 0,
-          count: dg._count._all,
-          highLevelCategory: subMeta.highLevelCategory,
-          icon: subMeta.icon,
-        });
-      }
-
-      topOutflows = outGroups.map((og) => {
-        const catName = og.category || "Uncategorized";
-        const amt = Math.round((og._sum.amount ?? 0) * 100) / 100;
-        const meta = getCategoryMeta(catName);
-        return {
-          category: catName,
-          amount: amt,
-          percentage: outflow > 0 ? Math.round((amt / outflow) * 100) : 0,
-          count: og._count._all,
-          highLevelCategory: meta.highLevelCategory,
-          icon: meta.icon,
-          subcategories: subcatMap.get(catName) || [],
-        };
-      });
-
-      topInflows = inGroups.map((ig) => {
-        const catName = ig.category || "Income";
-        const amt = Math.round(Math.abs(ig._sum.amount ?? 0) * 100) / 100;
-        const meta = getCategoryMeta(catName);
-        return {
-          category: catName,
-          amount: amt,
-          percentage: inflow > 0 ? Math.round((amt / inflow) * 100) : 0,
-          count: ig._count._all,
-          highLevelCategory: meta.highLevelCategory,
-          icon: meta.icon,
-          subcategories: [],
-        };
-      });
+      topInflows = Array.from(inCatMap.entries())
+        .map(([catName, data]) => {
+          const amt = Math.round(data.amount * 100) / 100;
+          const meta = getCategoryMeta(catName);
+          return {
+            category: catName,
+            amount: amt,
+            percentage: inflow > 0 ? Math.round((amt / inflow) * 100) : 0,
+            count: data.count,
+            highLevelCategory: meta.highLevelCategory,
+            icon: meta.icon,
+            subcategories: [],
+          };
+        })
+        .sort((a, b) => b.amount - a.amount);
     }
 
     const categoriesMeta: Record<string, { highLevelCategory: string; icon: string }> = {};

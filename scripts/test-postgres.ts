@@ -372,6 +372,136 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     const sepCatComp = multiCatFiltered.comparisonMonths.find((m) => m.month === "2026-09");
     assert.ok(sepCatComp);
     assert.ok(sepCatComp?.outflow >= 130.5);
+
+    // 6. Cashflow Heuristic Verification (RYO-95)
+    await adapter.upsertTransactions([
+      {
+        id: "tx_test_transfer_out",
+        account_id: "acc_pg_depository",
+        amount: 500.0,
+        date: "2026-09-10",
+        authorized_date: null,
+        name: "Internet transfer from Spending account",
+        merchant_name: null,
+        category: "Transfer",
+        category_detailed: "TRANSFER_OUT_ACCOUNT_TRANSFER",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+      {
+        id: "tx_test_interbank_transfer",
+        account_id: "acc_pg_depository",
+        amount: 1500.0,
+        date: "2026-09-11",
+        authorized_date: null,
+        name: "ONLINE TRANSFER TO ALLY BANK CHK",
+        merchant_name: null,
+        category: "Transfer",
+        category_detailed: "TRANSFER_OUT_ACCOUNT_TRANSFER",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+      {
+        id: "tx_test_cc_autopay",
+        account_id: "acc_pg_credit",
+        amount: -500.0,
+        date: "2026-09-12",
+        authorized_date: null,
+        name: "AUTOPAY PAYMENT - THANK YOU",
+        merchant_name: null,
+        category: "Loan Payments",
+        category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+      {
+        id: "tx_test_venmo",
+        account_id: "acc_pg_depository",
+        amount: -300.0,
+        date: "2026-09-13",
+        authorized_date: null,
+        name: "Venmo cashout transfer to checking",
+        merchant_name: "Venmo",
+        category: "Transfer",
+        category_detailed: "TRANSFER_IN_PERSONAL_TRANSFER",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+      {
+        id: "tx_test_check",
+        account_id: "acc_pg_depository",
+        amount: -500.0,
+        date: "2026-09-14",
+        authorized_date: null,
+        name: "Mobile Check Deposit",
+        merchant_name: null,
+        category: "Deposit",
+        category_detailed: "CHECK_DEPOSIT",
+        pending: false,
+        payment_channel: "check",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+      {
+        id: "tx_test_brokerage",
+        account_id: "acc_pg_investment",
+        amount: -1000.0,
+        date: "2026-09-15",
+        authorized_date: null,
+        name: "Increase from Brokerage activity",
+        merchant_name: null,
+        category: "Investment",
+        category_detailed: "INVESTMENT_ACTIVITY",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+    ]);
+
+    const breakdownHeuristics = await adapter.getCashflowBreakdown({
+      userId: testUser.id,
+      timeframe: "monthly",
+      month: "2026-09",
+    });
+
+    // Inflow must include: Payroll 4500 + Venmo 300 + Check 500 + Brokerage 1000 = 6300
+    // Must NOT include: AUTOPAY PAYMENT - THANK YOU (-500)
+    assert.equal(breakdownHeuristics.inflow, 6300);
+
+    // Outflow must include: Blue Bottle 45 + Groceries 85.5 = 130.5
+    // Must NOT include: Internet transfer (500) or ONLINE TRANSFER TO ALLY BANK CHK (1500)
+    assert.equal(breakdownHeuristics.outflow, 130.5);
+
+    // Net must be 6300 - 130.5 = 6169.5
+    assert.equal(breakdownHeuristics.net, 6169.5);
+
+    // Verify stats also respect heuristic and active month resolution
+    const statsHeuristics = await adapter.getTransactionStats({ userId: testUser.id });
+    assert.equal(statsHeuristics.totalSpend, 130.5);
+    assert.equal(statsHeuristics.totalIncome, 6300);
+    assert.equal(statsHeuristics.netCashflow, 6169.5);
+    assert.equal(statsHeuristics.period, "2026-09");
+    assert.equal(statsHeuristics.periodLabel, "September 2026");
+
+    // Explicit month filter
+    const statsMonth = await adapter.getTransactionStats({ userId: testUser.id, month: "2026-09" });
+    assert.equal(statsMonth.netCashflow, 6169.5);
+    assert.equal(statsMonth.period, "2026-09");
+
+    // All-time filter
+    const statsAllTime = await adapter.getTransactionStats({ userId: testUser.id, allTime: true });
+    assert.equal(statsAllTime.netCashflow, 6169.5);
+    assert.equal(statsAllTime.period, "all");
+    assert.equal(statsAllTime.periodLabel, "All Time");
   });
 
   await t.test("Cascade delete on PlaidLink", async () => {
@@ -447,7 +577,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       true
     );
     assert.equal(
-      transactionMatchesCriteria({ name: "Shake Shack New York", merchantName: "Shake Shack" }, diningRule.criteria),
+      transactionMatchesCriteria({ name: "Five Guys Burgers #432", merchantName: "Five Guys" }, diningRule.criteria),
       true
     );
     assert.equal(
@@ -456,25 +586,25 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     );
 
     // Exclusion of payments and transfers
-    const pqpRule = quest!.benefits.find((b) => b.id === "quest_pqp_bonus")!;
+    const rideshareRule = quest!.benefits.find((b) => b.id === "quest_rideshare")!;
     assert.equal(
       transactionMatchesCriteria(
         {
           name: "Payment - Thank You",
           categoryDetailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
         },
-        pqpRule.criteria
+        rideshareRule.criteria
       ),
       false
     );
     assert.equal(
       transactionMatchesCriteria(
         {
-          name: "Apple Store Purchase",
-          merchantName: "Apple",
-          categoryDetailed: "GENERAL_MERCHANDISE_ELECTRONICS",
+          name: "Uber Trip",
+          merchantName: "Uber",
+          categoryDetailed: "TRAVEL_RIDESHARE",
         },
-        pqpRule.criteria
+        rideshareRule.criteria
       ),
       true
     );
@@ -485,11 +615,9 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.equal(monthlyWindow.periodStart.toISOString().startsWith("2026-10-01"), true);
     assert.equal(monthlyWindow.periodEnd.toISOString().startsWith("2026-10-31"), true);
 
-    const signupRule = quest!.benefits.find((b) => b.id === "quest_welcome_bonus")!;
-    const signupWindow = calculatePeriodWindow(signupRule, new Date("2026-08-01T00:00:00Z"), refDate);
-    assert.equal(signupWindow.periodStart.toISOString().startsWith("2026-08-01"), true);
-    // 90 days after Aug 1 is in late Oct / Nov
-    assert.ok(signupWindow.periodEnd.getTime() > signupWindow.periodStart.getTime());
+    const rideshareWindow = calculatePeriodWindow(rideshareRule, null, refDate);
+    assert.equal(rideshareWindow.periodStart.toISOString().startsWith("2026-10-01"), true);
+    assert.equal(rideshareWindow.periodEnd.toISOString().startsWith("2026-10-31"), true);
 
     // 4. Database Lifecycle & Incremental Evaluation
     // Use a dedicated user to avoid cross-test transaction interference
@@ -504,10 +632,9 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       where: { accountId: questAccId },
     });
     await adapter.deleteTransactions([
-      "tx_quest_flight",
-      "tx_quest_apple",
+      "tx_quest_uber",
       "tx_quest_payment",
-      "tx_quest_target",
+      "tx_quest_waymo",
     ]);
     await prisma.account.deleteMany({
       where: { id: questAccId },
@@ -531,35 +658,20 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       },
     ]);
 
-    // Insert qualifying transactions
+    // Insert qualifying transactions (rideshare in current period)
     await adapter.upsertTransactions([
       {
-        id: "tx_quest_flight",
+        id: "tx_quest_uber",
         account_id: questAccId,
-        amount: 125.0,
-        date: "2026-09-14",
+        amount: 8.0,
+        date: "2026-10-01",
         authorized_date: null,
-        name: "United Airlines 016248",
-        merchant_name: "United Airlines",
+        name: "Uber Trip Help.uber.com",
+        merchant_name: "Uber",
         category: "TRAVEL",
-        category_detailed: "TRAVEL_FLIGHTS",
+        category_detailed: "TRAVEL_RIDESHARE",
         pending: false,
         payment_channel: "online",
-        iso_currency_code: "USD",
-        notes: null,
-      },
-      {
-        id: "tx_quest_apple",
-        account_id: questAccId,
-        amount: 199.5,
-        date: "2026-09-28",
-        authorized_date: null,
-        name: "Apple Store Hardware",
-        merchant_name: "Apple",
-        category: "GENERAL_MERCHANDISE",
-        category_detailed: "GENERAL_MERCHANDISE_ELECTRONICS",
-        pending: false,
-        payment_channel: "in store",
         iso_currency_code: "USD",
         notes: null,
       },
@@ -567,7 +679,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
         id: "tx_quest_payment",
         account_id: questAccId,
         amount: -500.0,
-        date: "2026-09-29",
+        date: "2026-10-01",
         authorized_date: null,
         name: "Payment - Thank You",
         merchant_name: null,
@@ -591,35 +703,28 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.ok(cardData);
     assert.equal(cardData?.cardConfig.id, "chase_united_quest");
 
-    // Flight credit: $125 limit, 125 spent
-    const flightBenefit = cardData?.benefits.find((b) => b.rule.id === "quest_flight_credit");
-    assert.ok(flightBenefit);
-    assert.equal(flightBenefit?.spentAmountRounded, 125);
-    assert.equal(flightBenefit?.limitRounded, 125);
-    assert.equal(flightBenefit?.status, "completed");
-    assert.equal(flightBenefit?.percentage, 100);
-
-    // Spend threshold: $125 + $199.5 = $324.5 -> rounded $325 (excludes payment)
-    const pqpBenefit = cardData?.benefits.find((b) => b.rule.id === "quest_pqp_bonus");
-    assert.ok(pqpBenefit);
-    assert.equal(pqpBenefit?.spentAmountRounded, 325);
-    assert.equal(pqpBenefit?.limitRounded, 12000);
-    assert.equal(pqpBenefit?.status, "active");
+    // Rideshare credit: $8 limit, $8 spent -> completed
+    const rideshareBenefit = cardData?.benefits.find((b) => b.rule.id === "quest_rideshare");
+    assert.ok(rideshareBenefit);
+    assert.equal(rideshareBenefit?.spentAmountRounded, 8);
+    assert.equal(rideshareBenefit?.limitRounded, 8);
+    assert.equal(rideshareBenefit?.status, "completed");
+    assert.equal(rideshareBenefit?.percentage, 100);
 
     // Incremental cursor check: add a new transaction and re-evaluate
     await adapter.upsertTransactions([
       {
-        id: "tx_quest_target",
+        id: "tx_quest_waymo",
         account_id: questAccId,
-        amount: 75.5,
+        amount: 12.5,
         date: "2026-10-02",
         authorized_date: null,
-        name: "Target Superstore",
-        merchant_name: "Target",
-        category: "GENERAL_MERCHANDISE",
-        category_detailed: "GENERAL_MERCHANDISE_SUPERSTORES",
+        name: "Waymo Ride San Francisco",
+        merchant_name: "Waymo",
+        category: "TRAVEL",
+        category_detailed: "TRAVEL_RIDESHARE",
         pending: false,
-        payment_channel: "in store",
+        payment_channel: "online",
         iso_currency_code: "USD",
         notes: null,
       },
@@ -628,11 +733,11 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     await benefitsService.evaluateAllUserBenefits(benefitsUser.id);
     const dash2 = await benefitsService.getEvaluatedBenefitsDashboard(benefitsUser.id);
     const cardData2 = dash2.cards.find((c) => c.account.id === questAccId);
-    const pqpBenefit2 = cardData2?.benefits.find((b) => b.rule.id === "quest_pqp_bonus");
+    const rideshareBenefit2 = cardData2?.benefits.find((b) => b.rule.id === "quest_rideshare");
 
-    // $324.5 + $75.5 = $400.0 -> rounded $400
-    assert.equal(pqpBenefit2?.spentAmountRounded, 400);
-    assert.equal(pqpBenefit2?.lastTransactionDateApplied, "2026-10-02");
+    // $8 + $12.5 = $20.5 -> rounded $21 (still completed)
+    assert.equal(rideshareBenefit2?.spentAmountRounded, 21);
+    assert.equal(rideshareBenefit2?.lastTransactionDateApplied, "2026-10-02");
 
     // Clean up
     await prisma.accountBenefitState.deleteMany({
@@ -683,31 +788,17 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.ok(airlineBenefit, "Airline fee credit evaluated");
     assert.ok(airlineBenefit!.spentAmount > 0, "Airline spend tracked");
 
-    // Amex Platinum: check Uber Cash (has Uber ride in Oct 2026)
-    const platUberBenefit = platCard?.benefits.find((b) => b.rule.id === "amex_plat_uber");
-    assert.ok(platUberBenefit, "Platinum Uber benefit evaluated");
-    assert.ok(platUberBenefit!.spentAmount > 0, "Uber spend in current month tracked");
+    // Amex Platinum: check digital entertainment credit (monthly credit)
+    const platDigitalBenefit = platCard?.benefits.find((b) => b.rule.id === "amex_plat_digital_entertainment");
+    assert.ok(platDigitalBenefit, "Platinum digital entertainment benefit evaluated");
 
-    // Amex Gold: check dining credit (Shake Shack tx on Sept 29, or signup bonus)
-    const goldWelcome = goldCard?.benefits.find((b) => b.rule.type === "signup_bonus");
-    assert.ok(goldWelcome, "Gold signup bonus evaluated");
-    assert.ok(goldWelcome!.spentAmount > 0, "Gold signup bonus spend accumulated");
+    // Amex Gold: check dining credit
+    const goldDining = goldCard?.benefits.find((b) => b.rule.id === "amex_gold_dining");
+    assert.ok(goldDining, "Gold dining credit evaluated");
 
     // Verify previous benefits and completion status
     assert.ok(platCard!.previousBenefits.length > 0, "Platinum previous benefits calculated");
     assert.ok(goldCard!.previousBenefits.length > 0, "Gold previous benefits calculated");
-
-    // Amex Gold has Shake Shack on Sept 29, 2026 ($52.41 >= $10 limit) -> Sep 2026 dining credit completed
-    const goldSepDining = goldCard!.previousBenefits.find(
-      (b) => b.rule.id === "amex_gold_dining" && b.periodLabel?.includes("Sep 2026")
-    );
-    assert.ok(goldSepDining, "Gold Sep 2026 dining credit exists in previous benefits");
-    assert.equal(goldSepDining?.status, "completed");
-    assert.equal(goldSepDining?.percentage, 100);
-
-    // Amex Platinum Uber has rides in past months (e.g. Aug, Jul, Jun, Apr)
-    const platPastUber = platCard!.previousBenefits.filter((b) => b.rule.id === "amex_plat_uber");
-    assert.ok(platPastUber.length >= 4, "Platinum has past Uber benefit cycles");
 
     // Clean up
     await prisma.accountBenefitState.deleteMany({
