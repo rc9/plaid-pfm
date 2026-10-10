@@ -9,6 +9,7 @@ import {
   Account,
   Transaction,
   TransactionFilters,
+  TransactionStatsFilters,
   FinancialStats,
   CategorySummary,
   AccountSummary,
@@ -330,7 +331,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
   }
 
   async getTransactionStats(
-    filters: { userId: string; accountId?: string; accountType?: string; startDate?: string; endDate?: string }
+    filters: TransactionStatsFilters
   ): Promise<FinancialStats> {
     await this.init();
 
@@ -348,10 +349,51 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       where.accountId = filters.accountId;
     }
 
-    if (filters.startDate || filters.endDate) {
+    let period: string | undefined;
+    let periodLabel: string | undefined;
+
+    if (filters.allTime) {
+      period = "all";
+      periodLabel = "All Time";
+    } else if (filters.startDate || filters.endDate) {
       where.date = {};
       if (filters.startDate) where.date.gte = filters.startDate;
       if (filters.endDate) where.date.lte = filters.endDate;
+      period = filters.startDate ? filters.startDate.substring(0, 7) : undefined;
+    } else {
+      const now = new Date();
+      const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+
+      let targetMonth = filters.month;
+      if (!targetMonth) {
+        const latestTx = await this.prisma.transaction.findFirst({
+          where: { account: { userId: filters.userId } },
+          select: { date: true },
+          orderBy: { date: "desc" },
+        });
+        targetMonth =
+          latestTx?.date && latestTx.date.length >= 7
+            ? latestTx.date.substring(0, 7)
+            : currentMonthStr;
+      }
+
+      where.date = {
+        gte: `${targetMonth}-01`,
+        lte: `${targetMonth}-31`,
+      };
+      period = targetMonth;
+    }
+
+    if (period && period !== "all") {
+      const monthNames = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+      ];
+      const [yStr, mStr] = period.split("-");
+      const mNum = parseInt(mStr, 10);
+      if (mNum >= 1 && mNum <= 12) {
+        periodLabel = `${monthNames[mNum - 1]} ${yStr}`;
+      }
     }
 
     const transactions = await this.prisma.transaction.findMany({
@@ -467,6 +509,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       totalSpend,
       totalIncome,
       netCashflow: totalIncome - totalSpend,
+      period,
+      periodLabel,
       categories,
       accounts: accountSummaries,
     };

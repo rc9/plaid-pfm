@@ -26,6 +26,10 @@ export const DEFAULT_TRANSACTION_FILTERS: TransactionFilterState = {
 export function buildStatsQueryParams(params: {
   accountId?: string;
   accountType?: string;
+  month?: string;
+  startDate?: string;
+  endDate?: string;
+  allTime?: boolean;
 }): URLSearchParams {
   const searchParams = new URLSearchParams();
   if (params.accountId && params.accountId !== "all") {
@@ -33,6 +37,18 @@ export function buildStatsQueryParams(params: {
   }
   if (params.accountType && params.accountType !== "all") {
     searchParams.set("accountType", params.accountType);
+  }
+  if (params.month) {
+    searchParams.set("month", params.month);
+  }
+  if (params.startDate) {
+    searchParams.set("startDate", params.startDate);
+  }
+  if (params.endDate) {
+    searchParams.set("endDate", params.endDate);
+  }
+  if (params.allTime) {
+    searchParams.set("allTime", "true");
   }
   return searchParams;
 }

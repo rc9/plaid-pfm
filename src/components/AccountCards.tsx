@@ -62,7 +62,16 @@ export function AccountCards({
   else if (selectedAccountType === "loan") displayedAccounts = loanAccounts;
 
   // Category totals
-  const totalBalanceForTab = displayedAccounts.reduce((sum, a) => sum + (a.current_balance || 0), 0);
+  const totalBalanceForTab = displayedAccounts.reduce((sum, a) => {
+    if (selectedAccountType === "all") {
+      const type = (a.type || "").toLowerCase();
+      if (type === "credit" || type === "loan") {
+        return sum - (a.current_balance || 0);
+      }
+      return sum + (a.current_balance || 0);
+    }
+    return sum + (a.current_balance || 0);
+  }, 0);
 
   // Tabs metadata
   const tabs: {
@@ -200,7 +209,7 @@ export function AccountCards({
             </div>
             <div className="text-[10px] text-white/50 font-medium">
               {selectedAccountType === "all"
-                ? "Total Portfolio"
+                ? "Net Portfolio"
                 : selectedAccountType === "credit" || selectedAccountType === "loan"
                 ? "Total Debt Balance"
                 : "Total Assets Balance"}

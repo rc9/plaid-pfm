@@ -86,7 +86,7 @@ const BROKERAGE_INCREASE_PATTERN =
   /\b(?:increase\s+from\s+brokerage(?:\s+activity)?|brokerage\s+activity)\b/i;
 
 const DIVIDEND_INTEREST_PATTERN =
-  /\b(?:dividend|interest\s+(?:earned|income|payment)|yield|cash\s+sweep|capital\s+gain|securities\s+margin|distribution)\b/i;
+  /\b(?:dividend|interest(?:\s+(?:earned|income|payment))?|yield|cash\s+sweep|capital\s+gain|securities\s+margin|distribution)\b/i;
 
 export function isBrokerageOrInvestmentActivity(tx: CashflowTransactionLike): boolean {
   const name = tx.name || "";
