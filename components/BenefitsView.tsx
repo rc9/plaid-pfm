@@ -23,7 +23,14 @@ import {
   Ticket,
   ArrowUpRight,
 } from "lucide-react";
-import { BenefitsDashboardData, EvaluatedCardBenefits, EvaluatedBenefit } from "@/lib/benefits/types";
+import {
+  BenefitsDashboardData,
+  EvaluatedCardBenefits,
+  EvaluatedBenefit,
+  BenefitTypeFilter,
+  BenefitStatusFilter,
+} from "@/lib/benefits/types";
+import { filterCardBenefits, computeBenefitStatusCounts } from "@/lib/benefits/filters";
 import { formatWholeDollar } from "@/lib/format";
 import { getAccountDisplayName } from "@/lib/dashboard-helpers";
 import { TabHeader } from "./TabHeader";
@@ -115,9 +122,8 @@ export function BenefitsView({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedCardId, setSelectedCardId] = useState<string>("all");
-  const [benefitTypeFilter, setBenefitTypeFilter] = useState<
-    "all" | "credit" | "spend_threshold" | "signup_bonus" | "previous"
-  >("all");
+  const [benefitTypeFilter, setBenefitTypeFilter] = useState<BenefitTypeFilter>("all");
+  const [benefitStatusFilter, setBenefitStatusFilter] = useState<BenefitStatusFilter>("all");
   const [inspectingBenefit, setInspectingBenefit] = useState<{
     benefit: EvaluatedBenefit;
     cardName: string;
@@ -156,34 +162,31 @@ export function BenefitsView({
     return () => window.removeEventListener("app:sync-complete", handleSyncComplete);
   }, [fetchBenefits]);
 
-  // Filter cards by card selector
-  const filteredCards = useMemo(() => {
-    if (!data) return [];
-    if (selectedCardId === "all") return data.cards;
-    return data.cards.filter((c) => c.account.id === selectedCardId);
-  }, [data, selectedCardId]);
-
   const isPrevious = benefitTypeFilter === "previous";
 
-  // Filter cards to only those that have benefits matching the active benefit type filter
-  const cardsWithMatchingBenefits = useMemo(() => {
-    return filteredCards
-      .map((card) => {
-        const cardBenefits = isPrevious
-          ? card.previousBenefits || []
-          : card.benefits.filter((b) => {
-              if (benefitTypeFilter === "all") return true;
-              return b.rule.type === benefitTypeFilter;
-            });
-        return {
-          card,
-          benefits: cardBenefits,
-        };
-      })
-      .filter((item) => item.benefits.length > 0);
-  }, [filteredCards, isPrevious, benefitTypeFilter]);
+  // Dynamic status counts for toggle badges
+  const statusCounts = useMemo(() => {
+    if (!data) return { all: 0, active: 0, completed: 0, expired: 0 };
+    return computeBenefitStatusCounts({
+      cards: data.cards,
+      selectedCardId,
+      benefitTypeFilter,
+    });
+  }, [data, selectedCardId, benefitTypeFilter]);
 
-  const hasActiveFilters = selectedCardId !== "all" || benefitTypeFilter !== "all";
+  // Filter cards to only those that have benefits matching the active card, type, and status filters
+  const cardsWithMatchingBenefits = useMemo(() => {
+    if (!data) return [];
+    return filterCardBenefits({
+      cards: data.cards,
+      selectedCardId,
+      benefitTypeFilter,
+      benefitStatusFilter,
+    });
+  }, [data, selectedCardId, benefitTypeFilter, benefitStatusFilter]);
+
+  const hasActiveFilters =
+    selectedCardId !== "all" || benefitTypeFilter !== "all" || benefitStatusFilter !== "all";
 
   const emptyMessage = useMemo(() => {
     const selectedCard =
@@ -192,6 +195,21 @@ export function BenefitsView({
       ? selectedCard.cardConfig.shortName || getAccountDisplayName(selectedCard.account) || selectedCard.cardConfig.name
       : "your cards";
 
+    if (benefitStatusFilter === "completed") {
+      return selectedCard
+        ? `No maxed benefits found for ${cardName} yet.`
+        : "No maxed benefits found across your cards yet.";
+    }
+    if (benefitStatusFilter === "expired") {
+      return selectedCard
+        ? `No expired benefits found for ${cardName}.`
+        : "No expired benefits found across your cards.";
+    }
+    if (benefitStatusFilter === "active") {
+      return selectedCard
+        ? `No active benefits currently in progress for ${cardName}.`
+        : "No active benefits currently in progress across your cards.";
+    }
     if (benefitTypeFilter === "previous") {
       return selectedCard
         ? `No previous benefit cycles recorded for ${cardName} yet.`
@@ -215,21 +233,27 @@ export function BenefitsView({
     return selectedCard
       ? `No benefits found for ${cardName}.`
       : "No benefits match your current filter selection.";
-  }, [benefitTypeFilter, selectedCardId, data]);
+  }, [benefitStatusFilter, benefitTypeFilter, selectedCardId, data]);
 
-  // Extract all signup bonuses to spotlight at the top
+  // Extract all signup bonuses to spotlight at the top (respecting active card, type, and status filters)
   const allSignupBonuses = useMemo(() => {
     if (!data) return [];
+    if (benefitTypeFilter !== "all" && benefitTypeFilter !== "signup_bonus") return [];
+    if (benefitStatusFilter === "expired") return [];
+
     const bonuses: { card: EvaluatedCardBenefits; benefit: EvaluatedBenefit }[] = [];
     for (const card of data.cards) {
+      if (selectedCardId !== "all" && card.account.id !== selectedCardId) continue;
       for (const b of card.benefits) {
         if (b.rule.type === "signup_bonus" && b.status !== "expired") {
+          if (benefitStatusFilter === "completed" && b.status !== "completed") continue;
+          if (benefitStatusFilter === "active" && b.status !== "active") continue;
           bonuses.push({ card, benefit: b });
         }
       }
     }
     return bonuses;
-  }, [data]);
+  }, [data, selectedCardId, benefitTypeFilter, benefitStatusFilter]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300 pb-12">
@@ -317,9 +341,18 @@ export function BenefitsView({
 
             {/* Bottom KPI Badges: Fits all 3 (perks, expiring, benefits) on mobile and desktop */}
             <div className="grid grid-cols-3 gap-1.5 sm:gap-3 pt-2.5 border-t border-white/5 text-[11px] sm:text-xs">
-              <div
-                className="flex items-center gap-1.5 sm:gap-2 text-slate-300 min-w-0"
-                title={`${data.completedPerksCount} perks maxed`}
+              <button
+                type="button"
+                onClick={() =>
+                  setBenefitStatusFilter((prev) => (prev === "completed" ? "all" : "completed"))
+                }
+                className={`flex items-center gap-1.5 sm:gap-2 min-w-0 p-1.5 rounded-xl transition-all cursor-pointer text-left ${
+                  benefitStatusFilter === "completed"
+                    ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40"
+                    : "text-slate-300 hover:text-white hover:bg-white/5"
+                }`}
+                title="Filter to maxed perks"
+                aria-pressed={benefitStatusFilter === "completed"}
               >
                 <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" />
                 <span className="truncate">
@@ -327,9 +360,9 @@ export function BenefitsView({
                   <span className="hidden sm:inline">perks maxed</span>
                   <span className="sm:hidden">maxed</span>
                 </span>
-              </div>
+              </button>
               <div
-                className="flex items-center gap-1.5 sm:gap-2 text-slate-300 min-w-0"
+                className="flex items-center gap-1.5 sm:gap-2 text-slate-300 min-w-0 p-1.5"
                 title={`${data.expiringThisMonthCount} perks expiring soon`}
               >
                 <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />
@@ -339,9 +372,18 @@ export function BenefitsView({
                   <span className="sm:hidden">expiring</span>
                 </span>
               </div>
-              <div
-                className="flex items-center gap-1.5 sm:gap-2 text-slate-300 min-w-0"
-                title={`${data.activePerksCount} ongoing benefits`}
+              <button
+                type="button"
+                onClick={() =>
+                  setBenefitStatusFilter((prev) => (prev === "active" ? "all" : "active"))
+                }
+                className={`flex items-center gap-1.5 sm:gap-2 min-w-0 p-1.5 rounded-xl transition-all cursor-pointer text-left ${
+                  benefitStatusFilter === "active"
+                    ? "bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-500/40"
+                    : "text-slate-300 hover:text-white hover:bg-white/5"
+                }`}
+                title="Filter to active benefits"
+                aria-pressed={benefitStatusFilter === "active"}
               >
                 <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-400 shrink-0" />
                 <span className="truncate">
@@ -349,7 +391,7 @@ export function BenefitsView({
                   <span className="hidden sm:inline">ongoing benefits</span>
                   <span className="sm:hidden">benefits</span>
                 </span>
-              </div>
+              </button>
             </div>
           </div>
 
@@ -494,8 +536,8 @@ export function BenefitsView({
             </div>
           )}
 
-          {/* 3. Filters Bar: Card Pills & Benefit Type Switcher */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+          {/* 3. Filters Bar: Card Pills, Status Filter & Benefit Type Switcher */}
+          <div className="space-y-2.5 pt-2">
             {/* Card selector pills */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
               <button
@@ -524,23 +566,50 @@ export function BenefitsView({
               ))}
             </div>
 
-            {/* Benefit type toggle */}
-            <div className="self-start sm:self-auto overflow-x-auto no-scrollbar max-w-full">
-              <SlidingToggle
-                value={benefitTypeFilter}
-                onChange={(val) => setBenefitTypeFilter(val as any)}
-                options={[
-                  { id: "all", label: "All" },
-                  { id: "credit", label: "Credits" },
-                  { id: "spend_threshold", label: "Thresholds" },
-                  { id: "signup_bonus", label: "Signups" },
-                  { id: "previous", label: "Previous" },
-                ]}
-                size="sm"
-                shape="rounded"
-                activeColor="cyan"
-                aria-label="Filter by benefit type"
-              />
+            {/* Status toggle & Benefit type toggle */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              {/* Status filter toggle */}
+              <div className="self-start sm:self-auto overflow-x-auto no-scrollbar max-w-full">
+                <SlidingToggle
+                  value={benefitStatusFilter}
+                  onChange={(val) => setBenefitStatusFilter(val as any)}
+                  options={[
+                    { id: "all", label: "All" },
+                    { id: "active", label: "Active", count: statusCounts.active },
+                    { id: "completed", label: "Maxed", count: statusCounts.completed },
+                    { id: "expired", label: "Expired", count: statusCounts.expired },
+                  ]}
+                  size="sm"
+                  shape="rounded"
+                  activeColor={
+                    benefitStatusFilter === "completed"
+                      ? "emerald"
+                      : benefitStatusFilter === "expired"
+                      ? "pink"
+                      : "cyan"
+                  }
+                  aria-label="Filter by benefit completion status"
+                />
+              </div>
+
+              {/* Benefit type toggle */}
+              <div className="self-start sm:self-auto overflow-x-auto no-scrollbar max-w-full">
+                <SlidingToggle
+                  value={benefitTypeFilter}
+                  onChange={(val) => setBenefitTypeFilter(val as any)}
+                  options={[
+                    { id: "all", label: "All Perks" },
+                    { id: "credit", label: "Credits" },
+                    { id: "spend_threshold", label: "Thresholds" },
+                    { id: "signup_bonus", label: "Signups" },
+                    { id: "previous", label: "Previous" },
+                  ]}
+                  size="sm"
+                  shape="rounded"
+                  activeColor="cyan"
+                  aria-label="Filter by benefit type"
+                />
+              </div>
             </div>
           </div>
 
@@ -562,6 +631,7 @@ export function BenefitsView({
                     onClick={() => {
                       setSelectedCardId("all");
                       setBenefitTypeFilter("all");
+                      setBenefitStatusFilter("all");
                     }}
                     className="px-4 py-2 rounded-xl bg-cyan-500/20 text-cyan-300 text-xs font-semibold hover:bg-cyan-500/30 transition-all cursor-pointer"
                   >
@@ -571,15 +641,18 @@ export function BenefitsView({
               </div>
             ) : (
               cardsWithMatchingBenefits.map(({ card, benefits: cardBenefits }) => {
-                const totalCardRealized = isPrevious
-                  ? cardBenefits.reduce((sum, b) => sum + Math.min(b.spentAmountRounded, b.limitRounded), 0)
+                const isFiltered =
+                  isPrevious || benefitTypeFilter !== "all" || benefitStatusFilter !== "all";
+                const totalCardRealized = isFiltered
+                  ? cardBenefits.reduce(
+                      (sum, b) => sum + Math.min(b.spentAmountRounded, b.limitRounded),
+                      0
+                    )
                   : card.totalRealizedRounded;
-                const totalCardLimit = isPrevious
+                const totalCardLimit = isFiltered
                   ? cardBenefits.reduce((sum, b) => sum + b.limitRounded, 0)
                   : card.totalLimitRounded;
-                const completedCyclesCount = isPrevious
-                  ? cardBenefits.filter((b) => b.status === "completed").length
-                  : 0;
+                const maxedCount = cardBenefits.filter((b) => b.status === "completed").length;
 
                 return (
                   <div key={card.account.id} className="rounded-2xl glass-card border border-white/10 p-5 space-y-4">
@@ -614,8 +687,8 @@ export function BenefitsView({
                         +{formatWholeDollar(totalCardRealized)} / {formatWholeDollar(totalCardLimit)}
                       </div>
                       <div className="text-[10px] text-slate-400">
-                        {isPrevious ? (
-                          `${completedCyclesCount} / ${cardBenefits.length} maxed`
+                        {cardBenefits.length > 0 ? (
+                          `${maxedCount} / ${cardBenefits.length} maxed`
                         ) : (
                           <span className="invisible select-none" aria-hidden="true">
                             &nbsp;
@@ -775,7 +848,7 @@ export function BenefitsView({
                         {/* Footer */}
                         <div className="flex items-center justify-between text-[11px] text-slate-400 mt-3 pt-2 border-t border-white/5">
                           <span className="truncate max-w-[130px] sm:max-w-[160px] text-[10px]">
-                            {isPrevious
+                            {isPrevious || isExpired
                               ? `Ended ${new Date(benefit.periodEnd).toLocaleDateString("en-US", {
                                   month: "short",
                                   day: "numeric",
