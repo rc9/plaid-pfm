@@ -5,6 +5,7 @@ import { Account, FinancialStats } from "@/lib/db/types";
 import { NetWorthHero } from "@/components/NetWorthHero";
 import { AccountCards, AccountTypeFilter } from "@/components/AccountCards";
 import { OverviewMetrics } from "@/components/OverviewMetrics";
+import { CashflowSankey } from "@/components/CashflowSankey";
 
 export interface OverviewViewProps {
   stats: FinancialStats | null;
@@ -58,6 +59,11 @@ export function OverviewView({
           onClearAccountFilter={() => onSelectAccount("all")}
           onResetAllFilters={onResetAllFilters}
         />
+      </section>
+
+      {/* 4. Cashflow Summary Sankey Diagram Visualization */}
+      <section>
+        <CashflowSankey stats={stats} loading={loadingStats} />
       </section>
     </>
   );

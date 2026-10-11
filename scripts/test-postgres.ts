@@ -258,6 +258,13 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.equal(groceryCat?.icon, "food");
     assert.equal(groceryCat?.highLevelCategory, "Food & Dining");
 
+    // Income categories
+    assert.ok(stats.incomeCategories);
+    assert.ok(stats.incomeCategories.length >= 1);
+    const incomeCat = stats.incomeCategories.find((c) => c.category === "Income" || c.category === "Payroll");
+    assert.ok(incomeCat);
+    assert.ok(incomeCat.amount > 0);
+
     // Account summaries
     assert.ok(stats.accounts.length >= 3);
   });
