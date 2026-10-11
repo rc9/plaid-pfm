@@ -880,6 +880,25 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
 
         // Historical cycles evaluated
         assert.ok(diamondCard.previousBenefits.length > 0, "Previous benefit cycles evaluated");
+
+        // Expiring soon filtering down matches count displayed
+        const { filterCardBenefits, computeBenefitStatusCounts } = await import("../lib/benefits/filters");
+        const expiringCounts = computeBenefitStatusCounts({
+          cards: dash.cards,
+          selectedCardId: "all",
+          benefitTypeFilter: "all",
+        });
+        assert.equal(expiringCounts.expiring, dash.expiringThisMonthCount, "expiring count matches expiringThisMonthCount");
+
+        const filteredExpiring = filterCardBenefits({
+          cards: dash.cards,
+          selectedCardId: "all",
+          benefitTypeFilter: "all",
+          benefitStatusFilter: "expiring",
+        });
+        const totalExpiringPerks = filteredExpiring.reduce((sum, c) => sum + c.benefits.length, 0);
+        assert.equal(totalExpiringPerks, dash.expiringThisMonthCount, "filtered expiring perks count matches displayed count");
+        assert.equal(totalExpiringPerks, 2, "exactly 2 active monthly benefits expiring within 30 days");
       }
     }
   });

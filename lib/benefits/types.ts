@@ -4,7 +4,7 @@ export type BenefitType = 'credit' | 'spend_threshold' | 'signup_bonus';
 
 export type BenefitTypeFilter = 'all' | 'credit' | 'spend_threshold' | 'signup_bonus' | 'previous';
 
-export type BenefitStatusFilter = 'all' | 'active' | 'completed' | 'expired';
+export type BenefitStatusFilter = 'all' | 'active' | 'completed' | 'expiring' | 'expired';
 
 export interface BenefitCriteria {
   /** Array of substrings to match against Plaid transaction merchantName or name (case-insensitive) */

@@ -7,7 +7,7 @@ export interface SlidingToggleOption<T extends string = string> {
   label: string;
   icon?: React.ComponentType<{ className?: string }>;
   count?: number | string;
-  activeColor?: "cyan" | "pink" | "emerald" | "default";
+  activeColor?: "cyan" | "pink" | "emerald" | "amber" | "default";
 }
 
 export interface SlidingToggleProps<T extends string = string> {
@@ -17,7 +17,7 @@ export interface SlidingToggleProps<T extends string = string> {
   fullWidth?: boolean;
   size?: "sm" | "md" | "lg";
   shape?: "pill" | "rounded";
-  activeColor?: "cyan" | "pink" | "emerald" | "default";
+  activeColor?: "cyan" | "pink" | "emerald" | "amber" | "default";
   className?: string;
   activePillClassName?: string;
   buttonClassName?: string;
@@ -120,6 +120,7 @@ export function SlidingToggle<T extends string = string>({
     cyan: "bg-[#262b48] border-cyan-400/40 text-cyan-300 shadow-md shadow-cyan-950/40",
     pink: "bg-[#262b48] border-pink-400/40 text-pink-300 shadow-md shadow-pink-950/40",
     emerald: "bg-[#262b48] border-emerald-400/40 text-emerald-300 shadow-md shadow-emerald-950/40",
+    amber: "bg-[#262b48] border-amber-400/40 text-amber-300 shadow-md shadow-amber-950/40",
     default: "bg-white/15 border-white/25 text-white shadow-md",
   }[resolvedColor];
 
@@ -127,6 +128,7 @@ export function SlidingToggle<T extends string = string>({
     cyan: "text-cyan-300 font-bold",
     pink: "text-pink-300 font-bold",
     emerald: "text-emerald-300 font-bold",
+    amber: "text-amber-300 font-bold",
     default: "text-white font-bold",
   }[resolvedColor];
 

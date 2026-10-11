@@ -87,6 +87,7 @@ function createMockCard(id: string, name: string): EvaluatedCardBenefits {
         remainingAmountRounded: 7500,
         percentage: 25,
         status: "active",
+        daysRemaining: 75,
       }),
     ],
     previousBenefits: [
@@ -174,6 +175,27 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
     assert.equal(results.length, 2);
     assert.equal(results[0].benefits.length, 2);
     assert.ok(results[0].benefits.every((b) => b.status === "active"));
+  });
+
+  await t.test("statusFilter = 'expiring': returns only active benefits expiring soon (daysRemaining <= 30)", () => {
+    const results = filterCardBenefits({
+      cards,
+      selectedCardId: "all",
+      benefitTypeFilter: "all",
+      benefitStatusFilter: "expiring",
+    });
+
+    // 2 cards, each with 1 expiring benefit (Rideshare Credit with 21d left; spend milestone with 75d left is excluded)
+    assert.equal(results.length, 2);
+    assert.equal(results[0].benefits.length, 1);
+    assert.equal(results[0].benefits[0].rule.name, "Rideshare Credit");
+    assert.equal(results[0].benefits[0].status, "active");
+    assert.ok(results[0].benefits[0].daysRemaining <= 30);
+
+    assert.equal(results[1].benefits.length, 1);
+    assert.equal(results[1].benefits[0].rule.name, "Rideshare Credit");
+    assert.equal(results[1].benefits[0].status, "active");
+    assert.ok(results[1].benefits[0].daysRemaining <= 30);
   });
 
   await t.test("statusFilter = 'expired': returns expired perks across current and historical cycles", () => {
@@ -265,6 +287,7 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
 
     assert.equal(counts.active, 4);
     assert.equal(counts.completed, 2);
+    assert.equal(counts.expiring, 2); // 1 per card (rideshare with 21d remaining)
     assert.equal(counts.expired, 2);
     assert.equal(counts.all, 8);
 
@@ -277,6 +300,7 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
 
     assert.equal(cardCounts.active, 2);
     assert.equal(cardCounts.completed, 1);
+    assert.equal(cardCounts.expiring, 1);
     assert.equal(cardCounts.expired, 1);
     assert.equal(cardCounts.all, 4);
 
@@ -289,6 +313,7 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
 
     assert.equal(creditCounts.active, 2); // 1 per card (rideshare)
     assert.equal(creditCounts.completed, 2); // 1 per card (dining)
+    assert.equal(creditCounts.expiring, 2); // 1 per card (rideshare)
     assert.equal(creditCounts.expired, 2); // 1 per card (prev missed dining)
   });
 });

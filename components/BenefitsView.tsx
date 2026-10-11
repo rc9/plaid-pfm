@@ -166,7 +166,7 @@ export function BenefitsView({
 
   // Dynamic status counts for toggle badges
   const statusCounts = useMemo(() => {
-    if (!data) return { all: 0, active: 0, completed: 0, expired: 0 };
+    if (!data) return { all: 0, active: 0, completed: 0, expiring: 0, expired: 0 };
     return computeBenefitStatusCounts({
       cards: data.cards,
       selectedCardId,
@@ -199,6 +199,11 @@ export function BenefitsView({
       return selectedCard
         ? `No maxed benefits found for ${cardName} yet.`
         : "No maxed benefits found across your cards yet.";
+    }
+    if (benefitStatusFilter === "expiring") {
+      return selectedCard
+        ? `No benefits expiring soon for ${cardName}.`
+        : "No benefits expiring soon across your cards.";
     }
     if (benefitStatusFilter === "expired") {
       return selectedCard
@@ -248,6 +253,7 @@ export function BenefitsView({
         if (b.rule.type === "signup_bonus" && b.status !== "expired") {
           if (benefitStatusFilter === "completed" && b.status !== "completed") continue;
           if (benefitStatusFilter === "active" && b.status !== "active") continue;
+          if (benefitStatusFilter === "expiring" && (b.status !== "active" || b.daysRemaining > 30)) continue;
           bonuses.push({ card, benefit: b });
         }
       }
@@ -356,22 +362,31 @@ export function BenefitsView({
               >
                 <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" />
                 <span className="truncate">
-                  <strong className="text-white">{data.completedPerksCount}</strong>{" "}
+                  <strong className="text-white">{statusCounts.completed}</strong>{" "}
                   <span className="hidden sm:inline">perks maxed</span>
                   <span className="sm:hidden">maxed</span>
                 </span>
               </button>
-              <div
-                className="flex items-center gap-1.5 sm:gap-2 text-slate-300 min-w-0 p-1.5"
-                title={`${data.expiringThisMonthCount} perks expiring soon`}
+              <button
+                type="button"
+                onClick={() =>
+                  setBenefitStatusFilter((prev) => (prev === "expiring" ? "all" : "expiring"))
+                }
+                className={`flex items-center gap-1.5 sm:gap-2 min-w-0 p-1.5 rounded-xl transition-all cursor-pointer text-left ${
+                  benefitStatusFilter === "expiring"
+                    ? "bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40"
+                    : "text-slate-300 hover:text-white hover:bg-white/5"
+                }`}
+                title="Filter to expiring benefits"
+                aria-pressed={benefitStatusFilter === "expiring"}
               >
                 <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />
                 <span className="truncate">
-                  <strong className="text-amber-300">{data.expiringThisMonthCount}</strong>{" "}
+                  <strong className="text-amber-300">{statusCounts.expiring}</strong>{" "}
                   <span className="hidden sm:inline">expiring soon</span>
                   <span className="sm:hidden">expiring</span>
                 </span>
-              </div>
+              </button>
               <button
                 type="button"
                 onClick={() =>
@@ -387,7 +402,7 @@ export function BenefitsView({
               >
                 <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-400 shrink-0" />
                 <span className="truncate">
-                  <strong className="text-white">{data.activePerksCount}</strong>{" "}
+                  <strong className="text-white">{statusCounts.active}</strong>{" "}
                   <span className="hidden sm:inline">ongoing benefits</span>
                   <span className="sm:hidden">benefits</span>
                 </span>
@@ -577,6 +592,7 @@ export function BenefitsView({
                     { id: "all", label: "All" },
                     { id: "active", label: "Active", count: statusCounts.active },
                     { id: "completed", label: "Maxed", count: statusCounts.completed },
+                    { id: "expiring", label: "Expiring", count: statusCounts.expiring },
                     { id: "expired", label: "Expired", count: statusCounts.expired },
                   ]}
                   size="sm"
@@ -584,6 +600,8 @@ export function BenefitsView({
                   activeColor={
                     benefitStatusFilter === "completed"
                       ? "emerald"
+                      : benefitStatusFilter === "expiring"
+                      ? "amber"
                       : benefitStatusFilter === "expired"
                       ? "pink"
                       : "cyan"
@@ -688,7 +706,15 @@ export function BenefitsView({
                       </div>
                       <div className="text-[10px] text-slate-400">
                         {cardBenefits.length > 0 ? (
-                          `${maxedCount} / ${cardBenefits.length} maxed`
+                          benefitStatusFilter === "expiring" ? (
+                            `${cardBenefits.length} expiring soon`
+                          ) : benefitStatusFilter === "completed" ? (
+                            `${cardBenefits.length} maxed`
+                          ) : benefitStatusFilter === "active" ? (
+                            `${cardBenefits.length} active`
+                          ) : (
+                            `${maxedCount} / ${cardBenefits.length} maxed`
+                          )
                         ) : (
                           <span className="invisible select-none" aria-hidden="true">
                             &nbsp;
