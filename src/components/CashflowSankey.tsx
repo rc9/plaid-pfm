@@ -281,14 +281,6 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
                   Inflow Sources
                 </text>
                 <text
-                  x={layout.width / 2}
-                  y={18}
-                  textAnchor="middle"
-                  className="fill-white/40 text-[11px] font-semibold uppercase tracking-wider"
-                >
-                  Available Cashflow
-                </text>
-                <text
                   x={layout.width - 155}
                   y={18}
                   textAnchor="start"
@@ -338,7 +330,6 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
                       (hoveredLinkId && !isConnectedLinkHovered);
 
                     const isLeft = node.column === 0;
-                    const isCenter = node.column === 1;
                     const isRight = node.column === 2;
 
                     return (
@@ -387,19 +378,6 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
                           </g>
                         )}
 
-                        {/* Labels for Center Column (Cashflow Pool) */}
-                        {isCenter && (
-                          <g opacity={isDimmed ? 0.35 : 1} className="transition-opacity duration-200">
-                            <text
-                              x={node.x + node.width / 2}
-                              y={node.y - 8}
-                              textAnchor="middle"
-                              className="fill-cyan-300 text-[11px] font-bold tracking-tight"
-                            >
-                              {formatCategoryLabel(node.label)} • {formatCurrency(node.amount)}
-                            </text>
-                          </g>
-                        )}
 
                         {/* Labels for Right Column (Destinations) */}
                         {isRight && (
