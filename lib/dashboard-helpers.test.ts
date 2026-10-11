@@ -72,6 +72,9 @@ test("Dashboard Helpers - buildTransactionsQueryParams", async (t) => {
       searchQuery: "Starbucks",
       sortBy: "amount",
       sortOrder: "asc",
+      startDate: "2026-10-01",
+      endDate: "2026-10-31",
+      transactionIds: ["tx_1", "tx_2"],
       limit: 50,
     });
 
@@ -82,6 +85,9 @@ test("Dashboard Helpers - buildTransactionsQueryParams", async (t) => {
     assert.equal(params.get("search"), "Starbucks");
     assert.equal(params.get("sortBy"), "amount");
     assert.equal(params.get("sortOrder"), "asc");
+    assert.equal(params.get("startDate"), "2026-10-01");
+    assert.equal(params.get("endDate"), "2026-10-31");
+    assert.equal(params.get("transactionIds"), "tx_1,tx_2");
     assert.equal(params.get("limit"), "50");
   });
 });

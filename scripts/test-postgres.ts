@@ -238,6 +238,14 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     const income = await adapter.getTransactions({ type: "income", userId: testUser.id });
     assert.ok(income.total >= 1);
     assert.equal(income.transactions[0].name, "Payroll Direct Deposit");
+
+    // Filter by specific transactionIds
+    const byIds = await adapter.getTransactions({
+      transactionIds: ["tx_pg_2"],
+      userId: testUser.id,
+    });
+    assert.equal(byIds.total, 1);
+    assert.equal(byIds.transactions[0].id, "tx_pg_2");
   });
 
   await t.test("Financial stats calculation", async () => {
@@ -717,6 +725,11 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.equal(rideshareBenefit?.limitRounded, 8);
     assert.equal(rideshareBenefit?.status, "completed");
     assert.equal(rideshareBenefit?.percentage, 100);
+    assert.deepEqual(rideshareBenefit?.matchingTransactionIds, ["tx_quest_uber"]);
+    assert.equal(rideshareBenefit?.matchingTransactions?.length, 1);
+    assert.equal(rideshareBenefit?.matchingTransactions?.[0].id, "tx_quest_uber");
+    assert.equal(rideshareBenefit?.matchingTransactions?.[0].name, "Uber Trip Help.uber.com");
+    assert.equal(rideshareBenefit?.matchingTransactions?.[0].amount, 8.0);
 
     // Incremental cursor check: add a new transaction and re-evaluate
     await adapter.upsertTransactions([

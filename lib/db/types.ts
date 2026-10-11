@@ -65,6 +65,7 @@ export interface TransactionFilters {
   type?: 'all' | 'expense' | 'income';
   startDate?: string;
   endDate?: string;
+  transactionIds?: string[];
   sortBy?: 'date' | 'amount' | 'name';
   sortOrder?: 'asc' | 'desc';
   limit?: number;

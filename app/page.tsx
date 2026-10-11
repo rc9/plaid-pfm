@@ -71,11 +71,28 @@ export default function Home() {
                 userId={user?.id || ""}
                 initialAccountId={filters.selectedAccountId}
                 isOffline={isOffline}
+                onNavigateToTransactions={(params) => {
+                  filters.focusCashflowTransactions(params);
+                  setActiveTab("accounts");
+                  setTimeout(() => {
+                    document.getElementById("transactions-ledger-section")?.scrollIntoView({ behavior: "smooth" });
+                  }, 100);
+                }}
               />
             ) : activeTab === "bills" ? (
               <BillsCalendarView isOffline={isOffline} refreshTrigger={refreshKey} />
             ) : activeTab === "benefits" ? (
-              <BenefitsView isOffline={isOffline} refreshTrigger={refreshKey} />
+              <BenefitsView
+                isOffline={isOffline}
+                refreshTrigger={refreshKey}
+                onFocusBenefitTransactions={(params) => {
+                  filters.focusBenefitTransactions(params);
+                  setActiveTab("accounts");
+                  setTimeout(() => {
+                    document.getElementById("transactions-ledger-section")?.scrollIntoView({ behavior: "smooth" });
+                  }, 100);
+                }}
+              />
             ) : activeTab === "accounts" ? (
               <AccountsView
                 accounts={accounts}
@@ -99,6 +116,8 @@ export default function Home() {
                 sortOrder={filters.sortOrder}
                 onSortChange={filters.handleSortChange}
                 categories={categories}
+                focusContext={filters.focusContext}
+                onClearFocus={filters.clearFocusContext}
                 onNavigateToBreakdown={(accId) => {
                   if (accId) filters.handleSelectAccount(accId);
                   setActiveTab("breakdown");

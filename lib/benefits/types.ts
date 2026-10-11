@@ -65,6 +65,15 @@ export interface EvaluatedBenefit {
   isOneTime: boolean;
   dailyPaceNeededRounded?: number;
   lastTransactionDateApplied?: string | null;
+  matchingTransactionIds?: string[];
+  matchingTransactions?: Array<{
+    id: string;
+    name: string;
+    merchantName?: string | null;
+    amount: number;
+    date: string;
+    category?: string | null;
+  }>;
 }
 
 export interface EvaluatedCardBenefits {

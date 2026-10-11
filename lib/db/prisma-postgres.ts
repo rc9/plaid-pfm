@@ -296,6 +296,10 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       if (filters.endDate) where.date.lte = filters.endDate;
     }
 
+    if (filters.transactionIds && filters.transactionIds.length > 0) {
+      where.id = { in: filters.transactionIds };
+    }
+
     const total = await this.prisma.transaction.count({ where });
 
     const sortOrder: Prisma.SortOrder =

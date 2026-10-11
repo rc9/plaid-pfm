@@ -19,6 +19,13 @@ export async function GET(req: NextRequest) {
       type: (searchParams.get("type") as "all" | "expense" | "income") || undefined,
       startDate: searchParams.get("startDate") || undefined,
       endDate: searchParams.get("endDate") || undefined,
+      transactionIds: searchParams.get("transactionIds")
+        ? searchParams
+            .get("transactionIds")!
+            .split(",")
+            .map((id) => id.trim())
+            .filter(Boolean)
+        : undefined,
       sortBy: (searchParams.get("sortBy") as "date" | "amount" | "name") || "date",
       sortOrder: (searchParams.get("sortOrder") as "asc" | "desc") || "desc",
       limit: searchParams.has("limit") ? parseInt(searchParams.get("limit")!, 10) : 100,

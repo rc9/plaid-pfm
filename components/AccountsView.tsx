@@ -3,7 +3,7 @@
 import React, { useState, useMemo } from "react";
 import { Account, FinancialStats, Transaction } from "@/lib/db/types";
 import { formatCurrency } from "@/lib/format";
-import { getAccountDisplayName } from "@/lib/dashboard-helpers";
+import { getAccountDisplayName, TransactionFocusContext } from "@/lib/dashboard-helpers";
 import { AccountTypeFilter } from "./AccountCards";
 import { TransactionsLedger } from "./TransactionsLedger";
 import { PlaidLinkButton } from "./PlaidLinkButton";
@@ -45,6 +45,8 @@ interface AccountsViewProps {
   sortOrder: "asc" | "desc";
   onSortChange: (by: "date" | "amount" | "name", order: "asc" | "desc") => void;
   categories: string[];
+  focusContext?: TransactionFocusContext;
+  onClearFocus?: () => void;
   onNavigateToBreakdown: (accountId?: string) => void;
   onRefresh: () => void;
 }
@@ -71,6 +73,8 @@ export function AccountsView({
   sortOrder,
   onSortChange,
   categories,
+  focusContext,
+  onClearFocus,
   onNavigateToBreakdown,
   onRefresh,
 }: AccountsViewProps) {
@@ -515,7 +519,7 @@ export function AccountsView({
       )}
 
       {/* 5. Scoped Transactions Ledger for Accounts Page */}
-      <div className="pt-2 border-t border-white/10">
+      <div id="transactions-ledger-section" className="pt-2 border-t border-white/10 scroll-mt-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
             <div className="flex items-center gap-2">
@@ -565,6 +569,8 @@ export function AccountsView({
           sortOrder={sortOrder}
           onSortChange={onSortChange}
           categories={categories}
+          focusContext={focusContext}
+          onClearFocus={onClearFocus}
         />
       </div>
     </div>

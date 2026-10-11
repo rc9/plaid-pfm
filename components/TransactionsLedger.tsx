@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { getCategoryMeta } from "@/lib/categories";
 import { formatCurrency as formatSharedCurrency } from "@/lib/format";
+import { TransactionFocusContext } from "@/lib/dashboard-helpers";
 
 const CATEGORY_STYLES: Record<string, { icon: LucideIcon; color: string; bg: string }> = {
   food: { icon: Utensils, color: "text-amber-400", bg: "bg-amber-500/15" },
@@ -56,6 +57,8 @@ interface TransactionsLedgerProps {
   sortOrder: "asc" | "desc";
   onSortChange: (by: "date" | "amount" | "name", order: "asc" | "desc") => void;
   categories: string[];
+  focusContext?: TransactionFocusContext;
+  onClearFocus?: () => void;
 }
 
 export function TransactionsLedger({
@@ -72,6 +75,8 @@ export function TransactionsLedger({
   sortOrder,
   onSortChange,
   categories,
+  focusContext,
+  onClearFocus,
 }: TransactionsLedgerProps) {
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
 
@@ -146,12 +151,14 @@ export function TransactionsLedger({
     }
   };
 
-  const hasActiveFilters = searchQuery !== "" || categoryFilter !== "all" || typeFilter !== "all";
+  const hasActiveFilters =
+    searchQuery !== "" || categoryFilter !== "all" || typeFilter !== "all" || Boolean(focusContext);
 
   const clearFilters = () => {
     onSearchChange("");
     onCategoryChange("all");
     onTypeFilterChange("all");
+    onClearFocus?.();
   };
 
   return (
@@ -293,6 +300,33 @@ export function TransactionsLedger({
           </button>
         </div>
       </div>
+
+      {/* Focus Context Filter Alert Banner */}
+      {focusContext && (
+        <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-xs shadow-sm shadow-cyan-500/10 animate-in fade-in slide-in-from-top-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-2 h-2 rounded-full bg-cyan-400 shrink-0 animate-pulse" />
+            <div className="truncate">
+              <span className="font-semibold text-cyan-300">
+                Filtered by {focusContext.type === "benefit" ? "Benefit" : "Cashflow"}:
+              </span>{" "}
+              <span className="text-white font-medium">{focusContext.title}</span>
+              {focusContext.subtitle && (
+                <span className="text-white/60 ml-1.5">({focusContext.subtitle})</span>
+              )}
+            </div>
+          </div>
+          {onClearFocus && (
+            <button
+              onClick={onClearFocus}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-white/90 hover:text-white transition-all text-[11px] font-medium shrink-0 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Clear filter</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Transactions List with Smooth Fade Transition (No Skeletons Destroying Layout) */}
       <div

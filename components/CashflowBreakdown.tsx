@@ -26,6 +26,7 @@ import {
   Landmark,
   RefreshCw,
   RotateCcw,
+  ArrowUpRight,
   type LucideIcon,
 } from "lucide-react";
 import { CashflowBreakdownData } from "@/lib/db/types";
@@ -35,6 +36,32 @@ import { formatCurrency } from "@/lib/format";
 import { getAccountDisplayName } from "@/lib/dashboard-helpers";
 import { TabHeader } from "./TabHeader";
 import { SlidingToggle } from "./SlidingToggle";
+
+function getDateRangeForPeriod(
+  periodStr: string,
+  timeframe: "monthly" | "yearly"
+): { startDate?: string; endDate?: string } {
+  if (timeframe === "monthly" && periodStr && periodStr.includes("-")) {
+    const [y, m] = periodStr.split("-").map(Number);
+    if (y && m) {
+      const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const mStr = String(m).padStart(2, "0");
+      return {
+        startDate: `${y}-${mStr}-01`,
+        endDate: `${y}-${mStr}-${String(lastDay).padStart(2, "0")}`,
+      };
+    }
+  } else if (timeframe === "yearly" && periodStr) {
+    const y = parseInt(periodStr, 10);
+    if (y) {
+      return {
+        startDate: `${y}-01-01`,
+        endDate: `${y}-12-31`,
+      };
+    }
+  }
+  return {};
+}
 
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
   food: Utensils,
@@ -56,6 +83,15 @@ interface CashflowBreakdownProps {
   initialAccountId?: string;
   onBackToOverview?: () => void;
   isOffline?: boolean;
+  onNavigateToTransactions?: (params: {
+    category?: string;
+    type?: "all" | "expense" | "income";
+    startDate?: string;
+    endDate?: string;
+    accountId?: string;
+    title: string;
+    subtitle?: string;
+  }) => void;
 }
 
 export function CashflowBreakdown({
@@ -63,6 +99,7 @@ export function CashflowBreakdown({
   initialAccountId = "all",
   onBackToOverview: _onBackToOverview,
   isOffline = false,
+  onNavigateToTransactions,
 }: CashflowBreakdownProps) {
   // Horizon & Filter state
   const [timeframe, setTimeframe] = useState<"monthly" | "yearly">("monthly");
@@ -793,17 +830,41 @@ export function CashflowBreakdown({
                     return (
                       <div
                         key={sub.name}
-                        className="glass-card rounded-2xl p-3 sm:p-3.5 flex items-center justify-between gap-3 border border-white/5 hover:border-white/15 transition-all"
+                        onClick={() => {
+                          if (onNavigateToTransactions) {
+                            const { startDate, endDate } = getDateRangeForPeriod(
+                              data.selectedPeriod,
+                              timeframe
+                            );
+                            const acc =
+                              selectedAccountIds.length === 1
+                                ? data.accounts.find((a) => a.id === selectedAccountIds[0])
+                                : undefined;
+                            onNavigateToTransactions({
+                              category: sub.name,
+                              type: "expense",
+                              startDate,
+                              endDate,
+                              accountId: selectedAccountIds.length === 1 ? selectedAccountIds[0] : undefined,
+                              title: `${sub.name} (${data.periodLabel || data.selectedPeriod})`,
+                              subtitle: acc ? `${getAccountDisplayName(acc)}` : undefined,
+                            });
+                          }
+                        }}
+                        className="glass-card rounded-2xl p-3 sm:p-3.5 flex items-center justify-between gap-3 border border-white/5 hover:border-cyan-400/30 hover:bg-[#1a1e36] transition-all cursor-pointer group"
                       >
                         <div className="flex items-center gap-3 flex-1 min-w-0">
-                          <div className={`p-2 rounded-xl ${color.bg} ${color.text} flex-shrink-0`}>
+                          <div className={`p-2 rounded-xl ${color.bg} ${color.text} flex-shrink-0 group-hover:scale-105 transition-transform`}>
                             <SubIcon className="w-4 h-4" />
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between mb-1">
-                              <span className="text-xs sm:text-sm font-semibold text-white truncate">
-                                {sub.name}
-                              </span>
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-xs sm:text-sm font-semibold text-white truncate group-hover:text-cyan-300 transition-colors">
+                                  {sub.name}
+                                </span>
+                                <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-cyan-300 transition-colors shrink-0" />
+                              </div>
                               <span className="text-xs sm:text-sm font-bold text-white ml-2">
                                 {sub.amount > 0 ? `-${formatCurrency(sub.amount)}` : formatCurrency(0)}
                               </span>
@@ -839,11 +900,27 @@ export function CashflowBreakdown({
                       <div
                         key={cat.category}
                         onClick={() => {
-                          if (categoryTab === "outflow") {
-                            setSelectedCategories([cat.category]);
+                          if (onNavigateToTransactions) {
+                            const { startDate, endDate } = getDateRangeForPeriod(
+                              data.selectedPeriod,
+                              timeframe
+                            );
+                            const acc =
+                              selectedAccountIds.length === 1
+                                ? data.accounts.find((a) => a.id === selectedAccountIds[0])
+                                : undefined;
+                            onNavigateToTransactions({
+                              category: cat.category,
+                              type: categoryTab === "outflow" ? "expense" : "income",
+                              startDate,
+                              endDate,
+                              accountId: selectedAccountIds.length === 1 ? selectedAccountIds[0] : undefined,
+                              title: `${cat.category} (${data.periodLabel || data.selectedPeriod})`,
+                              subtitle: acc ? `${getAccountDisplayName(acc)}` : undefined,
+                            });
                           }
                         }}
-                        className="glass-card rounded-2xl p-3 sm:p-3.5 flex items-center justify-between gap-3 border border-white/5 hover:border-white/15 transition-all cursor-pointer group"
+                        className="glass-card rounded-2xl p-3 sm:p-3.5 flex items-center justify-between gap-3 border border-white/5 hover:border-cyan-400/30 hover:bg-[#1a1e36] transition-all cursor-pointer group"
                       >
                         <div className="flex items-center gap-3 flex-1 min-w-0">
                           <div
@@ -853,9 +930,25 @@ export function CashflowBreakdown({
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between mb-1">
-                              <span className="text-xs sm:text-sm font-semibold text-white truncate group-hover:text-cyan-300 transition-colors">
-                                {cat.category}
-                              </span>
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-xs sm:text-sm font-semibold text-white truncate group-hover:text-cyan-300 transition-colors">
+                                  {cat.category}
+                                </span>
+                                <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-cyan-300 transition-colors shrink-0" />
+                                {categoryTab === "outflow" && cat.subcategories && cat.subcategories.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedCategories([cat.category]);
+                                    }}
+                                    className="px-1.5 py-0.5 rounded bg-white/5 hover:bg-cyan-500/20 text-[9px] text-slate-400 hover:text-cyan-300 transition-all border border-white/5"
+                                    title="View subcategories breakdown"
+                                  >
+                                    {cat.subcategories.length} subcategories
+                                  </button>
+                                )}
+                              </div>
                               <span
                                 className={`text-xs sm:text-sm font-bold ml-2 ${
                                   categoryTab === "outflow"
