@@ -8,7 +8,7 @@ export const DEFAULT_PAYMENT_EXCLUSIONS = [
   'INCOME_INTEREST_EARNED',
 ];
 
-export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
+export const PRODUCTION_CARD_CONFIGS: CardConfig[] = [
   {
     id: 'amex_gold',
     name: 'American Express® Gold Card',
@@ -1073,6 +1073,129 @@ export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = [
 ];
 
 /**
+ * Example card benefit configuration for the standard Plaid Sandbox / test credit card:
+ * "Plaid Credit Card" (official name: "Plaid Diamond 12.5% APR Interest Credit Card").
+ * Tailored to match the recurring transactions in the local test Docker PostgreSQL instance:
+ * Touchstone Climbing ($78.50/mo), United Airlines ($500/mo), KFC ($500/mo), Madison Bicycle Shop ($500/mo).
+ */
+export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
+  id: 'plaid_diamond',
+  name: 'Plaid Diamond Credit Card',
+  shortName: 'Plaid Diamond',
+  matchNames: [
+    'plaid credit card',
+    'plaid diamond',
+    'plaid diamond 12.5% apr interest credit card',
+    'diamond credit card',
+  ],
+  cardGradient: 'from-blue-400 via-cyan-500 to-teal-600',
+  cardNetwork: 'VISA',
+  benefits: [
+    {
+      id: 'plaid_diamond_fitness',
+      name: '$50 Monthly Fitness & Climbing Credit',
+      description:
+        'Earn up to $50 each month in statement credits for fitness and climbing gym memberships (including Touchstone Climbing).',
+      period: 'monthly',
+      limit: 50,
+      type: 'credit',
+      rewardDescription: '$50 Fitness Credit',
+      criteria: {
+        merchants: ['touchstone', 'touchstone climbing', 'climbing'],
+        highLevelCategories: ['PERSONAL_CARE'],
+      },
+    },
+    {
+      id: 'plaid_diamond_flights',
+      name: '$100 Monthly Flight Credit',
+      description:
+        'Earn up to $100 back in statement credits each month on purchases directly with partner airlines (including United Airlines).',
+      period: 'monthly',
+      limit: 100,
+      type: 'credit',
+      rewardDescription: '$100 Flight Credit',
+      criteria: {
+        merchants: ['united airlines', 'united'],
+        highLevelCategories: ['TRAVEL'],
+      },
+    },
+    {
+      id: 'plaid_diamond_dining',
+      name: '$20 Monthly Fast Dining Credit',
+      description:
+        'Receive up to $20 back each month in statement credits on fast dining and takeout purchases.',
+      period: 'monthly',
+      limit: 20,
+      type: 'credit',
+      rewardDescription: '$20 Dining Credit',
+      criteria: {
+        merchants: ['kfc'],
+        highLevelCategories: ['FOOD_AND_DRINK'],
+      },
+    },
+    {
+      id: 'plaid_diamond_cycling',
+      name: '$50 Quarterly Cycling & Micromobility Credit',
+      description:
+        'Earn up to $50 per calendar quarter on bike shop, rental, and micromobility purchases.',
+      period: 'quarterly',
+      limit: 50,
+      type: 'credit',
+      rewardDescription: '$50 Cycling Credit',
+      criteria: {
+        merchants: ['madison bicycle', 'bicycle'],
+        highLevelCategories: ['TRANSPORTATION'],
+      },
+    },
+    {
+      id: 'plaid_diamond_spend_threshold',
+      name: '$15,000 Annual Diamond Milestone',
+      description:
+        'Spend $15,000 annually across eligible purchases to unlock Diamond Premier status perks and 25,000 bonus points.',
+      period: 'yearly',
+      limit: 15000,
+      type: 'spend_threshold',
+      rewardDescription: '25,000 Bonus Points',
+      criteria: {
+        excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+      },
+    },
+  ],
+};
+
+/**
+ * Returns true if the current environment is NOT production Vercel.
+ * Vercel sets process.env.VERCEL_ENV === "production" for production deployments.
+ * Test and sandbox benefits are only included when the environment is not production Vercel.
+ */
+export function isNotProdVercel(): boolean {
+  return process.env.VERCEL_ENV !== 'production';
+}
+
+/**
+ * Returns prioritized card configs.
+ * Automatically appends PLAID_DIAMOND_TEST_CONFIG when NOT in production Vercel.
+ */
+export function getCardConfigs(): CardConfig[] {
+  if (isNotProdVercel()) {
+    return [...PRODUCTION_CARD_CONFIGS, PLAID_DIAMOND_TEST_CONFIG];
+  }
+  return PRODUCTION_CARD_CONFIGS;
+}
+
+/**
+ * Dynamic prioritized card configurations array.
+ * Reflects environment-specific configs (excludes test cards in production Vercel).
+ */
+export const PRIORITIZED_CARD_CONFIGS: CardConfig[] = new Proxy(PRODUCTION_CARD_CONFIGS, {
+  get(target, prop, receiver) {
+    const list = getCardConfigs();
+    const val = Reflect.get(list, prop, receiver);
+    return typeof val === 'function' ? val.bind(list) : val;
+  },
+});
+
+/**
  * Normalizes an account or card name by:
  * - Converting legal symbols like ℠ to standard alphabet "sm"
  * - Properly spacing attached "SM" (e.g. "UnitedSM" -> "United SM")
@@ -1126,7 +1249,7 @@ export function matchCardConfig(name: string, officialName?: string | null): Car
 
   const targets = Array.from(targetSet);
 
-  for (const card of PRIORITIZED_CARD_CONFIGS) {
+  for (const card of getCardConfigs()) {
     for (const matchName of card.matchNames) {
       const lowerMatch = matchName.toLowerCase().trim();
       const normMatch = normalizeCardName(matchName);

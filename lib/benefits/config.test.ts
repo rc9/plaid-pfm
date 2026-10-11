@@ -354,5 +354,70 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
     assert.equal(transactionMatchesCriteria(waymoTx, explorerRideshare.criteria), true);
     assert.equal(transactionMatchesCriteria(waymoTx, clubRideshare.criteria), true);
   });
+
+  await t.test('Plaid Diamond test card matches local Docker test accounts and respects Vercel prod gating', () => {
+    // 1. Matches when not in production Vercel
+    const matched = matchCardConfig('Plaid Credit Card', 'Plaid Diamond 12.5% APR Interest Credit Card');
+    assert.ok(matched, 'Plaid Diamond test card matched in non-prod');
+    assert.equal(matched.id, 'plaid_diamond');
+    assert.equal(matched.name, 'Plaid Diamond Credit Card');
+    assert.equal(matched.benefits.length, 5);
+
+    // 2. Benefits criteria matching
+    const fitness = matched.benefits.find((b) => b.id === 'plaid_diamond_fitness');
+    assert.ok(fitness);
+    assert.equal(
+      transactionMatchesCriteria(
+        { name: 'Touchstone Climbing', merchantName: 'Touchstone Climbing', category: 'PERSONAL_CARE' },
+        fitness.criteria
+      ),
+      true
+    );
+
+    const flight = matched.benefits.find((b) => b.id === 'plaid_diamond_flights');
+    assert.ok(flight);
+    assert.equal(
+      transactionMatchesCriteria(
+        { name: 'United Airlines', merchantName: 'United Airlines', category: 'TRAVEL' },
+        flight.criteria
+      ),
+      true
+    );
+
+    const dining = matched.benefits.find((b) => b.id === 'plaid_diamond_dining');
+    assert.ok(dining);
+    assert.equal(
+      transactionMatchesCriteria(
+        { name: 'KFC', merchantName: 'KFC', category: 'FOOD_AND_DRINK' },
+        dining.criteria
+      ),
+      true
+    );
+
+    const cycling = matched.benefits.find((b) => b.id === 'plaid_diamond_cycling');
+    assert.ok(cycling);
+    assert.equal(
+      transactionMatchesCriteria(
+        { name: 'Madison Bicycle Shop', merchantName: 'Madison Bicycle Center', category: 'TRANSPORTATION' },
+        cycling.criteria
+      ),
+      true
+    );
+
+    // 3. Excluded when VERCEL_ENV is 'production'
+    const origEnv = process.env.VERCEL_ENV;
+    try {
+      process.env.VERCEL_ENV = 'production';
+      const prodMatched = matchCardConfig('Plaid Credit Card', 'Plaid Diamond 12.5% APR Interest Credit Card');
+      assert.equal(prodMatched, null, 'Test card must not match in production Vercel');
+      assert.equal(
+        PRIORITIZED_CARD_CONFIGS.some((c) => c.id === 'plaid_diamond'),
+        false,
+        'Test card must not be present in PRIORITIZED_CARD_CONFIGS in production Vercel'
+      );
+    } finally {
+      process.env.VERCEL_ENV = origEnv;
+    }
+  });
 });
 
