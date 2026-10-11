@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process";
-import { getEffectiveDbSchema, normalizePostgresUrl } from "../src/lib/prisma";
+import { getEffectiveDbSchema, normalizePostgresUrl } from "../lib/prisma";
 
 function main() {
   const vercelEnv = process.env.VERCEL_ENV || "local";

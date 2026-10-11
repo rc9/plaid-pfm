@@ -8,12 +8,12 @@ import {
   persistPlaidEnv,
   getPlaidCredentialsFromRequest,
   isServerPlaidConfigured,
-} from "../src/lib/plaid";
-import { GET, POST } from "../src/app/api/plaid/config/route";
-import { POST as createLinkTokenPost } from "../src/app/api/plaid/create-link-token/route";
+} from "../lib/plaid";
+import { GET, POST } from "../app/api/plaid/config/route";
+import { POST as createLinkTokenPost } from "../app/api/plaid/create-link-token/route";
 import { NextRequest } from "next/server";
-import { db } from "../src/lib/db";
-import { signSessionJwt } from "../src/lib/auth/session";
+import { db } from "../lib/db";
+import { signSessionJwt } from "../lib/auth/session";
 
 async function getTestAuthHeaders(): Promise<Record<string, string>> {
   await db.init();
@@ -260,7 +260,7 @@ test("client-plaid server env detection & remembering status", async (t) => {
     checkServerPlaidConfig,
     isPlaidConfiguredLocally,
     SERVER_CONFIG_KEY,
-  } = await import("../src/lib/client-plaid");
+  } = await import("../lib/client-plaid");
 
   await t.test("getRememberedServerPlaidStatus reads cached boolean or null", () => {
     storageMap.clear();

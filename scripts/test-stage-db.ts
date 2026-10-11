@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
-import { getEffectiveDbSchema, normalizePostgresUrl } from "../src/lib/prisma";
-import { PrismaPostgresAdapter } from "../src/lib/db/prisma-postgres";
+import { getEffectiveDbSchema, normalizePostgresUrl } from "../lib/prisma";
+import { PrismaPostgresAdapter } from "../lib/db/prisma-postgres";
 import { execSync } from "node:child_process";
 
 async function main() {

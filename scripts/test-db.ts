@@ -1,5 +1,5 @@
-import { db } from "../src/lib/db";
-import { seedDemoData } from "../src/lib/mock-data";
+import { db } from "../lib/db";
+import { seedDemoData } from "../lib/mock-data";
 
 async function main() {
   console.log("--- 1. Testing DB Initialization and Seeding ---");
