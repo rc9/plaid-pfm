@@ -152,6 +152,20 @@ export const pwaStorage = {
         }
       }
 
+      // Filter by specific transaction IDs
+      if (filters.transactionIds && filters.transactionIds.length > 0) {
+        const idSet = new Set(filters.transactionIds);
+        txs = txs.filter((t) => idSet.has(t.id));
+      }
+
+      // Filter by date range
+      if (filters.startDate) {
+        txs = txs.filter((t) => t.date >= filters.startDate!);
+      }
+      if (filters.endDate) {
+        txs = txs.filter((t) => t.date <= filters.endDate!);
+      }
+
       // Sorting
       const sortBy = filters.sortBy || "date";
       const sortOrder = filters.sortOrder || "desc";

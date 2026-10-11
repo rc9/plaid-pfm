@@ -55,6 +55,73 @@ export function useTransactionFilters(initialState?: Partial<TransactionFilterSt
     []
   );
 
+  const focusBenefitTransactions = useCallback(
+    (params: {
+      accountId?: string;
+      transactionIds: string[];
+      title: string;
+      subtitle?: string;
+    }) => {
+      setFilters((prev) => ({
+        ...prev,
+        selectedAccountType: "all",
+        selectedAccountId: params.accountId || "all",
+        searchQuery: "",
+        categoryFilter: "all",
+        typeFilter: "all",
+        startDate: undefined,
+        endDate: undefined,
+        transactionIds: params.transactionIds,
+        focusContext: {
+          type: "benefit",
+          title: params.title,
+          subtitle: params.subtitle,
+        },
+      }));
+    },
+    []
+  );
+
+  const focusCashflowTransactions = useCallback(
+    (params: {
+      category?: string;
+      type?: "all" | "expense" | "income";
+      startDate?: string;
+      endDate?: string;
+      accountId?: string;
+      title: string;
+      subtitle?: string;
+    }) => {
+      setFilters((prev) => ({
+        ...prev,
+        selectedAccountType: "all",
+        selectedAccountId: params.accountId || "all",
+        searchQuery: "",
+        categoryFilter: params.category || "all",
+        typeFilter: params.type || "all",
+        startDate: params.startDate,
+        endDate: params.endDate,
+        transactionIds: undefined,
+        focusContext: {
+          type: "cashflow",
+          title: params.title,
+          subtitle: params.subtitle,
+        },
+      }));
+    },
+    []
+  );
+
+  const clearFocusContext = useCallback(() => {
+    setFilters((prev) => ({
+      ...prev,
+      startDate: undefined,
+      endDate: undefined,
+      transactionIds: undefined,
+      focusContext: undefined,
+    }));
+  }, []);
+
   return {
     filters,
     selectedAccountType: filters.selectedAccountType,
@@ -64,6 +131,7 @@ export function useTransactionFilters(initialState?: Partial<TransactionFilterSt
     typeFilter: filters.typeFilter,
     sortBy: filters.sortBy,
     sortOrder: filters.sortOrder,
+    focusContext: filters.focusContext,
     handleSelectAccountType,
     handleSelectAccount,
     handleResetAllFilters,
@@ -73,6 +141,9 @@ export function useTransactionFilters(initialState?: Partial<TransactionFilterSt
     setSortBy,
     setSortOrder,
     handleSortChange,
+    focusBenefitTransactions,
+    focusCashflowTransactions,
+    clearFocusContext,
   };
 }
 

@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   TrendingUp,
   Ticket,
+  ArrowUpRight,
 } from "lucide-react";
 import { BenefitsDashboardData, EvaluatedCardBenefits, EvaluatedBenefit } from "@/lib/benefits/types";
 import { formatWholeDollar } from "@/lib/format";
@@ -32,6 +33,12 @@ interface BenefitsViewProps {
   onBackToOverview?: () => void;
   isOffline?: boolean;
   refreshTrigger?: number | boolean;
+  onFocusBenefitTransactions?: (params: {
+    accountId?: string;
+    transactionIds: string[];
+    title: string;
+    subtitle?: string;
+  }) => void;
 }
 
 /** Helper icon selector based on benefit rule name/id */
@@ -98,7 +105,12 @@ function getBenefitIcon(id: string, name: string) {
   return Sparkles;
 }
 
-export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline, refreshTrigger }: BenefitsViewProps) {
+export function BenefitsView({
+  onBackToOverview: _onBackToOverview,
+  isOffline,
+  refreshTrigger,
+  onFocusBenefitTransactions,
+}: BenefitsViewProps) {
   const [data, setData] = useState<BenefitsDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -110,6 +122,7 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline, r
     benefit: EvaluatedBenefit;
     cardName: string;
     accountMask: string | null;
+    accountId: string;
   } | null>(null);
 
   const fetchBenefits = useCallback(async (recalculate: boolean = false) => {
@@ -357,79 +370,125 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline, r
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {allSignupBonuses.map(({ card, benefit }) => {
+                  const hasMatchingTxs = Boolean(
+                    benefit.matchingTransactionIds && benefit.matchingTransactionIds.length > 0
+                  );
+
                   return (
                     <div
                       key={benefit.rule.id}
-                      className="rounded-2xl glass-card border border-amber-500/30 p-4 sm:p-5 bg-gradient-to-br from-[#241f2f] via-[#1c1828] to-[#151322] shadow-lg relative overflow-hidden group hover:border-amber-400/50 transition-all"
-                    >
-                      <div className="flex items-start justify-between gap-3 mb-2">
-                        <div>
-                          <div className="text-xs text-slate-400 flex items-center gap-1.5">
-                            <span>{card.cardConfig.name}</span>
-                            {card.account.mask && <span className="text-slate-500">• {card.account.mask}</span>}
-                          </div>
-                          <h3 className="text-base font-bold text-white mt-0.5">
-                            {benefit.rule.rewardDescription || benefit.rule.name}
-                          </h3>
-                        </div>
-
-                        <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0 flex items-center gap-1">
-                          <Clock className="w-3 h-3" />
-                          <span>{benefit.daysRemaining}d left</span>
-                        </span>
-                      </div>
-
-                      {/* Spend Progress */}
-                      <div className="flex items-baseline justify-between text-xs my-2">
-                        <span className="text-slate-300">
-                          <strong className="text-white text-sm">
-                            {formatWholeDollar(benefit.spentAmountRounded)}
-                          </strong>{" "}
-                          spent of {formatWholeDollar(benefit.limitRounded)} goal
-                        </span>
-                        <span className="font-bold text-cyan-300">
-                          {formatWholeDollar(benefit.remainingAmountRounded)} to go
-                        </span>
-                      </div>
-
-                      {/* Progress Bar */}
-                      <div className="w-full bg-[#0d0f1a] h-2.5 rounded-full overflow-hidden border border-white/10 mb-3">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-amber-400 via-orange-400 to-pink-500 transition-all duration-500 shadow-sm shadow-amber-400/30"
-                          style={{ width: `${Math.min(100, Math.max(benefit.percentage > 0 ? 3 : 0, benefit.percentage))}%` }}
-                        />
-                      </div>
-
-                      {/* Footer with Daily Pace */}
-                      <div className="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-white/5">
-                        <span>
-                          {benefit.dailyPaceNeededRounded ? (
-                            <>
-                              Needed:{" "}
-                              <strong className="text-amber-300">
-                                ~{formatWholeDollar(benefit.dailyPaceNeededRounded)}/day
-                              </strong>
-                            </>
-                          ) : (
-                            <span className="text-emerald-400 font-semibold">Goal Completed! 🎉</span>
-                          )}
-                        </span>
-                        <button
-                          onClick={() =>
+                        onClick={() => {
+                          if (hasMatchingTxs && onFocusBenefitTransactions) {
+                            onFocusBenefitTransactions({
+                              accountId: card.account.id,
+                              transactionIds: benefit.matchingTransactionIds!,
+                              title: `${card.cardConfig.name} - ${benefit.rule.name}`,
+                              subtitle: card.account.mask ? `•••• ${card.account.mask}` : undefined,
+                            });
+                          } else {
                             setInspectingBenefit({
                               benefit,
                               cardName: card.cardConfig.name,
                               accountMask: card.account.mask,
-                            })
+                              accountId: card.account.id,
+                            });
                           }
-                          className="text-cyan-400 hover:text-cyan-300 font-medium flex items-center gap-1"
-                        >
-                          <span>Rules</span>
-                          <Info className="w-3 h-3" />
-                        </button>
+                        }}
+                        className="rounded-2xl glass-card border border-amber-500/30 p-4 sm:p-5 bg-gradient-to-br from-[#241f2f] via-[#1c1828] to-[#151322] shadow-lg relative overflow-hidden group hover:border-amber-400/50 transition-all cursor-pointer"
+                      >
+                        <div className="flex items-start justify-between gap-3 mb-2">
+                          <div>
+                            <div className="text-xs text-slate-400 flex items-center gap-1.5">
+                              <span>{card.cardConfig.name}</span>
+                              {card.account.mask && <span className="text-slate-500">• {card.account.mask}</span>}
+                            </div>
+                            <h3 className="text-base font-bold text-white mt-0.5 group-hover:text-amber-200 transition-colors">
+                              {benefit.rule.rewardDescription || benefit.rule.name}
+                            </h3>
+                          </div>
+
+                          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0 flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            <span>{benefit.daysRemaining}d left</span>
+                          </span>
+                        </div>
+
+                        {/* Spend Progress */}
+                        <div className="flex items-baseline justify-between text-xs my-2">
+                          <span className="text-slate-300">
+                            <strong className="text-white text-sm">
+                              {formatWholeDollar(benefit.spentAmountRounded)}
+                            </strong>{" "}
+                            spent of {formatWholeDollar(benefit.limitRounded)} goal
+                          </span>
+                          <span className="font-bold text-cyan-300">
+                            {formatWholeDollar(benefit.remainingAmountRounded)} to go
+                          </span>
+                        </div>
+
+                        {/* Progress Bar */}
+                        <div className="w-full bg-[#0d0f1a] h-2.5 rounded-full overflow-hidden border border-white/10 mb-3">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-amber-400 via-orange-400 to-pink-500 transition-all duration-500 shadow-sm shadow-amber-400/30"
+                            style={{ width: `${Math.min(100, Math.max(benefit.percentage > 0 ? 3 : 0, benefit.percentage))}%` }}
+                          />
+                        </div>
+
+                        {/* Footer with Daily Pace */}
+                        <div className="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-white/5">
+                          <span>
+                            {benefit.dailyPaceNeededRounded ? (
+                              <>
+                                Needed:{" "}
+                                <strong className="text-amber-300">
+                                  ~{formatWholeDollar(benefit.dailyPaceNeededRounded)}/day
+                                </strong>
+                              </>
+                            ) : (
+                              <span className="text-emerald-400 font-semibold">Goal Completed! 🎉</span>
+                            )}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            {hasMatchingTxs && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (onFocusBenefitTransactions) {
+                                    onFocusBenefitTransactions({
+                                      accountId: card.account.id,
+                                      transactionIds: benefit.matchingTransactionIds!,
+                                      title: `${card.cardConfig.name} - ${benefit.rule.name}`,
+                                      subtitle: card.account.mask ? `•••• ${card.account.mask}` : undefined,
+                                    });
+                                  }
+                                }}
+                                className="px-2 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-300 text-[10px] font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                              >
+                                <span>{benefit.matchingTransactionIds!.length} qualifying txs</span>
+                                <ArrowUpRight className="w-3 h-3" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setInspectingBenefit({
+                                  benefit,
+                                  cardName: card.cardConfig.name,
+                                  accountMask: card.account.mask,
+                                  accountId: card.account.id,
+                                });
+                              }}
+                              className="text-cyan-400 hover:text-cyan-300 font-medium flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>Rules</span>
+                              <Info className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  );
+                    );
                 })}
               </div>
             </div>
@@ -574,10 +633,35 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline, r
                       const isExpired = benefit.status === "expired";
                       const isPartiallyUsed = !isCompleted && benefit.spentAmountRounded > 0;
 
+                      const hasMatchingTxs = Boolean(
+                        benefit.matchingTransactionIds && benefit.matchingTransactionIds.length > 0
+                      );
+
                       return (
                         <div
                           key={`${benefit.rule.id}-${benefit.periodStart}`}
-                          className="rounded-xl bg-[#15182b]/80 border border-white/5 p-3.5 flex flex-col justify-between hover:border-white/15 transition-all group"
+                          onClick={() => {
+                            if (hasMatchingTxs && onFocusBenefitTransactions) {
+                              onFocusBenefitTransactions({
+                                accountId: card.account.id,
+                                transactionIds: benefit.matchingTransactionIds!,
+                                title: `${card.cardConfig.name} - ${benefit.rule.name}`,
+                                subtitle: card.account.mask ? `•••• ${card.account.mask}` : undefined,
+                              });
+                            } else {
+                              setInspectingBenefit({
+                                benefit,
+                                cardName: card.cardConfig.name,
+                                accountMask: card.account.mask,
+                                accountId: card.account.id,
+                              });
+                            }
+                          }}
+                          className={`rounded-xl bg-[#15182b]/80 border p-3.5 flex flex-col justify-between transition-all group cursor-pointer ${
+                            hasMatchingTxs
+                              ? "border-white/5 hover:border-cyan-400/40 hover:bg-[#1a1e36]"
+                              : "border-white/5 hover:border-white/15"
+                          }`}
                         >
                           <div>
                             <div className="flex items-start justify-between gap-2 mb-2">
@@ -678,46 +762,77 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline, r
                                     ? "bg-slate-700/60"
                                     : "bg-gradient-to-r from-cyan-400 to-indigo-500 shadow-sm shadow-cyan-400/30"
                                 }`}
-                                style={{
-                                  width: `${Math.min(
-                                    100,
-                                    Math.max(benefit.percentage > 0 ? 3 : 0, benefit.percentage)
-                                  )}%`,
-                                }}
-                              />
-                            </div>
+                              style={{
+                                width: `${Math.min(
+                                  100,
+                                  Math.max(benefit.percentage > 0 ? 3 : 0, benefit.percentage)
+                                )}%`,
+                              }}
+                            />
                           </div>
+                        </div>
 
-                          {/* Footer */}
-                          <div className="flex items-center justify-between text-[11px] text-slate-400 mt-3 pt-2 border-t border-white/5">
-                            <span className="truncate max-w-[200px] text-[10px]">
-                              {isPrevious
-                                ? `Ended ${new Date(benefit.periodEnd).toLocaleDateString("en-US", {
-                                    month: "short",
-                                    day: "numeric",
-                                    year: "numeric",
-                                    timeZone: "UTC",
-                                  })}`
-                                : benefit.rule.period === "one_time"
-                                ? `${benefit.daysRemaining}d remaining`
-                                : `Resets in ${benefit.daysRemaining}d`}
-                            </span>
+                        {/* Footer */}
+                        <div className="flex items-center justify-between text-[11px] text-slate-400 mt-3 pt-2 border-t border-white/5">
+                          <span className="truncate max-w-[130px] sm:max-w-[160px] text-[10px]">
+                            {isPrevious
+                              ? `Ended ${new Date(benefit.periodEnd).toLocaleDateString("en-US", {
+                                  month: "short",
+                                  day: "numeric",
+                                  year: "numeric",
+                                  timeZone: "UTC",
+                                })}`
+                              : benefit.rule.period === "one_time"
+                              ? `${benefit.daysRemaining}d remaining`
+                              : `Resets in ${benefit.daysRemaining}d`}
+                          </span>
+
+                          <div className="flex items-center gap-2">
+                            {hasMatchingTxs && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (onFocusBenefitTransactions) {
+                                    onFocusBenefitTransactions({
+                                      accountId: card.account.id,
+                                      transactionIds: benefit.matchingTransactionIds!,
+                                      title: `${card.cardConfig.name} - ${benefit.rule.name}`,
+                                      subtitle: card.account.mask ? `•••• ${card.account.mask}` : undefined,
+                                    });
+                                  }
+                                }}
+                                className="px-2 py-0.5 rounded-md bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/30 text-cyan-300 text-[10px] font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                                title="View qualifying transactions in ledger"
+                              >
+                                <span>
+                                  {benefit.matchingTransactionIds!.length}{" "}
+                                  {benefit.matchingTransactionIds!.length === 1 ? "tx" : "txs"}
+                                </span>
+                                <ArrowUpRight className="w-3 h-3" />
+                              </button>
+                            )}
+
                             <button
-                              onClick={() =>
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 setInspectingBenefit({
                                   benefit,
                                   cardName: card.cardConfig.name,
                                   accountMask: card.account.mask,
-                                })
-                              }
-                              className="text-cyan-400 hover:text-cyan-300 text-[10px] font-semibold flex items-center gap-1 active:scale-95 transition-all"
+                                  accountId: card.account.id,
+                                });
+                              }}
+                              className="text-slate-400 hover:text-cyan-300 text-[10px] font-semibold flex items-center gap-1 active:scale-95 transition-all p-0.5 cursor-pointer"
                             >
                               <span>Criteria</span>
                               <Info className="w-3 h-3" />
                             </button>
                           </div>
                         </div>
-                      );
+                      </div>
+                    );
                     })}
                   </div>
                 </div>
@@ -818,6 +933,76 @@ export function BenefitsView({ onBackToOverview: _onBackToOverview, isOffline, r
                   <span>Automatically excludes credit card payments, transfers, and cash advances.</span>
                 </div>
               </div>
+            </div>
+
+            {/* Qualifying Transactions in Cycle */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-400">
+                  Qualifying Transactions in Period (
+                  {inspectingBenefit.benefit.matchingTransactions?.length || 0})
+                </span>
+                {inspectingBenefit.benefit.matchingTransactionIds &&
+                  inspectingBenefit.benefit.matchingTransactionIds.length > 0 &&
+                  onFocusBenefitTransactions && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const ids = inspectingBenefit.benefit.matchingTransactionIds!;
+                        const accId = inspectingBenefit.accountId;
+                        const cardTitle = `${inspectingBenefit.cardName} - ${inspectingBenefit.benefit.rule.name}`;
+                        const sub = inspectingBenefit.accountMask
+                          ? `•••• ${inspectingBenefit.accountMask}`
+                          : undefined;
+                        setInspectingBenefit(null);
+                        onFocusBenefitTransactions({
+                          accountId: accId,
+                          transactionIds: ids,
+                          title: cardTitle,
+                          subtitle: sub,
+                        });
+                      }}
+                      className="text-cyan-400 hover:text-cyan-300 text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                    >
+                      <span>View in Transactions Ledger</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+              </div>
+
+              {inspectingBenefit.benefit.matchingTransactions &&
+              inspectingBenefit.benefit.matchingTransactions.length > 0 ? (
+                <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                  {inspectingBenefit.benefit.matchingTransactions.map((tx) => (
+                    <div
+                      key={tx.id}
+                      className="bg-[#101322] p-2.5 rounded-xl border border-white/5 flex items-center justify-between text-xs"
+                    >
+                      <div className="min-w-0 flex-1 mr-2">
+                        <span className="font-medium text-white truncate block">
+                          {tx.name}
+                        </span>
+                        <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                          <span>{tx.date}</span>
+                          {tx.category && (
+                            <>
+                              <span>•</span>
+                              <span>{tx.category}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <span className="font-bold font-mono text-emerald-400 shrink-0">
+                        ${tx.amount.toFixed(2)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="bg-[#101322] p-3 rounded-xl border border-white/5 text-center text-xs text-slate-500">
+                  No qualifying transactions recorded for this period yet.
+                </div>
+              )}
             </div>
 
             <div className="pt-2">

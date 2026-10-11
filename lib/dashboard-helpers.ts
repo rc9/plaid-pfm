@@ -1,5 +1,11 @@
 import { AccountTypeFilter } from "@/components/AccountCards";
 
+export interface TransactionFocusContext {
+  type: "benefit" | "cashflow";
+  title: string;
+  subtitle?: string;
+}
+
 export interface TransactionFilterState {
   selectedAccountType: AccountTypeFilter;
   selectedAccountId: string;
@@ -8,6 +14,10 @@ export interface TransactionFilterState {
   typeFilter: "all" | "expense" | "income";
   sortBy: "date" | "amount" | "name";
   sortOrder: "asc" | "desc";
+  startDate?: string;
+  endDate?: string;
+  transactionIds?: string[];
+  focusContext?: TransactionFocusContext;
 }
 
 export const DEFAULT_TRANSACTION_FILTERS: TransactionFilterState = {
@@ -18,6 +28,10 @@ export const DEFAULT_TRANSACTION_FILTERS: TransactionFilterState = {
   typeFilter: "all",
   sortBy: "date",
   sortOrder: "desc",
+  startDate: undefined,
+  endDate: undefined,
+  transactionIds: undefined,
+  focusContext: undefined,
 };
 
 /**
@@ -64,6 +78,9 @@ export function buildTransactionsQueryParams(params: {
   typeFilter?: "all" | "expense" | "income";
   sortBy?: "date" | "amount" | "name";
   sortOrder?: "asc" | "desc";
+  startDate?: string;
+  endDate?: string;
+  transactionIds?: string[];
   limit?: number;
 }): URLSearchParams {
   const searchParams = new URLSearchParams();
@@ -81,6 +98,15 @@ export function buildTransactionsQueryParams(params: {
   }
   if (params.typeFilter && params.typeFilter !== "all") {
     searchParams.set("type", params.typeFilter);
+  }
+  if (params.startDate) {
+    searchParams.set("startDate", params.startDate);
+  }
+  if (params.endDate) {
+    searchParams.set("endDate", params.endDate);
+  }
+  if (params.transactionIds && params.transactionIds.length > 0) {
+    searchParams.set("transactionIds", params.transactionIds.join(","));
   }
   if (params.sortBy) {
     searchParams.set("sortBy", params.sortBy);

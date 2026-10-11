@@ -113,6 +113,9 @@ export function useDashboardData({
         typeFilter,
         sortBy,
         sortOrder,
+        startDate: filters.startDate,
+        endDate: filters.endDate,
+        transactionIds: filters.transactionIds,
         limit: 100,
       });
 
@@ -137,6 +140,9 @@ export function useDashboardData({
           type: typeFilter !== "all" ? typeFilter : undefined,
           sortBy,
           sortOrder,
+          startDate: filters.startDate,
+          endDate: filters.endDate,
+          transactionIds: filters.transactionIds,
           limit: 100,
         });
         if (localResult.transactions.length > 0) {
@@ -156,6 +162,9 @@ export function useDashboardData({
     typeFilter,
     sortBy,
     sortOrder,
+    filters.startDate,
+    filters.endDate,
+    filters.transactionIds,
   ]);
 
   // Initial load / auth state changes

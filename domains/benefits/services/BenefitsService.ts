@@ -359,6 +359,44 @@ export class BenefitsService {
           periodLabel = "Welcome Offer";
         }
 
+        const activeWindowStartIso = window.periodStart.toISOString().split("T")[0];
+        const activeWindowEndIso = window.periodEnd.toISOString().split("T")[0];
+
+        const activeMatchingTxs: Array<{
+          id: string;
+          name: string;
+          merchantName?: string | null;
+          amount: number;
+          date: string;
+          category?: string | null;
+        }> = [];
+
+        for (const tx of accountTxs) {
+          if (tx.date >= activeWindowStartIso && tx.date <= activeWindowEndIso) {
+            const highLevelCat = getCategoryMeta(tx.category || tx.category_detailed).highLevelCategory;
+            const matches = transactionMatchesCriteria(
+              {
+                name: tx.name,
+                merchantName: tx.merchant_name,
+                category: tx.category,
+                categoryDetailed: tx.category_detailed,
+                highLevelCategory: highLevelCat,
+              },
+              rule.criteria
+            );
+            if (matches) {
+              activeMatchingTxs.push({
+                id: tx.id,
+                name: tx.name,
+                merchantName: tx.merchant_name,
+                amount: tx.amount,
+                date: tx.date,
+                category: tx.category,
+              });
+            }
+          }
+        }
+
         // If a one_time signup bonus is expired, do not show in active card perks or count in active card totals
         if (isOneTime && isExpired) {
           // Expired welcome offer on older account: omit from active card benefits
@@ -392,6 +430,8 @@ export class BenefitsService {
             isOneTime,
             dailyPaceNeededRounded,
             lastTransactionDateApplied: state?.last_transaction_date_applied || null,
+            matchingTransactionIds: activeMatchingTxs.map((t) => t.id),
+            matchingTransactions: activeMatchingTxs,
           });
         }
 
@@ -403,6 +443,15 @@ export class BenefitsService {
 
           let prevSpentRaw = 0;
           let prevLastTxDate: string | null = null;
+          const prevMatchingTxs: Array<{
+            id: string;
+            name: string;
+            merchantName?: string | null;
+            amount: number;
+            date: string;
+            category?: string | null;
+          }> = [];
+
           for (const tx of accountTxs) {
             if (tx.date >= startIso && tx.date <= endIso) {
               const highLevelCat = getCategoryMeta(tx.category || tx.category_detailed).highLevelCategory;
@@ -421,6 +470,14 @@ export class BenefitsService {
                 if (!prevLastTxDate || tx.date > prevLastTxDate) {
                   prevLastTxDate = tx.date;
                 }
+                prevMatchingTxs.push({
+                  id: tx.id,
+                  name: tx.name,
+                  merchantName: tx.merchant_name,
+                  amount: tx.amount,
+                  date: tx.date,
+                  category: tx.category,
+                });
               }
             }
           }
@@ -447,6 +504,8 @@ export class BenefitsService {
             daysRemaining: 0,
             isOneTime: rule.period === "one_time",
             lastTransactionDateApplied: prevLastTxDate,
+            matchingTransactionIds: prevMatchingTxs.map((t) => t.id),
+            matchingTransactions: prevMatchingTxs,
           });
         }
 
@@ -468,6 +527,8 @@ export class BenefitsService {
               daysRemaining: 0,
               isOneTime: true,
               lastTransactionDateApplied: state?.last_transaction_date_applied || null,
+              matchingTransactionIds: activeMatchingTxs.map((t) => t.id),
+              matchingTransactions: activeMatchingTxs,
             });
           }
         }
