@@ -415,6 +415,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     let rawIncome = 0;
     const spendMap = new Map<string, number>();
     const categorySpendMap = new Map<string, { sum: number; count: number }>();
+    const categoryIncomeMap = new Map<string, { sum: number; count: number }>();
 
     for (const tx of transactions) {
       const classification = classifyCashflowTransaction(tx);
@@ -429,7 +430,14 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         catData.count += 1;
         categorySpendMap.set(catName, catData);
       } else if (classification === "inflow") {
-        rawIncome += Math.abs(tx.amount);
+        const amt = Math.abs(tx.amount);
+        rawIncome += amt;
+
+        const catName = tx.category || "Income";
+        const catData = categoryIncomeMap.get(catName) || { sum: 0, count: 0 };
+        catData.sum += amt;
+        catData.count += 1;
+        categoryIncomeMap.set(catName, catData);
       }
     }
 
@@ -444,6 +452,21 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           category: catName,
           amount: amt,
           percentage: totalSpend > 0 ? Math.round((amt / totalSpend) * 100) : 0,
+          count: data.count,
+          highLevelCategory: meta.highLevelCategory,
+          icon: meta.icon,
+        };
+      })
+      .sort((a, b) => b.amount - a.amount);
+
+    const incomeCategories: CategorySummary[] = Array.from(categoryIncomeMap.entries())
+      .map(([catName, data]) => {
+        const amt = Math.round(data.sum * 100) / 100;
+        const meta = getCategoryMeta(catName);
+        return {
+          category: catName,
+          amount: amt,
+          percentage: totalIncome > 0 ? Math.round((amt / totalIncome) * 100) : 0,
           count: data.count,
           highLevelCategory: meta.highLevelCategory,
           icon: meta.icon,
@@ -512,6 +535,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       period,
       periodLabel,
       categories,
+      incomeCategories,
       accounts: accountSummaries,
     };
   }

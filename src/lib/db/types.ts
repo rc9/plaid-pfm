@@ -126,6 +126,7 @@ export interface FinancialStats {
   periodLabel?: string; // e.g. "October 2026"
 
   categories: CategorySummary[];
+  incomeCategories?: CategorySummary[];
   accounts: AccountSummary[];
 }
 
