@@ -26,7 +26,109 @@ Styled with luminous glassmorphism and vibrant glowing gradients inspired by [st
 
 ## Database Layer (PostgreSQL + Prisma)
 
-The database layer is powered by **PostgreSQL** with **Prisma ORM** (`PrismaPostgresAdapter` in [`src/lib/db/prisma-postgres.ts`](file:///Users/riley/dev/personal/plaid-pfm/src/lib/db/prisma-postgres.ts)).
+The database layer is powered by **PostgreSQL** with **Prisma ORM** (`PrismaPostgresAdapter` in [`lib/db/prisma-postgres.ts`](file:///Users/riley/dev/personal/plaid-pfm/lib/db/prisma-postgres.ts)).
+
+---
+
+## Project Structure
+
+The codebase is organized using Hexagonal Architecture (Ports and Adapters) and Domain-Driven Design (DDD) to cleanly decouple domain logic, infrastructure persistence, and frontend interfaces:
+
+```
+/
+├── app/                        # Next.js App Router (pages, layouts, API routes)
+│   ├── layout.tsx
+│   ├── page.tsx
+│   ├── globals.css
+│   ├── api/                    # API route handlers
+│   │   ├── accounts/
+│   │   ├── auth/
+│   │   ├── benefits/
+│   │   ├── bills/
+│   │   ├── breakdown/
+│   │   ├── plaid/
+│   │   ├── seed/
+│   │   ├── stats/
+│   │   └── transactions/
+│   ├── benefits/
+│   ├── bills/
+│   └── manifest.ts
+├── app-services/               # Services to encapsulate making API calls from FE
+│   ├── accounts/               # Per API provider or BE domain
+│   │   ├── AccountsService.ts
+│   │   └── AccountsService.test.ts
+│   ├── benefits/
+│   ├── bills/
+│   ├── plaid/
+│   ├── transactions/
+│   └── users/
+│       ├── UserService.ts
+│       └── UserService.test.ts
+├── components/                 # Shared React components
+│   ├── ui/                     # UI primitives
+│   ├── bills/                  # Bills domain UI sub-components
+│   └── *.tsx                   # App-level shared components
+├── hooks/                      # Shared React hooks (single function per hook)
+├── styles/                     # Global/shared stylesheets
+├── public/                     # Static assets served at /
+├── scripts/                    # CLI/build/seed scripts
+├── lib/                        # Cross-domain universal helpers only
+│   ├── auth/                   # Passkey & session authentication
+│   ├── benefits/               # Benefit evaluation helpers & card definitions
+│   ├── db/                     # Prisma PostgreSQL database adapter
+│   └── ...
+├── domains/                    # Domain modules (hexagonal architecture)
+│   ├── accounts/
+│   │   ├── models/             # Entities, Value Objects, Composites
+│   │   │   └── Account.ts
+│   │   ├── services/           # Contains business logic, always speaks in Models
+│   │   │   ├── AccountsService.ts
+│   │   │   └── AccountsService.test.ts
+│   │   ├── ports/              # Interface for contract boundary, always speaks in Models
+│   │   │   └── AccountRepositoryPort.ts
+│   │   └── adapters/           # Implements Port, transforms Model into each downstream contract
+│   │       └── PrismaAccountAdapter.ts
+│   ├── benefits/
+│   │   ├── models/
+│   │   ├── services/
+│   │   ├── ports/
+│   │   └── adapters/
+│   ├── bills/
+│   │   ├── models/
+│   │   ├── services/
+│   │   ├── ports/
+│   │   └── adapters/
+│   ├── plaid/
+│   │   ├── models/
+│   │   ├── services/
+│   │   ├── ports/
+│   │   └── adapters/
+│   ├── transactions/
+│   │   ├── models/
+│   │   ├── services/
+│   │   ├── ports/
+│   │   └── adapters/
+│   ├── seed/
+│   │   ├── data/
+│   │   ├── models/
+│   │   ├── services/
+│   │   ├── ports/
+│   │   └── adapters/
+│   ├── users/
+│   │   ├── models/
+│   │   ├── services/
+│   │   ├── ports/
+│   │   └── adapters/
+│   ├── container.ts            # Dependency injection container
+│   └── index.ts                # Domain barrel export
+├── services/                   # Service export gateway maintaining backwards compatibility
+├── docs/                       # Project documentation
+├── docker-compose.yml
+├── tsconfig.json
+├── eslint.config.mjs
+├── next.config.ts
+└── package.json
+```
 
 ### Local Development (Docker Postgres)
 Start the local PostgreSQL container using Docker Compose:

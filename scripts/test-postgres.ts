@@ -1,15 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PrismaPostgresAdapter } from "../src/lib/db/prisma-postgres";
-import { Account, Transaction } from "../src/lib/db/types";
-import { seedDemoData, seedPlaidOverrideAccounts, SAMPLE_OVERRIDE_ACCOUNTS } from "../src/lib/mock-data";
-import { getCategoryMeta } from "../src/lib/categories";
-import { matchCardConfig, PRIORITIZED_CARD_CONFIGS } from "../src/lib/benefits/config";
+import { PrismaPostgresAdapter } from "../lib/db/prisma-postgres";
+import { Account, Transaction } from "../lib/db/types";
+import { seedDemoData, seedPlaidOverrideAccounts, SAMPLE_OVERRIDE_ACCOUNTS } from "../lib/mock-data";
+import { getCategoryMeta } from "../lib/categories";
+import { matchCardConfig, PRIORITIZED_CARD_CONFIGS } from "../lib/benefits/config";
 import {
   calculatePeriodWindow,
   transactionMatchesCriteria,
-} from "../src/lib/benefits/evaluator";
-import { BenefitsService } from "../src/services";
+} from "../lib/benefits/evaluator";
+import { BenefitsService } from "../services";
 
 const TEST_DATABASE_URL =
   process.env.POSTGRES_URL ||

@@ -5,10 +5,10 @@ import {
   isPhoneDevice,
   isDownloadedOnPhone,
   setDownloadedOnPhoneOverride,
-} from "../src/lib/pwa";
-import { pwaStorage } from "../src/lib/pwa-storage";
-import { STORES, openDb, closeDb } from "../src/lib/indexed-db";
-import { Account, FinancialStats, Transaction } from "../src/lib/db/types";
+} from "../lib/pwa";
+import { pwaStorage } from "../lib/pwa-storage";
+import { STORES, openDb, closeDb } from "../lib/indexed-db";
+import { Account, FinancialStats, Transaction } from "../lib/db/types";
 
 // Setup browser globals for test environment
 class MockIDBRequest {
