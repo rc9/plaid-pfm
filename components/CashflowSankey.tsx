@@ -69,6 +69,18 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
     return () => window.removeEventListener("resize", checkMobile);
   }, []);
 
+  const startNodeTitle = useMemo(() => {
+    if (!stats) return isMobile ? "Inflow" : "Total Inflow";
+    const cats = stats.incomeCategories || [];
+    if (cats.length === 1 && cats[0].category) {
+      const formatted = formatCategoryLabel(cats[0].category);
+      if (formatted !== "Total Income" && formatted !== "Income") {
+        return isMobile ? formatted : `${formatted} Inflow`;
+      }
+    }
+    return isMobile ? "Inflow" : "Total Inflow";
+  }, [stats, isMobile]);
+
   // Compute layout using the pure sankey layout engine
   const layout = useMemo(() => {
     if (!stats) return null;
@@ -97,7 +109,7 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
         periodLabel: stats.periodLabel,
         width: 420,
         height: 380,
-        paddingLeft: 88,
+        paddingLeft: 18,
         paddingRight: 96,
         paddingTop: 34,
         paddingBottom: 34,
@@ -113,7 +125,7 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
       periodLabel: stats.periodLabel,
       width: 860,
       height: 380,
-      paddingLeft: 140,
+      paddingLeft: 20,
       paddingRight: 155,
       paddingTop: 34,
       paddingBottom: 34,
@@ -355,22 +367,29 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
                 </defs>
 
                 {/* Column Section Guides */}
-                <text
-                  x={layout.col0_x}
-                  y={18}
-                  textAnchor="end"
-                  className="fill-white/40 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider"
-                >
-                  {isMobile ? "Inflows" : "Inflow Sources"}
-                </text>
-                <text
-                  x={layout.col2_x + 14}
-                  y={18}
-                  textAnchor="start"
-                  className="fill-white/40 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider"
-                >
-                  {isMobile ? "Outflows" : "Spending & Savings"}
-                </text>
+                <g className="column-guides">
+                  <text
+                    x={layout.col0_x}
+                    y={18}
+                    textAnchor="start"
+                    className="text-[10px] sm:text-[11px] font-semibold tracking-wider"
+                  >
+                    <tspan className="fill-white/50 uppercase font-semibold">
+                      {startNodeTitle}:{" "}
+                    </tspan>
+                    <tspan className="fill-emerald-400 font-bold">
+                      {formatCurrency(stats.totalIncome)}
+                    </tspan>
+                  </text>
+                  <text
+                    x={layout.col2_x + 14}
+                    y={18}
+                    textAnchor="start"
+                    className="fill-white/40 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider"
+                  >
+                    {isMobile ? "Outflows" : "Spending & Savings"}
+                  </text>
+                </g>
 
                 {/* 1. Links (Flow Ribbons) */}
                 <g className="links">
@@ -420,7 +439,6 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
                       (hoveredNodeId && !isHovered) ||
                       (hoveredLinkId && !isConnectedLinkHovered);
 
-                    const isLeft = node.column === 0;
                     const isRight = node.column === 2;
 
                     return (
@@ -453,31 +471,6 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
                           opacity={isDimmed ? 0.3 : 1}
                           className="transition-all duration-200"
                         />
-
-                        {/* Labels for Left Column (Sources) */}
-                        {isLeft && (
-                          <g opacity={isDimmed ? 0.35 : 1} className="transition-opacity duration-200">
-                            <text
-                              x={node.x - (isMobile ? 6 : 10)}
-                              y={node.y + node.height / 2 - 2}
-                              textAnchor="end"
-                              className={`fill-white ${isMobile ? "text-[10px]" : "text-[12px]"} font-semibold`}
-                            >
-                              {isMobile && formatCategoryLabel(node.label).length > 12
-                                ? formatCategoryLabel(node.label).slice(0, 11) + "…"
-                                : formatCategoryLabel(node.label)}
-                            </text>
-                            <text
-                              x={node.x - (isMobile ? 6 : 10)}
-                              y={node.y + node.height / 2 + (isMobile ? 10 : 12)}
-                              textAnchor="end"
-                              className={`fill-emerald-400 ${isMobile ? "text-[9px]" : "text-[11px]"} font-medium`}
-                            >
-                              {formatCurrency(node.amount)}
-                              <tspan className="fill-white/40 font-normal"> ({node.percentage}%)</tspan>
-                            </text>
-                          </g>
-                        )}
 
 
                         {/* Labels for Right Column (Destinations) */}
@@ -541,9 +534,11 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
                       <span className="font-black text-sm text-cyan-300">
                         {formatCurrency(tooltip.amount)}
                       </span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-white/70 font-semibold">
-                        {tooltip.percentage}% of flow
-                      </span>
+                      {tooltip.percentage > 0 && tooltip.percentage < 100 && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-white/70 font-semibold">
+                          {tooltip.percentage}% of flow
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
