@@ -19,6 +19,7 @@ export interface EnrichedBillItem extends Bill {
     colorGradient?: string | null;
   } | null;
   daysRemaining: number;
+  isGuessedPaid?: boolean;
 }
 
 export interface BillsCalendarSummary {

@@ -4,12 +4,15 @@ import {
   BillsService,
   deriveAccountDueDay,
   deriveMinimumPayment,
+  guessBillPayment,
+  isPaymentTransaction,
 } from "./BillsService";
 import {
   DatabaseAdapter,
   Account,
   Bill,
   BillNotificationSettings,
+  Transaction,
 } from "@/lib/db/types";
 
 function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter {
@@ -61,13 +64,15 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
         dueDate: b.dueDate,
         isPaid: Boolean(b.isPaid),
         paidDate: b.paidDate || null,
+        isPaidOverridden: b.isPaidOverridden ?? (b.isPaid !== undefined),
+        paidTransactionIds: b.paidTransactionIds || [],
         autoPayEnabled: Boolean(b.autoPayEnabled),
         category: b.category || "Other",
         notes: b.notes || null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       } as Bill),
-    markBillPaid: async (id, userId, isPaid, paidDate) =>
+    markBillPaid: async (id, userId, isPaid, paidDate, isPaidOverridden = true, paidTransactionIds = []) =>
       ({
         id,
         userId,
@@ -78,6 +83,8 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
         dueDate: "2026-10-15",
         isPaid,
         paidDate: isPaid ? (paidDate || "2026-10-15") : null,
+        isPaidOverridden,
+        paidTransactionIds: isPaid ? (paidTransactionIds || []) : [],
         autoPayEnabled: false,
         category: "Credit Cards",
         notes: null,
@@ -383,5 +390,449 @@ test("BillsService - notification settings & test payload", async (t) => {
     assert.ok(payload.title.includes("Chase Sapphire Reserve"));
     assert.ok(payload.body.includes("$1,450.75"));
     assert.equal(payload.url, "/bills");
+  });
+});
+
+test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) => {
+  const creditAccount: Account = {
+    id: "acc_cc_1",
+    user_id: "user_123",
+    item_id: "item_1",
+    name: "Chase Sapphire",
+    official_name: "Chase Sapphire Preferred",
+    mask: "1234",
+    type: "credit",
+    subtype: "credit card",
+    current_balance: 500,
+    available_balance: 4500,
+    limit_amount: 5000,
+    iso_currency_code: "USD",
+    color_gradient: null,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+  };
+
+  const sampleBill: Bill = {
+    id: "bill_1",
+    userId: "user_123",
+    accountId: "acc_cc_1",
+    name: "Chase Sapphire Preferred",
+    statementAmount: 500,
+    minimumAmountDue: 25,
+    dueDate: "2026-10-18",
+    isPaid: false,
+    paidDate: null,
+    isPaidOverridden: false,
+    autoPayEnabled: false,
+    category: "Credit Cards",
+    notes: null,
+    createdAt: "2026-10-01T00:00:00Z",
+    updatedAt: "2026-10-01T00:00:00Z",
+  };
+
+  await t.test("matches Plaid sandbox AUTOMATIC PAYMENT - THANK description", () => {
+    const tx: Transaction = {
+      id: "tx_auto",
+      account_id: "acc_cc_1",
+      amount: 500,
+      date: "2026-10-10",
+      authorized_date: null,
+      name: "AUTOMATIC PAYMENT - THANK",
+      merchant_name: null,
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_OTHER_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-10T00:00:00Z",
+      updated_at: "2026-10-10T00:00:00Z",
+    };
+
+    assert.equal(isPaymentTransaction(tx, creditAccount, sampleBill), true);
+    const result = guessBillPayment(sampleBill, creditAccount, [tx]);
+    assert.ok(result);
+    assert.equal(result.isPaid, true);
+    assert.equal(result.isGuessedPaid, true);
+    assert.equal(result.paidDate, "2026-10-10");
+  });
+
+  await t.test("matches negative credit amount into credit card", () => {
+    const tx: Transaction = {
+      id: "tx_credit",
+      account_id: "acc_cc_1",
+      amount: -500,
+      date: "2026-10-15",
+      authorized_date: null,
+      name: "Online Payment to Credit Card",
+      merchant_name: null,
+      category: "TRANSFER_IN",
+      category_detailed: "TRANSFER_IN_ACCOUNT_TRANSFER",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-15T00:00:00Z",
+      updated_at: "2026-10-15T00:00:00Z",
+    };
+
+    const result = guessBillPayment(sampleBill, creditAccount, [tx]);
+    assert.ok(result);
+    assert.equal(result.isPaid, true);
+    assert.equal(result.isGuessedPaid, true);
+    assert.equal(result.paidDate, "2026-10-15");
+  });
+
+  await t.test("rejects merchant refunds on credit card (e.g. Amazon refund)", () => {
+    const tx: Transaction = {
+      id: "tx_refund",
+      account_id: "acc_cc_1",
+      amount: -45.99,
+      date: "2026-10-12",
+      authorized_date: null,
+      name: "Amazon.com Return Refund",
+      merchant_name: "Amazon",
+      category: "GENERAL_MERCHANDISE",
+      category_detailed: "GENERAL_MERCHANDISE_ONLINE_MARKETPLACES",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-12T00:00:00Z",
+      updated_at: "2026-10-12T00:00:00Z",
+    };
+
+    const result = guessBillPayment(sampleBill, creditAccount, [tx]);
+    assert.ok(result);
+    assert.equal(result.isPaid, false);
+    assert.equal(result.isGuessedPaid, false);
+    assert.equal(result.paidDate, null);
+  });
+
+  await t.test("rejects transactions belonging to a different account", () => {
+    const diffAccountTx: Transaction = {
+      id: "tx_diff_acc",
+      account_id: "acc_checking_99", // Different account than sampleBill.accountId ("acc_cc_1")
+      amount: -500,
+      date: "2026-10-10",
+      authorized_date: null,
+      name: "AUTOMATIC PAYMENT - THANK",
+      merchant_name: null,
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_OTHER_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-10T00:00:00Z",
+      updated_at: "2026-10-10T00:00:00Z",
+    };
+
+    assert.equal(isPaymentTransaction(diffAccountTx, creditAccount, sampleBill), false);
+    const result = guessBillPayment(sampleBill, creditAccount, [diffAccountTx]);
+    assert.ok(result);
+    assert.equal(result.isPaid, false);
+    assert.equal(result.isGuessedPaid, false);
+    assert.equal(result.paidDate, null);
+  });
+
+  await t.test("rejects transactions on depository/checking account (only payments on liability account)", () => {
+    const checkingTx: Transaction = {
+      id: "tx_checking_outflow",
+      account_id: "acc_checking_1",
+      amount: 500,
+      date: "2026-10-10",
+      authorized_date: null,
+      name: "CHASE CREDIT CRD AUTOPAY",
+      merchant_name: "Chase",
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-10T00:00:00Z",
+      updated_at: "2026-10-10T00:00:00Z",
+    };
+
+    const checkingAccount: Account = {
+      ...creditAccount,
+      id: "acc_checking_1",
+      type: "depository",
+      subtype: "checking",
+    };
+
+    const checkingBill: Bill = {
+      ...sampleBill,
+      accountId: "acc_checking_1",
+    };
+
+    // Should return false because payments can only be credited to credit/loan accounts
+    assert.equal(isPaymentTransaction(checkingTx, checkingAccount, checkingBill), false);
+    const result = guessBillPayment(checkingBill, checkingAccount, [checkingTx]);
+    assert.ok(result);
+    assert.equal(result.isPaid, false);
+  });
+
+  await t.test("returns not paid if bill has no accountId", () => {
+    const customBillNoAccount: Bill = {
+      ...sampleBill,
+      accountId: null,
+    };
+
+    const tx: Transaction = {
+      id: "tx_auto",
+      account_id: "acc_cc_1",
+      amount: -500,
+      date: "2026-10-10",
+      authorized_date: null,
+      name: "AUTOMATIC PAYMENT - THANK",
+      merchant_name: null,
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_OTHER_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-10T00:00:00Z",
+      updated_at: "2026-10-10T00:00:00Z",
+    };
+
+    const result = guessBillPayment(customBillNoAccount, null, [tx]);
+    assert.ok(result);
+    assert.equal(result.isPaid, false);
+    assert.equal(result.isGuessedPaid, false);
+  });
+
+  await t.test("rejects transactions outside the billing cycle window", () => {
+    // dueDate is 2026-10-18. 35 days prior is 2026-09-13. A transaction on 2026-08-15 is outside.
+    const oldTx: Transaction = {
+      id: "tx_old",
+      account_id: "acc_cc_1",
+      amount: -500,
+      date: "2026-08-15",
+      authorized_date: null,
+      name: "AUTOMATIC PAYMENT - THANK",
+      merchant_name: null,
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_OTHER_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-08-15T00:00:00Z",
+      updated_at: "2026-08-15T00:00:00Z",
+    };
+
+    const result = guessBillPayment(sampleBill, creditAccount, [oldTx]);
+    assert.ok(result);
+    assert.equal(result.isPaid, false);
+    assert.equal(result.paidDate, null);
+  });
+
+  await t.test("returns null if bill is user-overridden (isPaidOverridden: true)", () => {
+    const overriddenBill: Bill = {
+      ...sampleBill,
+      isPaid: false,
+      isPaidOverridden: true,
+    };
+
+    const tx: Transaction = {
+      id: "tx_auto",
+      account_id: "acc_cc_1",
+      amount: 500,
+      date: "2026-10-10",
+      authorized_date: null,
+      name: "AUTOMATIC PAYMENT - THANK",
+      merchant_name: null,
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_OTHER_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-10T00:00:00Z",
+      updated_at: "2026-10-10T00:00:00Z",
+    };
+
+    const result = guessBillPayment(overriddenBill, creditAccount, [tx]);
+    assert.equal(result, null);
+  });
+});
+
+test("BillsService - Automatic payment guessing in getBillsCalendar", async (t) => {
+  const creditAccount: Account = {
+    id: "acc_sapphire_pay",
+    user_id: "user_123",
+    item_id: "item_1",
+    name: "Chase Sapphire",
+    official_name: "Chase Sapphire Preferred",
+    mask: "9999",
+    type: "credit",
+    subtype: "credit card",
+    current_balance: 850,
+    available_balance: 4150,
+    limit_amount: 5000,
+    iso_currency_code: "USD",
+    color_gradient: null,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+  };
+
+  const paymentTx: Transaction = {
+    id: "tx_sapphire_paid",
+    account_id: "acc_sapphire_pay",
+    amount: -850,
+    date: "2026-10-12",
+    authorized_date: null,
+    name: "CHASE CREDIT CRD AUTOPAY",
+    merchant_name: "Chase",
+    category: "LOAN_PAYMENTS",
+    category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+    pending: false,
+    payment_channel: "online",
+    iso_currency_code: "USD",
+    notes: null,
+    created_at: "2026-10-12T00:00:00Z",
+    updated_at: "2026-10-12T00:00:00Z",
+  };
+
+  await t.test("automatically marks derived bill paid when payment transaction exists", async () => {
+    const mockDb = createMockDb({
+      getAccounts: async () => [creditAccount],
+      getBills: async () => [],
+      getTransactionsForAccount: async (accId) => {
+        if (accId === "acc_sapphire_pay") return [paymentTx];
+        return [];
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const calendar = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-15T00:00:00Z"));
+
+    assert.equal(calendar.bills.length, 1);
+    const bill = calendar.bills[0];
+    assert.equal(bill.isPaid, true);
+    assert.equal(bill.status, "paid");
+    assert.equal(bill.isGuessedPaid, true);
+    assert.equal(bill.paidDate, "2026-10-12");
+    assert.deepEqual(bill.paidTransactionIds, ["tx_sapphire_paid"]);
+    assert.equal(bill.paidTransactions?.length, 1);
+    assert.equal(bill.paidTransactions?.[0].id, "tx_sapphire_paid");
+    assert.equal(calendar.summary.paidCount, 1);
+    assert.equal(calendar.summary.totalPaidThisMonth, 850);
+  });
+
+  await t.test("user override: marking bill unpaid suppresses automatic guess", async () => {
+    let storedBills: Bill[] = [];
+    const mockDb = createMockDb({
+      getAccounts: async () => [creditAccount],
+      getAccount: async () => creditAccount,
+      getBills: async () => storedBills,
+      getTransactionsForAccount: async () => [paymentTx],
+      upsertBill: async (b) => {
+        const saved: Bill = {
+          id: b.id || "persisted_bill_1",
+          userId: b.userId,
+          accountId: b.accountId || null,
+          name: b.name,
+          statementAmount: b.statementAmount,
+          minimumAmountDue: b.minimumAmountDue || null,
+          dueDate: b.dueDate,
+          isPaid: Boolean(b.isPaid),
+          paidDate: b.paidDate || null,
+          isPaidOverridden: b.isPaidOverridden ?? true,
+          paidTransactionIds: b.paidTransactionIds || [],
+          autoPayEnabled: false,
+          category: b.category || "Credit Cards",
+          notes: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        storedBills = [saved];
+        return saved;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+
+    // Initial load: guessed as paid
+    const initialCalendar = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-15T00:00:00Z"));
+    assert.equal(initialCalendar.bills[0].isPaid, true);
+
+    // User explicitly marks bill as unpaid
+    const derivedBillId = initialCalendar.bills[0].id;
+    await service.markBillPaid("user_123", derivedBillId, false);
+
+    // Reload calendar: must stay unpaid because of user override!
+    const reloadedCalendar = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-15T00:00:00Z"));
+    assert.equal(reloadedCalendar.bills.length, 1);
+    const billAfterOverride = reloadedCalendar.bills[0];
+    assert.equal(billAfterOverride.isPaid, false);
+    assert.equal(billAfterOverride.isPaidOverridden, true);
+    assert.equal(billAfterOverride.isGuessedPaid, false);
+    assert.deepEqual(billAfterOverride.paidTransactionIds, []);
+    assert.equal(billAfterOverride.paidTransactions?.length, 0);
+    assert.notEqual(billAfterOverride.status, "paid");
+    assert.equal(reloadedCalendar.summary.paidCount, 0);
+  });
+
+  await t.test("user marks bill paid with explicit linked transaction vs nullable without transaction", async () => {
+    let storedBills: Bill[] = [];
+    const mockDb = createMockDb({
+      getAccounts: async () => [creditAccount],
+      getAccount: async () => creditAccount,
+      getBills: async () => storedBills,
+      getTransactionsForAccount: async () => [paymentTx],
+      upsertBill: async (b) => {
+        const saved: Bill = {
+          id: b.id || "persisted_bill_manual",
+          userId: b.userId,
+          accountId: b.accountId || null,
+          name: b.name,
+          statementAmount: b.statementAmount,
+          minimumAmountDue: b.minimumAmountDue || null,
+          dueDate: b.dueDate,
+          isPaid: Boolean(b.isPaid),
+          paidDate: b.paidDate || null,
+          isPaidOverridden: b.isPaidOverridden ?? true,
+          paidTransactionIds: b.paidTransactionIds || [],
+          autoPayEnabled: false,
+          category: b.category || "Credit Cards",
+          notes: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        storedBills = [saved];
+        return saved;
+      },
+      markBillPaid: async (id, userId, isPaid, paidDate, isPaidOverridden = true, paidTransactionIds = []) => {
+        const existing = storedBills.find((b) => b.id === id);
+        if (existing) {
+          existing.isPaid = isPaid;
+          existing.paidDate = paidDate || null;
+          existing.isPaidOverridden = isPaidOverridden;
+          existing.paidTransactionIds = paidTransactionIds;
+          return existing;
+        }
+        return {} as Bill;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+
+    // 1. Mark paid with transaction linked
+    await service.markBillPaid("user_123", "derived_acc_sapphire_pay_2026-10-18", true, "2026-10-12", true, ["tx_sapphire_paid"]);
+    const calWithTx = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-15T00:00:00Z"));
+    assert.equal(calWithTx.bills[0].isPaid, true);
+    assert.deepEqual(calWithTx.bills[0].paidTransactionIds, ["tx_sapphire_paid"]);
+    assert.equal(calWithTx.bills[0].paidTransactions?.length, 1);
+
+    // 2. Mark paid without transaction (nullable)
+    await service.markBillPaid("user_123", calWithTx.bills[0].id, true, "2026-10-14", true, []);
+    const calWithoutTx = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-15T00:00:00Z"));
+    assert.equal(calWithoutTx.bills[0].isPaid, true);
+    assert.deepEqual(calWithoutTx.bills[0].paidTransactionIds, []);
+    assert.equal(calWithoutTx.bills[0].paidTransactions?.length, 0);
   });
 });

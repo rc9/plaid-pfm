@@ -17,6 +17,8 @@ import {
   BillsDayDetails,
   BillsAgendaView,
   BillsNotificationModal,
+  MarkBillPaidModal,
+  BillPaymentPopover,
   CalendarDayItem,
 } from "./bills";
 
@@ -46,6 +48,8 @@ export function BillsCalendarView({
   const [viewMode, setViewMode] = useState<"calendar" | "agenda">("calendar");
   const [selectedDate, setSelectedDate] = useState<string | null>(todayStr);
   const [showNotificationModal, setShowNotificationModal] = useState<boolean>(false);
+  const [selectedBillForPopover, setSelectedBillForPopover] = useState<EnrichedBillItem | null>(null);
+  const [billToMarkPaid, setBillToMarkPaid] = useState<EnrichedBillItem | null>(null);
 
   // Notification state
   const [notifEnabled, setNotifEnabled] = useState<boolean>(true);
@@ -129,22 +133,39 @@ export function BillsCalendarView({
     return `${MONTH_NAMES[month - 1]} ${year}`;
   }, [selectedMonth]);
 
-  // Toggle paid status
+  // Keep popover bill details synced when calendar data updates
+  useEffect(() => {
+    if (selectedBillForPopover && data?.bills) {
+      const refreshed = data.bills.find((b) => b.id === selectedBillForPopover.id);
+      if (refreshed) {
+        setSelectedBillForPopover(refreshed);
+      }
+    }
+  }, [data, selectedBillForPopover]);
+
+  // Toggle or open modal to mark as paid
   const handleTogglePaid = async (bill: EnrichedBillItem) => {
-    const newPaidStatus = !bill.isPaid;
+    if (bill.isPaid) {
+      await handleMarkUnpaid(bill);
+    } else {
+      setBillToMarkPaid(bill);
+    }
+  };
+
+  const handleMarkUnpaid = async (bill: EnrichedBillItem) => {
     // Optimistic update
     if (data) {
       const updatedBills = data.bills.map((b) =>
         b.id === bill.id
           ? {
               ...b,
-              isPaid: newPaidStatus,
-              status: newPaidStatus
-                ? ("paid" as BillStatus)
-                : b.dueDate < todayStr
-                ? ("overdue" as BillStatus)
-                : ("upcoming" as BillStatus),
-              paidDate: newPaidStatus ? todayStr : null,
+              isPaid: false,
+              status: b.dueDate < todayStr ? ("overdue" as BillStatus) : ("upcoming" as BillStatus),
+              paidDate: null,
+              isPaidOverridden: true,
+              paidTransactionIds: [],
+              paidTransactions: [],
+              isGuessedPaid: false,
             }
           : b
       );
@@ -156,8 +177,10 @@ export function BillsCalendarView({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          isPaid: newPaidStatus,
-          paidDate: newPaidStatus ? todayStr : null,
+          isPaid: false,
+          paidDate: null,
+          paidTransactionIds: [],
+          isPaidOverridden: true,
         }),
       });
       if (!res.ok) {
@@ -165,8 +188,53 @@ export function BillsCalendarView({
       }
       fetchCalendar();
     } catch (err: any) {
-      console.error("Error toggling bill paid status:", err);
+      console.error("Error marking bill unpaid:", err);
       fetchCalendar();
+    }
+  };
+
+  const handleConfirmMarkPaid = async (
+    bill: EnrichedBillItem,
+    paidDate: string,
+    selectedTransactionIds: string[]
+  ) => {
+    // Optimistic update
+    if (data) {
+      const updatedBills = data.bills.map((b) =>
+        b.id === bill.id
+          ? {
+              ...b,
+              isPaid: true,
+              status: "paid" as BillStatus,
+              paidDate,
+              isPaidOverridden: true,
+              paidTransactionIds: selectedTransactionIds,
+              isGuessedPaid: false,
+            }
+          : b
+      );
+      setData({ ...data, bills: updatedBills });
+    }
+
+    try {
+      const res = await fetch(`/api/bills/${bill.id}/paid`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          isPaid: true,
+          paidDate,
+          paidTransactionIds: selectedTransactionIds,
+          isPaidOverridden: true,
+        }),
+      });
+      if (!res.ok) {
+        throw new Error("Failed to mark bill as paid");
+      }
+      await fetchCalendar();
+    } catch (err: any) {
+      console.error("Error marking bill as paid:", err);
+      await fetchCalendar();
+      throw err;
     }
   };
 
@@ -407,6 +475,8 @@ export function BillsCalendarView({
               selectedDate={selectedDate}
               bills={selectedDateBills}
               onTogglePaid={handleTogglePaid}
+              onSelectBill={(b) => setSelectedBillForPopover(b)}
+              onOpenMarkPaid={(b) => setBillToMarkPaid(b)}
             />
           )}
         </div>
@@ -415,8 +485,30 @@ export function BillsCalendarView({
           formattedMonthTitle={formattedMonthTitle}
           bills={data?.bills || []}
           onTogglePaid={handleTogglePaid}
+          onSelectBill={(b) => setSelectedBillForPopover(b)}
+          onOpenMarkPaid={(b) => setBillToMarkPaid(b)}
         />
       )}
+
+      {/* Bill Payment Details Popover */}
+      <BillPaymentPopover
+        isOpen={Boolean(selectedBillForPopover)}
+        onClose={() => setSelectedBillForPopover(null)}
+        bill={selectedBillForPopover}
+        onToggleUnpaid={handleMarkUnpaid}
+        onOpenMarkPaid={(b) => {
+          setSelectedBillForPopover(null);
+          setBillToMarkPaid(b);
+        }}
+      />
+
+      {/* Mark Bill Paid Modal with Transaction Selector */}
+      <MarkBillPaidModal
+        isOpen={Boolean(billToMarkPaid)}
+        onClose={() => setBillToMarkPaid(null)}
+        bill={billToMarkPaid}
+        onConfirm={handleConfirmMarkPaid}
+      />
 
       {/* Notification Settings Modal */}
       <BillsNotificationModal

@@ -1794,6 +1794,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       dueDate: r.dueDate,
       isPaid: Boolean(r.isPaid),
       paidDate: r.paidDate || null,
+      isPaidOverridden: Boolean(r.isPaidOverridden),
+      paidTransactionIds: Array.isArray(r.paidTransactionIds) ? r.paidTransactionIds : [],
       autoPayEnabled: Boolean(r.autoPayEnabled),
       category: r.category || null,
       notes: r.notes || null,
@@ -1838,6 +1840,11 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
 
   async upsertBill(bill: UpsertBillInput): Promise<Bill> {
     await this.init();
+    const isPaidOverridden =
+      bill.isPaidOverridden !== undefined
+        ? bill.isPaidOverridden
+        : bill.isPaid !== undefined;
+
     if (bill.id) {
       const row = await this.prisma.bill.upsert({
         where: { id: bill.id },
@@ -1851,6 +1858,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           dueDate: bill.dueDate,
           isPaid: bill.isPaid ?? false,
           paidDate: bill.paidDate ?? null,
+          isPaidOverridden: isPaidOverridden ?? false,
+          paidTransactionIds: bill.paidTransactionIds || [],
           autoPayEnabled: bill.autoPayEnabled ?? false,
           category: bill.category ?? "Bills",
           notes: bill.notes ?? null,
@@ -1863,6 +1872,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           dueDate: bill.dueDate,
           isPaid: bill.isPaid !== undefined ? bill.isPaid : undefined,
           paidDate: bill.paidDate !== undefined ? bill.paidDate : undefined,
+          isPaidOverridden: bill.isPaidOverridden !== undefined ? bill.isPaidOverridden : (bill.isPaid !== undefined ? true : undefined),
+          paidTransactionIds: bill.paidTransactionIds !== undefined ? bill.paidTransactionIds : undefined,
           autoPayEnabled: bill.autoPayEnabled !== undefined ? bill.autoPayEnabled : undefined,
           category: bill.category !== undefined ? bill.category : undefined,
           notes: bill.notes !== undefined ? bill.notes : undefined,
@@ -1880,6 +1891,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           dueDate: bill.dueDate,
           isPaid: bill.isPaid ?? false,
           paidDate: bill.paidDate ?? null,
+          isPaidOverridden: isPaidOverridden ?? false,
+          paidTransactionIds: bill.paidTransactionIds || [],
           autoPayEnabled: bill.autoPayEnabled ?? false,
           category: bill.category ?? "Bills",
           notes: bill.notes ?? null,
@@ -1889,13 +1902,22 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     }
   }
 
-  async markBillPaid(id: string, userId: string, isPaid: boolean, paidDate?: string): Promise<Bill> {
+  async markBillPaid(
+    id: string,
+    userId: string,
+    isPaid: boolean,
+    paidDate?: string,
+    isPaidOverridden: boolean = true,
+    paidTransactionIds?: string[]
+  ): Promise<Bill> {
     await this.init();
     const row = await this.prisma.bill.update({
       where: { id },
       data: {
         isPaid,
         paidDate: isPaid ? (paidDate || new Date().toISOString().split("T")[0]) : null,
+        isPaidOverridden,
+        paidTransactionIds: isPaid ? (paidTransactionIds || []) : [],
       },
     });
     return this.mapBill(row);
