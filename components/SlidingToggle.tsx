@@ -7,17 +7,17 @@ export interface SlidingToggleOption<T extends string = string> {
   label: string;
   icon?: React.ComponentType<{ className?: string }>;
   count?: number | string;
-  activeColor?: "cyan" | "pink" | "emerald" | "default";
+  activeColor?: "cyan" | "pink" | "emerald" | "amber" | "default";
 }
 
 export interface SlidingToggleProps<T extends string = string> {
   value: T;
   onChange: (value: T) => void;
   options: SlidingToggleOption<T>[];
-  fullWidth?: boolean;
+  fullWidth?: boolean | "mobile";
   size?: "sm" | "md" | "lg";
   shape?: "pill" | "rounded";
-  activeColor?: "cyan" | "pink" | "emerald" | "default";
+  activeColor?: "cyan" | "pink" | "emerald" | "amber" | "default";
   className?: string;
   activePillClassName?: string;
   buttonClassName?: string;
@@ -109,8 +109,8 @@ export function SlidingToggle<T extends string = string>({
   }, [updatePillPosition]);
 
   const sizeClasses = {
-    sm: "py-1 px-2.5 text-xs",
-    md: "py-1.5 sm:py-2 px-3 text-xs sm:text-sm",
+    sm: "py-1 px-1.5 sm:px-2.5 text-[11px] sm:text-xs",
+    md: "py-1.5 sm:py-2 px-2 sm:px-3 text-xs sm:text-sm",
     lg: "py-2 sm:py-2.5 px-3 sm:px-4 text-xs sm:text-sm",
   }[size];
 
@@ -120,6 +120,7 @@ export function SlidingToggle<T extends string = string>({
     cyan: "bg-[#262b48] border-cyan-400/40 text-cyan-300 shadow-md shadow-cyan-950/40",
     pink: "bg-[#262b48] border-pink-400/40 text-pink-300 shadow-md shadow-pink-950/40",
     emerald: "bg-[#262b48] border-emerald-400/40 text-emerald-300 shadow-md shadow-emerald-950/40",
+    amber: "bg-[#262b48] border-amber-400/40 text-amber-300 shadow-md shadow-amber-950/40",
     default: "bg-white/15 border-white/25 text-white shadow-md",
   }[resolvedColor];
 
@@ -127,17 +128,30 @@ export function SlidingToggle<T extends string = string>({
     cyan: "text-cyan-300 font-bold",
     pink: "text-pink-300 font-bold",
     emerald: "text-emerald-300 font-bold",
+    amber: "text-amber-300 font-bold",
     default: "text-white font-bold",
   }[resolvedColor];
+
+  const widthClasses =
+    fullWidth === true
+      ? "w-full flex"
+      : fullWidth === "mobile"
+      ? "w-full flex sm:w-auto sm:inline-flex"
+      : "inline-flex";
+
+  const buttonWidthClasses =
+    fullWidth === true
+      ? "flex-1 min-w-0"
+      : fullWidth === "mobile"
+      ? "flex-1 min-w-0 sm:flex-initial"
+      : "";
 
   return (
     <div
       ref={containerRef}
       role="tablist"
       aria-label={ariaLabel}
-      className={`relative flex items-center p-1 bg-[#15182b]/90 border border-white/10 shadow-inner backdrop-blur-md select-none ${shapeRadius} ${
-        fullWidth ? "w-full" : "inline-flex"
-      } ${className}`}
+      className={`relative items-center p-1 bg-[#15182b]/90 border border-white/10 shadow-inner backdrop-blur-md select-none ${shapeRadius} ${widthClasses} ${className}`}
     >
       {/* Sliding Active Pill */}
       <div
@@ -175,19 +189,17 @@ export function SlidingToggle<T extends string = string>({
                 onChange(option.id);
               }
             }}
-            className={`relative z-10 flex items-center justify-center gap-1.5 font-semibold transition-colors duration-200 cursor-pointer ${shapeRadius} ${sizeClasses} ${
-              fullWidth ? "flex-1" : ""
-            } ${
+            className={`relative z-10 flex items-center justify-center gap-1.5 font-semibold transition-colors duration-200 cursor-pointer ${shapeRadius} ${sizeClasses} ${buttonWidthClasses} ${
               isActive
                 ? activeTextClasses
                 : "text-slate-400 hover:text-white hover:bg-white/[0.04]"
             } ${buttonClassName}`}
           >
             {Icon && <Icon className={`w-3.5 h-3.5 ${isActive ? "opacity-100" : "opacity-60"}`} />}
-            <span>{option.label}</span>
+            <span className="truncate">{option.label}</span>
             {option.count !== undefined && (
               <span
-                className={`ml-0.5 px-1.5 py-0.2 rounded-md text-[10px] font-mono ${
+                className={`ml-0.5 px-1.5 py-0.2 rounded-md text-[10px] font-mono shrink-0 ${
                   isActive ? "bg-white/15 text-white" : "bg-white/5 text-slate-400"
                 }`}
               >

@@ -834,4 +834,73 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       where: { userId: ovrUser.id },
     });
   });
+
+  await t.test("Plaid Diamond Test Card & Benefits Evaluation (Local Docker Postgres)", async () => {
+    // 1. In non-prod environment (default), Plaid Diamond test card is included and matched
+    const matched = matchCardConfig("Plaid Credit Card", "Plaid Diamond 12.5% APR Interest Credit Card");
+    assert.ok(matched, "Plaid Diamond test card config matched in non-prod");
+    assert.equal(matched?.id, "plaid_diamond");
+    assert.equal(matched?.benefits.length, 5);
+
+    // 2. In prod Vercel (VERCEL_ENV=production), test card is strictly excluded
+    const origEnv = process.env.VERCEL_ENV;
+    try {
+      process.env.VERCEL_ENV = "production";
+      const prodMatched = matchCardConfig("Plaid Credit Card", "Plaid Diamond 12.5% APR Interest Credit Card");
+      assert.equal(prodMatched, null, "Plaid Diamond test card must be excluded in production Vercel");
+    } finally {
+      process.env.VERCEL_ENV = origEnv;
+    }
+
+    // 3. Evaluate benefits for demo user in local Docker PostgreSQL instance if present
+    const demoUser = await adapter.getUserByEmail("demo@egopfm.local");
+    if (demoUser) {
+      const benefitsService = new BenefitsService(adapter);
+      await benefitsService.evaluateAllUserBenefits(demoUser.id);
+      const dash = await benefitsService.getEvaluatedBenefitsDashboard(demoUser.id);
+
+      const diamondCard = dash.cards.find((c) => c.cardConfig.id === "plaid_diamond");
+      if (diamondCard) {
+        assert.ok(diamondCard.totalRealizedRounded > 0, "Plaid Diamond has realized benefits");
+
+        // Touchstone Climbing monthly fitness credit ($50 limit, $79 spent -> completed)
+        const fitnessBenefit = diamondCard.benefits.find((b) => b.rule.id === "plaid_diamond_fitness");
+        assert.ok(fitnessBenefit, "Fitness benefit evaluated");
+        assert.equal(fitnessBenefit?.status, "completed");
+        assert.equal(fitnessBenefit?.limitRounded, 50);
+
+        // United Airlines monthly flight credit ($100 limit)
+        const flightBenefit = diamondCard.benefits.find((b) => b.rule.id === "plaid_diamond_flights");
+        assert.ok(flightBenefit, "Flight benefit evaluated");
+
+        // Annual milestone ($15,000 spend)
+        const milestoneBenefit = diamondCard.benefits.find((b) => b.rule.id === "plaid_diamond_spend_threshold");
+        assert.ok(milestoneBenefit, "Milestone benefit evaluated");
+        assert.equal(milestoneBenefit?.status, "completed");
+
+        // Historical cycles evaluated
+        assert.ok(diamondCard.previousBenefits.length > 0, "Previous benefit cycles evaluated");
+
+        // Expiring soon filtering down matches count displayed
+        const { filterCardBenefits, computeBenefitStatusCounts } = await import("../lib/benefits/filters");
+        const expiringCounts = computeBenefitStatusCounts({
+          cards: dash.cards,
+          selectedCardId: "all",
+          benefitTypeFilter: "all",
+        });
+        assert.equal(expiringCounts.expiring, dash.expiringThisMonthCount, "expiring count matches expiringThisMonthCount");
+
+        const filteredExpiring = filterCardBenefits({
+          cards: dash.cards,
+          selectedCardId: "all",
+          benefitTypeFilter: "all",
+          benefitStatusFilter: "expiring",
+        });
+        const totalExpiringPerks = filteredExpiring.reduce((sum, c) => sum + c.benefits.length, 0);
+        assert.equal(totalExpiringPerks, dash.expiringThisMonthCount, "filtered expiring perks count matches displayed count");
+        assert.equal(totalExpiringPerks, 2, "exactly 2 active monthly benefits expiring within 30 days");
+      }
+    }
+  });
 });
+
