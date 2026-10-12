@@ -578,7 +578,7 @@ export function BenefitsView({
             {/* Status toggle & Benefit type toggle */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               {/* Status filter toggle */}
-              <div className="self-start sm:self-auto overflow-x-auto no-scrollbar max-w-full">
+              <div className="w-full sm:w-auto overflow-x-auto no-scrollbar max-w-full">
                 <SlidingToggle
                   value={benefitStatusFilter}
                   onChange={(val) => setBenefitStatusFilter(val as any)}
@@ -588,6 +588,7 @@ export function BenefitsView({
                     { id: "completed", label: "Maxed", count: statusCounts.completed },
                     { id: "expiring", label: "Expiring", count: statusCounts.expiring },
                   ]}
+                  fullWidth="mobile"
                   size="sm"
                   shape="rounded"
                   activeColor={
@@ -602,17 +603,18 @@ export function BenefitsView({
               </div>
 
               {/* Benefit type toggle */}
-              <div className="self-start sm:self-auto overflow-x-auto no-scrollbar max-w-full">
+              <div className="w-full sm:w-auto overflow-x-auto no-scrollbar max-w-full">
                 <SlidingToggle
                   value={benefitTypeFilter}
                   onChange={(val) => setBenefitTypeFilter(val as any)}
                   options={[
-                    { id: "all", label: "All Perks" },
+                    { id: "all", label: "All" },
                     { id: "credit", label: "Credits" },
                     { id: "spend_threshold", label: "Thresholds" },
                     { id: "signup_bonus", label: "Signups" },
                     { id: "previous", label: "Previous" },
                   ]}
+                  fullWidth="mobile"
                   size="sm"
                   shape="rounded"
                   activeColor="cyan"
