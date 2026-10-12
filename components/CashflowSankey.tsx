@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { FinancialStats } from "@/lib/db/types";
 import { formatCurrency } from "@/lib/format";
 import {
@@ -58,6 +58,16 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [hoveredLinkId, setHoveredLinkId] = useState<string | null>(null);
   const [tooltip, setTooltip] = useState<HoverTooltipState | null>(null);
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 640);
+    };
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
 
   // Compute layout using the pure sankey layout engine
   const layout = useMemo(() => {
@@ -77,6 +87,23 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
       percentage: c.percentage,
     }));
 
+    if (isMobile) {
+      return computeSankeyLayout({
+        inflow: stats.totalIncome,
+        outflow: stats.totalSpend,
+        net: stats.netCashflow,
+        inflowCategories,
+        outflowCategories,
+        periodLabel: stats.periodLabel,
+        width: 420,
+        height: 380,
+        paddingLeft: 88,
+        paddingRight: 96,
+        paddingTop: 34,
+        paddingBottom: 34,
+      });
+    }
+
     return computeSankeyLayout({
       inflow: stats.totalIncome,
       outflow: stats.totalSpend,
@@ -91,7 +118,7 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
       paddingTop: 34,
       paddingBottom: 34,
     });
-  }, [stats]);
+  }, [stats, isMobile]);
 
   if (loading || !stats) {
     return (
@@ -115,12 +142,42 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
     ? Math.round((Math.max(0, stats.netCashflow) / stats.totalIncome) * 100)
     : 0;
 
-  // Tooltip helper
-  const handleNodeMouseEnter = (e: React.MouseEvent, node: SankeyNode) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const parentRect = e.currentTarget.closest("svg")?.getBoundingClientRect();
-    const x = parentRect ? rect.left - parentRect.left + rect.width / 2 : node.x;
-    const y = parentRect ? rect.top - parentRect.top : node.y;
+  // Tooltip helpers with touch/click support and flip positioning
+  const handleNodeInteraction = (
+    e: React.MouseEvent | React.TouchEvent,
+    node: SankeyNode
+  ) => {
+    const target = e.currentTarget as SVGElement;
+    const parentSvg = target.closest("svg");
+    const parentRect = parentSvg?.getBoundingClientRect();
+    const rect = target.getBoundingClientRect();
+
+    let clientY: number | undefined;
+    if ("touches" in e && e.touches.length > 0) {
+      clientY = e.touches[0].clientY;
+    } else if ("changedTouches" in e && e.changedTouches.length > 0) {
+      clientY = e.changedTouches[0].clientY;
+    } else if ("clientY" in e) {
+      clientY = (e as React.MouseEvent).clientY;
+    }
+
+    let x = node.x + node.width / 2;
+    let y = node.y;
+
+    if (parentRect) {
+      x = rect.left - parentRect.left + rect.width / 2;
+      // Center bar (column 1) is tall. Anchor near pointer position or mid-height
+      if (node.column === 1) {
+        if (clientY !== undefined) {
+          const clickY = clientY - parentRect.top;
+          y = Math.max(node.y + 20, Math.min(node.y + node.height - 20, clickY));
+        } else {
+          y = node.y + Math.min(node.height / 2, 80);
+        }
+      } else {
+        y = rect.top - parentRect.top;
+      }
+    }
 
     setHoveredNodeId(node.id);
     setHoveredLinkId(null);
@@ -142,11 +199,34 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
     });
   };
 
-  const handleLinkMouseEnter = (e: React.MouseEvent, link: SankeyLink) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const parentRect = e.currentTarget.closest("svg")?.getBoundingClientRect();
-    const x = parentRect ? rect.left - parentRect.left + rect.width / 2 : 430;
-    const y = parentRect ? rect.top - parentRect.top + rect.height / 2 : 190;
+  const handleLinkInteraction = (
+    e: React.MouseEvent | React.TouchEvent,
+    link: SankeyLink
+  ) => {
+    const target = e.currentTarget as SVGElement;
+    const parentSvg = target.closest("svg");
+    const parentRect = parentSvg?.getBoundingClientRect();
+    const rect = target.getBoundingClientRect();
+
+    let clientY: number | undefined;
+    if ("touches" in e && e.touches.length > 0) {
+      clientY = e.touches[0].clientY;
+    } else if ("changedTouches" in e && e.changedTouches.length > 0) {
+      clientY = e.changedTouches[0].clientY;
+    } else if ("clientY" in e) {
+      clientY = (e as React.MouseEvent).clientY;
+    }
+
+    let x = (link.sourceNode.x + link.targetNode.x) / 2;
+    let y = (link.sourceNode.y + link.targetNode.y) / 2;
+
+    if (parentRect) {
+      x = rect.left - parentRect.left + rect.width / 2;
+      y =
+        clientY !== undefined
+          ? clientY - parentRect.top
+          : rect.top - parentRect.top + rect.height / 2;
+    }
 
     setHoveredLinkId(link.id);
     setHoveredNodeId(null);
@@ -238,9 +318,12 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
         </div>
       ) : (
         <div className="relative mt-4">
-          {/* Scrollable canvas container for narrow viewports */}
-          <div className="overflow-x-auto pb-2 scrollbar-thin">
-            <div className="min-w-[780px] relative select-none">
+          {/* Canvas container - full width on mobile, minimum width on desktop */}
+          <div
+            className="overflow-x-auto pb-2 scrollbar-thin"
+            onClick={() => handleMouseLeave()}
+          >
+            <div className="w-full min-w-full sm:min-w-[780px] relative select-none">
               <svg
                 viewBox={`0 0 ${layout.width} ${layout.height}`}
                 className="w-full h-auto overflow-visible"
@@ -273,20 +356,20 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
 
                 {/* Column Section Guides */}
                 <text
-                  x={140}
+                  x={layout.col0_x}
                   y={18}
                   textAnchor="end"
-                  className="fill-white/40 text-[11px] font-semibold uppercase tracking-wider"
+                  className="fill-white/40 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider"
                 >
-                  Inflow Sources
+                  {isMobile ? "Inflows" : "Inflow Sources"}
                 </text>
                 <text
-                  x={layout.width - 155}
+                  x={layout.col2_x + 14}
                   y={18}
                   textAnchor="start"
-                  className="fill-white/40 text-[11px] font-semibold uppercase tracking-wider"
+                  className="fill-white/40 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider"
                 >
-                  Spending & Savings
+                  {isMobile ? "Outflows" : "Spending & Savings"}
                 </text>
 
                 {/* 1. Links (Flow Ribbons) */}
@@ -309,7 +392,15 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
                         strokeWidth={isHovered ? 1.5 : 0.5}
                         strokeOpacity={0.6}
                         className="cursor-pointer transition-all duration-200"
-                        onMouseEnter={(e) => handleLinkMouseEnter(e, link)}
+                        onMouseEnter={(e) => handleLinkInteraction(e, link)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleLinkInteraction(e, link);
+                        }}
+                        onTouchStart={(e) => {
+                          e.stopPropagation();
+                          handleLinkInteraction(e, link);
+                        }}
                         onMouseLeave={handleMouseLeave}
                       />
                     );
@@ -336,7 +427,15 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
                       <g
                         key={node.id}
                         className="cursor-pointer transition-all duration-200"
-                        onMouseEnter={(e) => handleNodeMouseEnter(e, node)}
+                        onMouseEnter={(e) => handleNodeInteraction(e, node)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleNodeInteraction(e, node);
+                        }}
+                        onTouchStart={(e) => {
+                          e.stopPropagation();
+                          handleNodeInteraction(e, node);
+                        }}
                         onMouseLeave={handleMouseLeave}
                       >
                         {/* Node vertical pill bar */}
@@ -359,18 +458,20 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
                         {isLeft && (
                           <g opacity={isDimmed ? 0.35 : 1} className="transition-opacity duration-200">
                             <text
-                              x={node.x - 10}
+                              x={node.x - (isMobile ? 6 : 10)}
                               y={node.y + node.height / 2 - 2}
                               textAnchor="end"
-                              className="fill-white text-[12px] font-semibold"
+                              className={`fill-white ${isMobile ? "text-[10px]" : "text-[12px]"} font-semibold`}
                             >
-                              {formatCategoryLabel(node.label)}
+                              {isMobile && formatCategoryLabel(node.label).length > 12
+                                ? formatCategoryLabel(node.label).slice(0, 11) + "…"
+                                : formatCategoryLabel(node.label)}
                             </text>
                             <text
-                              x={node.x - 10}
-                              y={node.y + node.height / 2 + 12}
+                              x={node.x - (isMobile ? 6 : 10)}
+                              y={node.y + node.height / 2 + (isMobile ? 10 : 12)}
                               textAnchor="end"
-                              className="fill-emerald-400 text-[11px] font-medium"
+                              className={`fill-emerald-400 ${isMobile ? "text-[9px]" : "text-[11px]"} font-medium`}
                             >
                               {formatCurrency(node.amount)}
                               <tspan className="fill-white/40 font-normal"> ({node.percentage}%)</tspan>
@@ -383,21 +484,23 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
                         {isRight && (
                           <g opacity={isDimmed ? 0.35 : 1} className="transition-opacity duration-200">
                             <text
-                              x={node.x + node.width + 10}
+                              x={node.x + node.width + (isMobile ? 6 : 10)}
                               y={node.y + node.height / 2 - 2}
                               textAnchor="start"
-                              className={`text-[12px] font-semibold ${
+                              className={`${isMobile ? "text-[10px]" : "text-[12px]"} font-semibold ${
                                 node.type === "savings" ? "fill-emerald-300 font-bold" : "fill-white"
                               }`}
                             >
-                              {formatCategoryLabel(node.label)}
+                              {isMobile && formatCategoryLabel(node.label).length > 12
+                                ? formatCategoryLabel(node.label).slice(0, 11) + "…"
+                                : formatCategoryLabel(node.label)}
                               {node.type === "savings" && " ★"}
                             </text>
                             <text
-                              x={node.x + node.width + 10}
-                              y={node.y + node.height / 2 + 12}
+                              x={node.x + node.width + (isMobile ? 6 : 10)}
+                              y={node.y + node.height / 2 + (isMobile ? 10 : 12)}
                               textAnchor="start"
-                              className={`text-[11px] font-medium ${
+                              className={`${isMobile ? "text-[9px]" : "text-[11px]"} font-medium ${
                                 node.type === "savings" ? "fill-emerald-400 font-semibold" : "fill-white/70"
                               }`}
                             >
@@ -415,13 +518,15 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
               {/* Floating Interactive Tooltip */}
               {tooltip && (
                 <div
-                  className="absolute pointer-events-none z-30 transition-all duration-150 transform -translate-x-1/2 -translate-y-full mb-3"
+                  className={`absolute pointer-events-none z-40 transition-all duration-150 transform -translate-x-1/2 ${
+                    tooltip.y < 100 ? "translate-y-3" : "-translate-y-full -translate-y-2"
+                  }`}
                   style={{
-                    left: `${tooltip.x}px`,
+                    left: `${Math.max(105, Math.min((layout?.width ?? 420) - 105, tooltip.x))}px`,
                     top: `${tooltip.y}px`,
                   }}
                 >
-                  <div className="rounded-xl px-3 py-2 bg-[#0B0F19]/95 border border-white/20 shadow-2xl backdrop-blur-xl text-xs space-y-0.5 whitespace-nowrap">
+                  <div className="rounded-xl px-3 py-2 bg-[#0B0F19] border border-white/25 shadow-2xl backdrop-blur-xl text-xs space-y-0.5 whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
                       <span
                         className="w-2 h-2 rounded-full flex-shrink-0"
