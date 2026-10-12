@@ -67,6 +67,9 @@ export interface SankeyLayout {
   isSurplus: boolean;
   savingsRate: number;
   periodLabel?: string;
+  col0_x: number;
+  col1_x: number;
+  col2_x: number;
 }
 
 // Category palette mapped to known categories
@@ -155,19 +158,6 @@ export function computeSankeyLayout(input: SankeyComputeInput): SankeyLayout {
   const isSurplus = net >= 0;
   const savingsRate = inflow > 0 ? Math.round((Math.max(0, net) / inflow) * 100) : 0;
 
-  if (totalFlow <= 0) {
-    return {
-      width,
-      height,
-      nodes: [],
-      links: [],
-      totalFlow: 0,
-      isSurplus: true,
-      savingsRate: 0,
-      periodLabel,
-    };
-  }
-
   // Layout parameters
   const paddingLeft = input.paddingLeft ?? 140;
   const paddingRight = input.paddingRight ?? 150;
@@ -182,6 +172,22 @@ export function computeSankeyLayout(input: SankeyComputeInput): SankeyLayout {
   const col0_x = paddingLeft;
   const col2_x = width - paddingRight - nodeWidth;
   const col1_x = Math.round(col0_x + (col2_x - col0_x) / 2);
+
+  if (totalFlow <= 0) {
+    return {
+      width,
+      height,
+      nodes: [],
+      links: [],
+      totalFlow: 0,
+      isSurplus: true,
+      savingsRate: 0,
+      periodLabel,
+      col0_x,
+      col1_x,
+      col2_x,
+    };
+  }
 
   // 1. Prepare Column 0: Source Items (Total equals totalFlow)
   interface RawItem {
@@ -450,5 +456,8 @@ export function computeSankeyLayout(input: SankeyComputeInput): SankeyLayout {
     isSurplus,
     savingsRate,
     periodLabel,
+    col0_x,
+    col1_x,
+    col2_x,
   };
 }

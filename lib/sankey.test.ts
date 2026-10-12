@@ -134,6 +134,59 @@ test("Sankey Engine - Empty / Zero Flow", async (t) => {
   });
 });
 
+test("Sankey Engine - Column Coordinates & Mobile Dimensions", async (t) => {
+  await t.test("exports valid column x-coordinates on desktop and mobile", () => {
+    const desktopLayout = computeSankeyLayout({
+      inflow: 5000,
+      outflow: 3000,
+      net: 2000,
+      width: 860,
+      paddingLeft: 140,
+      paddingRight: 155,
+    });
+
+    assert.equal(desktopLayout.col0_x, 140);
+    assert.equal(desktopLayout.col2_x, 860 - 155 - 14);
+    assert.ok(desktopLayout.col1_x > desktopLayout.col0_x && desktopLayout.col1_x < desktopLayout.col2_x);
+
+    const mobileLayout = computeSankeyLayout({
+      inflow: 5000,
+      outflow: 3000,
+      net: 2000,
+      width: 420,
+      paddingLeft: 88,
+      paddingRight: 96,
+    });
+
+    assert.equal(mobileLayout.col0_x, 88);
+    assert.equal(mobileLayout.col2_x, 420 - 96 - 14);
+    assert.ok(mobileLayout.col1_x > mobileLayout.col0_x && mobileLayout.col1_x < mobileLayout.col2_x);
+    assert.equal(mobileLayout.width, 420);
+
+    const stretchedDesktop = computeSankeyLayout({
+      inflow: 5000,
+      outflow: 3000,
+      net: 2000,
+      width: 860,
+      paddingLeft: 20,
+      paddingRight: 155,
+    });
+    assert.equal(stretchedDesktop.col0_x, 20);
+    assert.equal(stretchedDesktop.nodes[0].x, 20);
+
+    const stretchedMobile = computeSankeyLayout({
+      inflow: 5000,
+      outflow: 3000,
+      net: 2000,
+      width: 420,
+      paddingLeft: 18,
+      paddingRight: 96,
+    });
+    assert.equal(stretchedMobile.col0_x, 18);
+    assert.equal(stretchedMobile.nodes[0].x, 18);
+  });
+});
+
 test("Sankey Engine - getCategoryColor", async (t) => {
   await t.test("returns known colors and falls back consistently", () => {
     assert.equal(getCategoryColor("Food & Dining", "outflow", 0), "#EC4899");
