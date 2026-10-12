@@ -98,67 +98,55 @@ export function isPaymentTransaction(
   account: Account | null,
   bill: Bill
 ): boolean {
+  // Must be for the bill's account
+  if (bill.accountId && tx.account_id && tx.account_id !== bill.accountId) {
+    return false;
+  }
+
   const name = tx.name || "";
   const merchant = tx.merchant_name || "";
   const category = (tx.category || "").toLowerCase();
   const categoryDetailed = (tx.category_detailed || "").toLowerCase();
   const accType = (account?.type || "").toLowerCase();
 
-  // 1. Credit card or loan accounts
-  if (accType === "credit" || accType === "loan") {
-    // Description matches payment keywords (e.g. "AUTOMATIC PAYMENT - THANK", "AUTOPAY")
-    if (CC_PAYMENT_KEYWORDS.test(name) || CC_PAYMENT_KEYWORDS.test(merchant)) {
-      return true;
-    }
-
-    // Category matches loan or credit card payments
-    if (
-      categoryDetailed.includes("loan_payments") ||
-      categoryDetailed.includes("credit_card_payment") ||
-      category.includes("loan_payments")
-    ) {
-      return true;
-    }
-
-    // General cashflow check for credit/loan payments (negative amount not from retailer refund)
-    if (
-      isCreditCardOrLoanPayment({
-        ...tx,
-        merchantName: tx.merchant_name,
-        categoryDetailed: tx.category_detailed,
-        account,
-      })
-    ) {
-      return true;
-    }
-
-    // Negative amount matching bill statement amount or minimum due
-    if (tx.amount < 0) {
-      const posAmt = Math.abs(tx.amount);
-      if (
-        Math.abs(posAmt - bill.statementAmount) < 0.01 ||
-        (bill.minimumAmountDue && Math.abs(posAmt - bill.minimumAmountDue) < 0.01)
-      ) {
-        return true;
-      }
-    }
-
+  // Only payments made on credit card or loan accounts
+  if (accType !== "credit" && accType !== "loan") {
     return false;
   }
 
-  // 2. Depository/checking accounts (outflow tx.amount > 0 paying the bill)
-  if (tx.amount > 0) {
-    if (CC_PAYMENT_KEYWORDS.test(name) || CC_PAYMENT_KEYWORDS.test(merchant)) {
-      return true;
-    }
+  // 1. Description matches payment keywords (e.g. "AUTOMATIC PAYMENT - THANK", "AUTOPAY", "PAYMENT - THANK YOU")
+  if (CC_PAYMENT_KEYWORDS.test(name) || CC_PAYMENT_KEYWORDS.test(merchant)) {
+    return true;
+  }
+
+  // 2. Category matches loan or credit card payments
+  if (
+    categoryDetailed.includes("loan_payments") ||
+    categoryDetailed.includes("credit_card_payment") ||
+    category.includes("loan_payments")
+  ) {
+    return true;
+  }
+
+  // 3. General cashflow check for credit/loan payments (negative amount not from retailer refund)
+  if (
+    isCreditCardOrLoanPayment({
+      ...tx,
+      merchantName: tx.merchant_name,
+      categoryDetailed: tx.category_detailed,
+      account,
+    })
+  ) {
+    return true;
+  }
+
+  // 4. Negative amount matching bill statement amount or minimum due
+  if (tx.amount < 0) {
+    const posAmt = Math.abs(tx.amount);
     if (
-      bill.name &&
-      (name.toLowerCase().includes(bill.name.toLowerCase()) ||
-        (merchant && merchant.toLowerCase().includes(bill.name.toLowerCase())))
+      Math.abs(posAmt - bill.statementAmount) < 0.01 ||
+      (bill.minimumAmountDue && Math.abs(posAmt - bill.minimumAmountDue) < 0.01)
     ) {
-      return true;
-    }
-    if (Math.abs(tx.amount - bill.statementAmount) < 0.01) {
       return true;
     }
   }
@@ -168,7 +156,7 @@ export function isPaymentTransaction(
 
 /**
  * Evaluates transactions for a bill's account within the billing cycle window (35 days before due date to 7 days after)
- * to guess if a payment was made. Returns null if the bill was manually overridden by user.
+ * to guess if a payment was made on that account. Returns null if the bill was manually overridden by user.
  */
 export function guessBillPayment(
   bill: Bill,
@@ -198,7 +186,8 @@ export function guessBillPayment(
     };
   }
 
-  if (!transactions || transactions.length === 0) {
+  // Only check transactions when an account is linked to the bill
+  if (!bill.accountId || !transactions || transactions.length === 0) {
     return {
       isPaid: false,
       paidDate: null,
@@ -214,7 +203,11 @@ export function guessBillPayment(
   const windowStartStr = new Date(windowStartTime).toISOString().slice(0, 10);
   const windowEndStr = new Date(windowEndTime).toISOString().slice(0, 10);
 
+  // Strictly filter transactions belonging to this bill's account within the billing window
   const matchingTxs = transactions.filter((tx) => {
+    if (tx.account_id && tx.account_id !== bill.accountId) {
+      return false;
+    }
     if (!tx.date || tx.date < windowStartStr || tx.date > windowEndStr) {
       return false;
     }

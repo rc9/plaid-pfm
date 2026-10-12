@@ -507,6 +507,101 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
     assert.equal(result.paidDate, null);
   });
 
+  await t.test("rejects transactions belonging to a different account", () => {
+    const diffAccountTx: Transaction = {
+      id: "tx_diff_acc",
+      account_id: "acc_checking_99", // Different account than sampleBill.accountId ("acc_cc_1")
+      amount: -500,
+      date: "2026-10-10",
+      authorized_date: null,
+      name: "AUTOMATIC PAYMENT - THANK",
+      merchant_name: null,
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_OTHER_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-10T00:00:00Z",
+      updated_at: "2026-10-10T00:00:00Z",
+    };
+
+    assert.equal(isPaymentTransaction(diffAccountTx, creditAccount, sampleBill), false);
+    const result = guessBillPayment(sampleBill, creditAccount, [diffAccountTx]);
+    assert.ok(result);
+    assert.equal(result.isPaid, false);
+    assert.equal(result.isGuessedPaid, false);
+    assert.equal(result.paidDate, null);
+  });
+
+  await t.test("rejects transactions on depository/checking account (only payments on liability account)", () => {
+    const checkingTx: Transaction = {
+      id: "tx_checking_outflow",
+      account_id: "acc_checking_1",
+      amount: 500,
+      date: "2026-10-10",
+      authorized_date: null,
+      name: "CHASE CREDIT CRD AUTOPAY",
+      merchant_name: "Chase",
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-10T00:00:00Z",
+      updated_at: "2026-10-10T00:00:00Z",
+    };
+
+    const checkingAccount: Account = {
+      ...creditAccount,
+      id: "acc_checking_1",
+      type: "depository",
+      subtype: "checking",
+    };
+
+    const checkingBill: Bill = {
+      ...sampleBill,
+      accountId: "acc_checking_1",
+    };
+
+    // Should return false because payments can only be credited to credit/loan accounts
+    assert.equal(isPaymentTransaction(checkingTx, checkingAccount, checkingBill), false);
+    const result = guessBillPayment(checkingBill, checkingAccount, [checkingTx]);
+    assert.ok(result);
+    assert.equal(result.isPaid, false);
+  });
+
+  await t.test("returns not paid if bill has no accountId", () => {
+    const customBillNoAccount: Bill = {
+      ...sampleBill,
+      accountId: null,
+    };
+
+    const tx: Transaction = {
+      id: "tx_auto",
+      account_id: "acc_cc_1",
+      amount: -500,
+      date: "2026-10-10",
+      authorized_date: null,
+      name: "AUTOMATIC PAYMENT - THANK",
+      merchant_name: null,
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_OTHER_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-10T00:00:00Z",
+      updated_at: "2026-10-10T00:00:00Z",
+    };
+
+    const result = guessBillPayment(customBillNoAccount, null, [tx]);
+    assert.ok(result);
+    assert.equal(result.isPaid, false);
+    assert.equal(result.isGuessedPaid, false);
+  });
+
   await t.test("rejects transactions outside the billing cycle window", () => {
     // dueDate is 2026-10-18. 35 days prior is 2026-09-13. A transaction on 2026-08-15 is outside.
     const oldTx: Transaction = {
