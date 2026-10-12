@@ -52,7 +52,7 @@ export function BillStatusBadge({ bill, className = "" }: BillStatusBadgeProps) 
   }
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 shrink-0 whitespace-nowrap ${className}`}
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/15 border border-sky-500/30 text-sky-300 shrink-0 whitespace-nowrap ${className}`}
     >
       <Clock className="w-3 h-3" />
       Due in {bill.daysRemaining}d
@@ -61,10 +61,10 @@ export function BillStatusBadge({ bill, className = "" }: BillStatusBadgeProps) 
 }
 
 export function getBillDotColorClass(bill: Pick<EnrichedBillItem, "isPaid" | "status">): string {
-  if (bill.isPaid) return "bg-emerald-400 shadow-sm shadow-emerald-400/50";
+  if (bill.isPaid) return "bg-emerald-400 ring-2 ring-emerald-400/30 shadow-sm shadow-emerald-400/60";
   if (bill.status === "overdue") return "bg-rose-500 shadow-sm shadow-rose-500/50";
   if (bill.status === "due_today" || bill.status === "due_soon") {
     return "bg-amber-400 shadow-sm shadow-amber-400/50";
   }
-  return "bg-cyan-400 shadow-sm shadow-cyan-400/50";
+  return "bg-sky-400 shadow-sm shadow-sky-400/50";
 }

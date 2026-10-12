@@ -9,7 +9,7 @@ import {
   calculatePeriodWindow,
   transactionMatchesCriteria,
 } from "../lib/benefits/evaluator";
-import { BenefitsService } from "../services";
+import { BenefitsService, BillsService } from "../services";
 
 const TEST_DATABASE_URL =
   process.env.POSTGRES_URL ||
@@ -901,6 +901,113 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
         assert.equal(totalExpiringPerks, 2, "exactly 2 active monthly benefits expiring within 30 days");
       }
     }
+  });
+
+  await t.test("Bills Lifecycle: payment guessing heuristic and user overrides (PostgreSQL)", async () => {
+    const billsService = new BillsService(adapter);
+
+    // 1. Setup a test credit card account for testUser
+    await adapter.saveAccounts([
+      {
+        id: "acc_pg_test_bill_cc",
+        user_id: testUser.id,
+        item_id: null,
+        name: "Test Rewards Card",
+        official_name: "Test Titanium Rewards Credit Card",
+        mask: "8888",
+        type: "credit",
+        subtype: "credit card",
+        current_balance: 750.0,
+        available_balance: 4250.0,
+        limit_amount: 5000.0,
+        iso_currency_code: "USD",
+        color_gradient: null,
+      },
+    ]);
+
+    // 2. Clear any prior test bills or transactions
+    await adapter.deleteBill("pg_test_bill_1", testUser.id);
+    await adapter.deleteTransactions(["tx_pg_bill_payment_1"]);
+
+    // 3. Upsert a bill with isPaid: false, isPaidOverridden: false
+    const bill = await adapter.upsertBill({
+      id: "pg_test_bill_1",
+      userId: testUser.id,
+      accountId: "acc_pg_test_bill_cc",
+      name: "Test Titanium Rewards",
+      statementAmount: 750.0,
+      minimumAmountDue: 25.0,
+      dueDate: "2026-10-22",
+      isPaid: false,
+      isPaidOverridden: false,
+    });
+    assert.equal(bill.isPaid, false);
+    assert.equal(bill.isPaidOverridden, false);
+
+    // Without a payment transaction, getBillsCalendar returns isPaid: false
+    const calBefore = await billsService.getBillsCalendar(testUser.id, "2026-10", new Date("2026-10-15T00:00:00Z"));
+    const billBefore = calBefore.bills.find((b) => b.id === "pg_test_bill_1");
+    assert.ok(billBefore);
+    assert.equal(billBefore.isPaid, false);
+    assert.equal(billBefore.isGuessedPaid, false);
+
+    // 4. Insert an auto-pay payment transaction into PostgreSQL for this account
+    await adapter.upsertTransactions([
+      {
+        id: "tx_pg_bill_payment_1",
+        account_id: "acc_pg_test_bill_cc",
+        amount: 750.0,
+        date: "2026-10-18",
+        authorized_date: null,
+        name: "AUTOMATIC PAYMENT - THANK",
+        merchant_name: null,
+        category: "LOAN_PAYMENTS",
+        category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+    ]);
+
+    // 5. getBillsCalendar should now automatically guess that the bill was paid
+    const calAfter = await billsService.getBillsCalendar(testUser.id, "2026-10", new Date("2026-10-15T00:00:00Z"));
+    const billAfter = calAfter.bills.find((b) => b.id === "pg_test_bill_1");
+    assert.ok(billAfter);
+    assert.equal(billAfter.isPaid, true);
+    assert.equal(billAfter.isGuessedPaid, true);
+    assert.equal(billAfter.paidDate, "2026-10-18");
+    assert.equal(billAfter.status, "paid");
+
+    // 6. User manually overrides the bill as UNPAID via markBillPaid
+    const markedUnpaid = await billsService.markBillPaid(testUser.id, "pg_test_bill_1", false);
+    assert.equal(markedUnpaid.isPaid, false);
+    assert.equal(markedUnpaid.isPaidOverridden, true);
+
+    // 7. Verify the user's manual override persists and suppresses auto-guessing
+    const calOverridden = await billsService.getBillsCalendar(testUser.id, "2026-10", new Date("2026-10-15T00:00:00Z"));
+    const billOverridden = calOverridden.bills.find((b) => b.id === "pg_test_bill_1");
+    assert.ok(billOverridden);
+    assert.equal(billOverridden.isPaid, false);
+    assert.equal(billOverridden.isPaidOverridden, true);
+    assert.equal(billOverridden.isGuessedPaid, false);
+    assert.notEqual(billOverridden.status, "paid");
+
+    // 8. User manually marks the bill as PAID
+    const markedPaid = await billsService.markBillPaid(testUser.id, "pg_test_bill_1", true, "2026-10-20");
+    assert.equal(markedPaid.isPaid, true);
+    assert.equal(markedPaid.paidDate, "2026-10-20");
+    assert.equal(markedPaid.isPaidOverridden, true);
+
+    const calPaidOverride = await billsService.getBillsCalendar(testUser.id, "2026-10", new Date("2026-10-15T00:00:00Z"));
+    const billPaidOverride = calPaidOverride.bills.find((b) => b.id === "pg_test_bill_1");
+    assert.ok(billPaidOverride);
+    assert.equal(billPaidOverride.isPaid, true);
+    assert.equal(billPaidOverride.paidDate, "2026-10-20");
+
+    // Cleanup
+    await adapter.deleteBill("pg_test_bill_1", testUser.id);
+    await adapter.deleteTransactions(["tx_pg_bill_payment_1"]);
   });
 });
 

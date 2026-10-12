@@ -5,8 +5,10 @@ import {
   UpsertBillInput,
   BillNotificationSettings,
   UpsertBillNotificationSettingsInput,
+  Transaction,
 } from "@/lib/db/types";
 import { db as defaultDb } from "@/lib/db";
+import { isCreditCardOrLoanPayment } from "@/lib/cashflow";
 
 export type BillStatus = "upcoming" | "due_soon" | "due_today" | "overdue" | "paid";
 
@@ -22,6 +24,7 @@ export interface EnrichedBillItem extends Bill {
     colorGradient?: string | null;
   } | null;
   daysRemaining: number;
+  isGuessedPaid?: boolean;
 }
 
 export interface BillsCalendarSummary {
@@ -75,6 +78,166 @@ export function deriveMinimumPayment(type: string, balance: number): number {
   if (balance <= 0) return 0;
   if (type === "loan") return balance; // Fixed loan installments usually require the full monthly amount
   return Math.min(balance, Math.max(25, Math.round(balance * 0.02 * 100) / 100));
+}
+
+export const CC_PAYMENT_KEYWORDS =
+  /\b(?:autopay|auto-pay|automatic\s+payment|payment\s*-\s*thank(?:\s*you)?|payment\s+thank\s+you|thank\s+you\s+for\s+your\s+payment|credit\s*card\s+(?:epay|payment|autopay)|card\s+payment|epay(?:\s+to|\s+payment)?|e-payment|online\s+payment\s*-\s*thank|mobile\s+payment\s*-\s*thank|payment\s+received\s*-\s*thank|payment\s+received|bill\s+payment|loan\s+payment)\b/i;
+
+export interface GuessedPaymentResult {
+  isPaid: boolean;
+  paidDate: string | null;
+  isGuessedPaid: boolean;
+  transaction?: Transaction;
+}
+
+/**
+ * Checks if a single transaction indicates a payment made to an account for a bill.
+ */
+export function isPaymentTransaction(
+  tx: Transaction,
+  account: Account | null,
+  bill: Bill
+): boolean {
+  const name = tx.name || "";
+  const merchant = tx.merchant_name || "";
+  const category = (tx.category || "").toLowerCase();
+  const categoryDetailed = (tx.category_detailed || "").toLowerCase();
+  const accType = (account?.type || "").toLowerCase();
+
+  // 1. Credit card or loan accounts
+  if (accType === "credit" || accType === "loan") {
+    // Description matches payment keywords (e.g. "AUTOMATIC PAYMENT - THANK", "AUTOPAY")
+    if (CC_PAYMENT_KEYWORDS.test(name) || CC_PAYMENT_KEYWORDS.test(merchant)) {
+      return true;
+    }
+
+    // Category matches loan or credit card payments
+    if (
+      categoryDetailed.includes("loan_payments") ||
+      categoryDetailed.includes("credit_card_payment") ||
+      category.includes("loan_payments")
+    ) {
+      return true;
+    }
+
+    // General cashflow check for credit/loan payments (negative amount not from retailer refund)
+    if (
+      isCreditCardOrLoanPayment({
+        ...tx,
+        merchantName: tx.merchant_name,
+        categoryDetailed: tx.category_detailed,
+        account,
+      })
+    ) {
+      return true;
+    }
+
+    // Negative amount matching bill statement amount or minimum due
+    if (tx.amount < 0) {
+      const posAmt = Math.abs(tx.amount);
+      if (
+        Math.abs(posAmt - bill.statementAmount) < 0.01 ||
+        (bill.minimumAmountDue && Math.abs(posAmt - bill.minimumAmountDue) < 0.01)
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  // 2. Depository/checking accounts (outflow tx.amount > 0 paying the bill)
+  if (tx.amount > 0) {
+    if (CC_PAYMENT_KEYWORDS.test(name) || CC_PAYMENT_KEYWORDS.test(merchant)) {
+      return true;
+    }
+    if (
+      bill.name &&
+      (name.toLowerCase().includes(bill.name.toLowerCase()) ||
+        (merchant && merchant.toLowerCase().includes(bill.name.toLowerCase())))
+    ) {
+      return true;
+    }
+    if (Math.abs(tx.amount - bill.statementAmount) < 0.01) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Evaluates transactions for a bill's account within the billing cycle window (35 days before due date to 7 days after)
+ * to guess if a payment was made. Returns null if the bill was manually overridden by user.
+ */
+export function guessBillPayment(
+  bill: Bill,
+  account: Account | null,
+  transactions: Transaction[]
+): GuessedPaymentResult | null {
+  // If user explicitly overrode the bill's paid status, respect manual setting
+  if (bill.isPaidOverridden) {
+    return null;
+  }
+
+  // If already marked paid, respect existing paid status
+  if (bill.isPaid) {
+    return {
+      isPaid: true,
+      paidDate: bill.paidDate || bill.dueDate,
+      isGuessedPaid: false,
+    };
+  }
+
+  // If statement balance is zero or credit, mark as paid
+  if (bill.statementAmount <= 0) {
+    return {
+      isPaid: true,
+      paidDate: bill.dueDate,
+      isGuessedPaid: false,
+    };
+  }
+
+  if (!transactions || transactions.length === 0) {
+    return {
+      isPaid: false,
+      paidDate: null,
+      isGuessedPaid: false,
+    };
+  }
+
+  // Compute billing cycle window: 35 days prior to due date through 7 days after
+  const dueDateTime = new Date(`${bill.dueDate}T12:00:00Z`).getTime();
+  const windowStartTime = dueDateTime - 35 * 24 * 60 * 60 * 1000;
+  const windowEndTime = dueDateTime + 7 * 24 * 60 * 60 * 1000;
+
+  const windowStartStr = new Date(windowStartTime).toISOString().slice(0, 10);
+  const windowEndStr = new Date(windowEndTime).toISOString().slice(0, 10);
+
+  const matchingTxs = transactions.filter((tx) => {
+    if (!tx.date || tx.date < windowStartStr || tx.date > windowEndStr) {
+      return false;
+    }
+    return isPaymentTransaction(tx, account, bill);
+  });
+
+  if (matchingTxs.length > 0) {
+    // Sort descending by date to pick the latest payment date
+    matchingTxs.sort((a, b) => b.date.localeCompare(a.date));
+    const bestMatch = matchingTxs[0];
+    return {
+      isPaid: true,
+      paidDate: bestMatch.date,
+      isGuessedPaid: true,
+      transaction: bestMatch,
+    };
+  }
+
+  return {
+    isPaid: false,
+    paidDate: null,
+    isGuessedPaid: false,
+  };
 }
 
 export class BillsService {
@@ -141,6 +304,7 @@ export class BillsService {
           dueDate,
           isPaid: statementAmount <= 0,
           paidDate: statementAmount <= 0 ? dueDate : null,
+          isPaidOverridden: false,
           autoPayEnabled: false,
           category: acc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
           notes: null,
@@ -150,24 +314,72 @@ export class BillsService {
       }
     }
 
-    // 4. Enrich bills with status, daysRemaining, and account metadata
+    // 4. Fetch transactions for accounts needing automatic payment guessing
+    const accountIdsToFetch = new Set<string>();
+    for (const bill of mergedBillsMap.values()) {
+      if (!bill.isPaid && !bill.isPaidOverridden && bill.accountId) {
+        accountIdsToFetch.add(bill.accountId);
+      }
+    }
+
+    const monthStart = `${targetMonth}-01`;
+    const mStartTime = new Date(`${monthStart}T12:00:00Z`).getTime();
+    const queryStartDate = new Date(mStartTime - 35 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const mEndTime = new Date(yearNum, monthNum, 7).getTime();
+    const queryEndDate = new Date(mEndTime).toISOString().slice(0, 10);
+
+    const accountTransactionsMap = new Map<string, Transaction[]>();
+    if (this.db.getTransactionsForAccount && accountIdsToFetch.size > 0) {
+      await Promise.all(
+        Array.from(accountIdsToFetch).map(async (accId) => {
+          try {
+            const txs = await this.db.getTransactionsForAccount(accId, {
+              startDate: queryStartDate,
+              endDate: queryEndDate,
+              orderByDate: "desc",
+            });
+            accountTransactionsMap.set(accId, txs);
+          } catch (err) {
+            console.error(`Failed to fetch transactions for account ${accId}:`, err);
+            accountTransactionsMap.set(accId, []);
+          }
+        })
+      );
+    }
+
+    // 5. Enrich bills with status, daysRemaining, auto-guessed payment, and account metadata
     const enrichedBills: EnrichedBillItem[] = [];
 
     for (const bill of mergedBillsMap.values()) {
       const acc = bill.accountId ? accountMap.get(bill.accountId) : null;
+      const effectiveBill: Bill = { ...bill };
+      let isGuessedPaid = false;
+
+      // Guess paid status from transactions if unpaid and not overridden
+      if (!effectiveBill.isPaid && !effectiveBill.isPaidOverridden && effectiveBill.accountId) {
+        const txs = accountTransactionsMap.get(effectiveBill.accountId) || [];
+        const guess = guessBillPayment(effectiveBill, acc || null, txs);
+        if (guess && guess.isPaid) {
+          effectiveBill.isPaid = true;
+          effectiveBill.paidDate = guess.paidDate;
+          isGuessedPaid = guess.isGuessedPaid;
+        }
+      }
 
       // Calculate days remaining
-      const dueTime = new Date(`${bill.dueDate}T23:59:59Z`).getTime();
+      const dueTime = new Date(`${effectiveBill.dueDate}T23:59:59Z`).getTime();
       const nowTime = new Date(`${todayStr}T00:00:00Z`).getTime();
       const diffMs = dueTime - nowTime;
       const daysRemaining = Math.ceil(diffMs / (1000 * 60 * 60 * 24)) - 1;
 
       let status: BillStatus;
-      if (bill.isPaid) {
+      if (effectiveBill.isPaid) {
         status = "paid";
-      } else if (bill.dueDate < todayStr) {
+      } else if (effectiveBill.dueDate < todayStr) {
         status = "overdue";
-      } else if (bill.dueDate === todayStr) {
+      } else if (effectiveBill.dueDate === todayStr) {
         status = "due_today";
       } else if (daysRemaining <= 3 && daysRemaining >= 0) {
         status = "due_soon";
@@ -176,9 +388,10 @@ export class BillsService {
       }
 
       enrichedBills.push({
-        ...bill,
+        ...effectiveBill,
         status,
         daysRemaining,
+        isGuessedPaid,
         account: acc
           ? {
               id: acc.id,
@@ -199,7 +412,7 @@ export class BillsService {
       return a.name.localeCompare(b.name);
     });
 
-    // 5. Compute summary statistics
+    // 6. Compute summary statistics
     let totalStatementDue = 0;
     let totalMinimumDue = 0;
     let totalPaidThisMonth = 0;
@@ -228,7 +441,7 @@ export class BillsService {
       }
     }
 
-    // 6. Fetch or default notification settings
+    // 7. Fetch or default notification settings
     let notifSettings = await this.db.getBillNotificationSettings(userId);
     if (!notifSettings) {
       notifSettings = {
@@ -262,12 +475,14 @@ export class BillsService {
 
   /**
    * Toggles the paid status of a bill, persisting derived bills if needed.
+   * By default, marks the paid status as explicitly overridden by the user.
    */
   async markBillPaid(
     userId: string,
     billId: string,
     isPaid: boolean,
-    paidDate?: string
+    paidDate?: string,
+    isPaidOverridden: boolean = true
   ): Promise<Bill> {
     // If it's a derived bill, create a persisted record
     if (billId.startsWith("derived_")) {
@@ -289,12 +504,13 @@ export class BillsService {
         dueDate,
         isPaid,
         paidDate: isPaid ? (paidDate || new Date().toISOString().slice(0, 10)) : null,
+        isPaidOverridden,
         autoPayEnabled: false,
         category: account?.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
       });
     }
 
-    return this.db.markBillPaid(billId, userId, isPaid, paidDate);
+    return this.db.markBillPaid(billId, userId, isPaid, paidDate, isPaidOverridden);
   }
 
   /**
@@ -305,10 +521,16 @@ export class BillsService {
     if (id && id.startsWith("derived_")) {
       id = undefined;
     }
+    const isPaidOverridden =
+      input.isPaidOverridden !== undefined
+        ? input.isPaidOverridden
+        : input.isPaid !== undefined;
+
     return this.db.upsertBill({
       ...input,
       id,
       userId,
+      isPaidOverridden,
     });
   }
 

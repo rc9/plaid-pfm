@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { Check } from "lucide-react";
 import { formatCurrency, formatWholeDollar } from "@/lib/format";
 import { EnrichedBillItem } from "@/services/bills.service";
 import { getBillDotColorClass } from "./BillStatusBadge";
@@ -42,7 +43,8 @@ export function BillsCalendarGrid({
           const hasDueSoon = day.bills.some(
             (b) => (b.status === "due_soon" || b.status === "due_today") && !b.isPaid
           );
-          const allPaid = hasBills && day.bills.every((b) => b.isPaid);
+          const hasPaid = day.bills.some((b) => b.isPaid);
+          const hasUpcoming = day.bills.some((b) => !b.isPaid && b.status === "upcoming");
 
           return (
             <div
@@ -69,13 +71,21 @@ export function BillsCalendarGrid({
                 {hasBills && (
                   <div className="hidden sm:flex items-center gap-1">
                     {hasOverdue && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shadow-sm shadow-rose-500" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shadow-sm shadow-rose-500" title="Overdue bill" />
                     )}
                     {hasDueSoon && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-sm shadow-amber-400" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-sm shadow-amber-400" title="Due soon" />
                     )}
-                    {allPaid && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-sm shadow-emerald-400" />
+                    {hasPaid && (
+                      <span
+                        className="w-2.5 h-2.5 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center ring-1 ring-emerald-300/40 shadow-sm shadow-emerald-500/50 shrink-0"
+                        title="Paid bill"
+                      >
+                        <Check className="w-2 h-2 stroke-[3.5]" />
+                      </span>
+                    )}
+                    {hasUpcoming && !hasOverdue && !hasDueSoon && !hasPaid && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-sm shadow-sky-400" title="Upcoming bill" />
                     )}
                   </div>
                 )}
@@ -84,12 +94,23 @@ export function BillsCalendarGrid({
               {/* Mobile: dot of bill state instead of truncated text */}
               {hasBills && (
                 <div className="flex sm:hidden items-center justify-center gap-1 mt-1">
-                  {day.bills.slice(0, 3).map((bill) => (
-                    <span
-                      key={bill.id}
-                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${getBillDotColorClass(bill)}`}
-                    />
-                  ))}
+                  {day.bills.slice(0, 3).map((bill) =>
+                    bill.isPaid ? (
+                      <span
+                        key={bill.id}
+                        className="w-2.5 h-2.5 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center ring-1 ring-emerald-300/40 shadow-sm shadow-emerald-500/60 shrink-0"
+                        title={`${bill.name} (Paid)`}
+                      >
+                        <Check className="w-2 h-2 stroke-[3.5]" />
+                      </span>
+                    ) : (
+                      <span
+                        key={bill.id}
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${getBillDotColorClass(bill)}`}
+                        title={`${bill.name} (${bill.status})`}
+                      />
+                    )
+                  )}
                 </div>
               )}
 
@@ -105,11 +126,14 @@ export function BillsCalendarGrid({
                         ? "bg-rose-500/20 border-rose-500/40 text-rose-200"
                         : bill.status === "due_soon" || bill.status === "due_today"
                         ? "bg-amber-500/20 border-amber-500/40 text-amber-200"
-                        : "bg-cyan-500/15 border-cyan-500/30 text-cyan-200"
+                        : "bg-sky-500/15 border-sky-500/30 text-sky-200"
                     }`}
                     title={`${bill.name}: ${formatCurrency(bill.statementAmount, { decimals: 2 })}`}
                   >
-                    <span className="truncate mr-1">{bill.name.split(" ")[0]}</span>
+                    <span className="truncate mr-1 flex items-center gap-1">
+                      {bill.isPaid && <Check className="w-2.5 h-2.5 text-emerald-400 shrink-0 stroke-[2.5]" />}
+                      <span className="truncate">{bill.name.split(" ")[0]}</span>
+                    </span>
                     <span className="shrink-0 font-bold">
                       {formatWholeDollar(bill.statementAmount)}
                     </span>

@@ -28,8 +28,8 @@ export class PrismaBillAdapter implements BillRepositoryPort {
     return this.db.upsertBill(bill);
   }
 
-  async markBillPaid(id: string, userId: string, isPaid: boolean, paidDate?: string): Promise<Bill> {
-    return this.db.markBillPaid(id, userId, isPaid, paidDate);
+  async markBillPaid(id: string, userId: string, isPaid: boolean, paidDate?: string, isPaidOverridden?: boolean): Promise<Bill> {
+    return this.db.markBillPaid(id, userId, isPaid, paidDate, isPaidOverridden);
   }
 
   async deleteBill(id: string, userId: string): Promise<void> {
@@ -42,5 +42,9 @@ export class PrismaBillAdapter implements BillRepositoryPort {
 
   async upsertBillNotificationSettings(settings: UpsertBillNotificationSettingsInput): Promise<BillNotificationSettings> {
     return this.db.upsertBillNotificationSettings(settings);
+  }
+
+  async getTransactionsForAccount(accountId: string, options?: { startDate?: string; endDate?: string; orderByDate?: "asc" | "desc" }) {
+    return this.db.getTransactionsForAccount(accountId, options);
   }
 }

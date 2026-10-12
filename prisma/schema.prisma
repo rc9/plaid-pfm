@@ -169,6 +169,7 @@ model Bill {
   dueDate          String   @map("due_date") // "YYYY-MM-DD"
   isPaid           Boolean  @default(false) @map("is_paid")
   paidDate         String?  @map("paid_date")
+  isPaidOverridden Boolean  @default(false) @map("is_paid_overridden")
   autoPayEnabled   Boolean  @default(false) @map("auto_pay_enabled")
   category         String?  @default("Bills")
   notes            String?
