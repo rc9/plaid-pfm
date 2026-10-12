@@ -290,11 +290,11 @@ export function CashflowSankey({ stats, loading = false }: CashflowSankeyProps) 
 
         {/* Quick summary chips */}
         <div className="flex items-center flex-wrap gap-2 text-xs">
-          <div className="px-2.5 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center gap-1.5 font-medium">
+          <div className="hidden sm:flex px-2.5 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 items-center gap-1.5 font-medium">
             <ArrowUpRight className="w-3.5 h-3.5" />
             <span>In: {formatCurrency(stats.totalIncome)}</span>
           </div>
-          <div className="px-2.5 py-1 rounded-xl bg-pink-500/10 border border-pink-500/20 text-pink-400 flex items-center gap-1.5 font-medium">
+          <div className="hidden sm:flex px-2.5 py-1 rounded-xl bg-pink-500/10 border border-pink-500/20 text-pink-400 items-center gap-1.5 font-medium">
             <ArrowDownRight className="w-3.5 h-3.5" />
             <span>Out: {formatCurrency(stats.totalSpend)}</span>
           </div>
