@@ -27,7 +27,7 @@ export function isExpiringBenefit(benefit: EvaluatedBenefit): boolean {
 
 /**
  * Filters card benefits by selected card account, benefit category/type,
- * and completion status (all, active/in progress, completed/maxed, expiring soon, expired).
+ * and completion status (all, active/in progress, completed/maxed, expiring soon).
  */
 export function filterCardBenefits({
   cards,
@@ -48,14 +48,6 @@ export function filterCardBenefits({
 
       if (isPrevious) {
         candidateBenefits = card.previousBenefits || [];
-      } else if (benefitStatusFilter === "expired") {
-        // When filtering to expired benefits on current/all views,
-        // include any current expired perks plus previous expired cycles
-        const currentExpired = card.benefits.filter((b) => b.status === "expired");
-        const previousExpired = (card.previousBenefits || []).filter(
-          (b) => b.status === "expired"
-        );
-        candidateBenefits = [...currentExpired, ...previousExpired];
       } else {
         candidateBenefits = card.benefits;
       }
@@ -74,8 +66,6 @@ export function filterCardBenefits({
         candidateBenefits = candidateBenefits.filter((b) => b.status === "completed");
       } else if (benefitStatusFilter === "expiring") {
         candidateBenefits = candidateBenefits.filter((b) => isExpiringBenefit(b));
-      } else if (benefitStatusFilter === "expired") {
-        candidateBenefits = candidateBenefits.filter((b) => b.status === "expired");
       }
 
       return {
@@ -91,7 +81,6 @@ export interface BenefitStatusCounts {
   active: number;
   completed: number;
   expiring: number;
-  expired: number;
 }
 
 /**
@@ -112,13 +101,13 @@ export function computeBenefitStatusCounts({
   let active = 0;
   let completed = 0;
   let expiring = 0;
-  let expired = 0;
+  let all = 0;
 
   for (const card of filteredCards) {
     if (isPrevious) {
       for (const b of card.previousBenefits || []) {
+        all++;
         if (b.status === "completed") completed++;
-        else if (b.status === "expired") expired++;
         else if (b.status === "active") active++;
       }
     } else {
@@ -127,10 +116,9 @@ export function computeBenefitStatusCounts({
         if (benefitTypeFilter !== "all" && b.rule.type !== benefitTypeFilter) {
           continue;
         }
+        all++;
         if (b.status === "completed") {
           completed++;
-        } else if (b.status === "expired") {
-          expired++;
         } else if (b.status === "active") {
           active++;
           if (isExpiringBenefit(b)) {
@@ -138,17 +126,8 @@ export function computeBenefitStatusCounts({
           }
         }
       }
-      // Also count expired in previous cycles
-      for (const b of card.previousBenefits || []) {
-        if (benefitTypeFilter !== "all" && b.rule.type !== benefitTypeFilter) {
-          continue;
-        }
-        if (b.status === "expired") expired++;
-      }
     }
   }
 
-  const all = active + completed + expired;
-
-  return { all, active, completed, expiring, expired };
+  return { all, active, completed, expiring };
 }

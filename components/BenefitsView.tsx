@@ -166,7 +166,7 @@ export function BenefitsView({
 
   // Dynamic status counts for toggle badges
   const statusCounts = useMemo(() => {
-    if (!data) return { all: 0, active: 0, completed: 0, expiring: 0, expired: 0 };
+    if (!data) return { all: 0, active: 0, completed: 0, expiring: 0 };
     return computeBenefitStatusCounts({
       cards: data.cards,
       selectedCardId,
@@ -205,11 +205,6 @@ export function BenefitsView({
         ? `No benefits expiring soon for ${cardName}.`
         : "No benefits expiring soon across your cards.";
     }
-    if (benefitStatusFilter === "expired") {
-      return selectedCard
-        ? `No expired benefits found for ${cardName}.`
-        : "No expired benefits found across your cards.";
-    }
     if (benefitStatusFilter === "active") {
       return selectedCard
         ? `No active benefits currently in progress for ${cardName}.`
@@ -244,7 +239,6 @@ export function BenefitsView({
   const allSignupBonuses = useMemo(() => {
     if (!data) return [];
     if (benefitTypeFilter !== "all" && benefitTypeFilter !== "signup_bonus") return [];
-    if (benefitStatusFilter === "expired") return [];
 
     const bonuses: { card: EvaluatedCardBenefits; benefit: EvaluatedBenefit }[] = [];
     for (const card of data.cards) {
@@ -593,7 +587,6 @@ export function BenefitsView({
                     { id: "active", label: "Active", count: statusCounts.active },
                     { id: "completed", label: "Maxed", count: statusCounts.completed },
                     { id: "expiring", label: "Expiring", count: statusCounts.expiring },
-                    { id: "expired", label: "Expired", count: statusCounts.expired },
                   ]}
                   size="sm"
                   shape="rounded"
@@ -602,8 +595,6 @@ export function BenefitsView({
                       ? "emerald"
                       : benefitStatusFilter === "expiring"
                       ? "amber"
-                      : benefitStatusFilter === "expired"
-                      ? "pink"
                       : "cyan"
                   }
                   aria-label="Filter by benefit completion status"

@@ -198,33 +198,6 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
     assert.ok(results[1].benefits[0].daysRemaining <= 30);
   });
 
-  await t.test("statusFilter = 'expired': returns expired perks across current and historical cycles", () => {
-    const results = filterCardBenefits({
-      cards,
-      selectedCardId: "all",
-      benefitTypeFilter: "all",
-      benefitStatusFilter: "expired",
-    });
-
-    assert.equal(results.length, 2);
-    assert.equal(results[0].benefits.length, 1);
-    assert.equal(results[0].benefits[0].status, "expired");
-    assert.equal(results[0].benefits[0].rule.name, "Dining Credit (Missed Month)");
-  });
-
-  await t.test("statusFilter = 'expired' with benefitTypeFilter = 'previous': returns expired previous perks", () => {
-    const results = filterCardBenefits({
-      cards,
-      selectedCardId: "all",
-      benefitTypeFilter: "previous",
-      benefitStatusFilter: "expired",
-    });
-
-    assert.equal(results.length, 2);
-    assert.equal(results[0].benefits.length, 1);
-    assert.equal(results[0].benefits[0].status, "expired");
-  });
-
   await t.test("statusFilter = 'completed' with benefitTypeFilter = 'previous': returns completed past perks", () => {
     const results = filterCardBenefits({
       cards,
@@ -277,8 +250,8 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
 
   await t.test("computeBenefitStatusCounts computes counts correctly", () => {
     // Across all cards and all types:
-    // Per card: 2 active (rideshare, spend_threshold), 1 completed (dining), 1 expired (prev missed)
-    // 2 cards total: active = 4, completed = 2, expired = 2
+    // Per card: 2 active (rideshare, spend_threshold), 1 completed (dining)
+    // 2 cards total: active = 4, completed = 2, expiring = 2, all = 6
     const counts = computeBenefitStatusCounts({
       cards,
       selectedCardId: "all",
@@ -288,8 +261,7 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
     assert.equal(counts.active, 4);
     assert.equal(counts.completed, 2);
     assert.equal(counts.expiring, 2); // 1 per card (rideshare with 21d remaining)
-    assert.equal(counts.expired, 2);
-    assert.equal(counts.all, 8);
+    assert.equal(counts.all, 6);
 
     // Filtered by specific card:
     const cardCounts = computeBenefitStatusCounts({
@@ -301,8 +273,7 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
     assert.equal(cardCounts.active, 2);
     assert.equal(cardCounts.completed, 1);
     assert.equal(cardCounts.expiring, 1);
-    assert.equal(cardCounts.expired, 1);
-    assert.equal(cardCounts.all, 4);
+    assert.equal(cardCounts.all, 3);
 
     // Filtered by credits only:
     const creditCounts = computeBenefitStatusCounts({
@@ -314,6 +285,18 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
     assert.equal(creditCounts.active, 2); // 1 per card (rideshare)
     assert.equal(creditCounts.completed, 2); // 1 per card (dining)
     assert.equal(creditCounts.expiring, 2); // 1 per card (rideshare)
-    assert.equal(creditCounts.expired, 2); // 1 per card (prev missed dining)
+    assert.equal(creditCounts.all, 4);
+
+    // Filtered by previous benefits:
+    const prevCounts = computeBenefitStatusCounts({
+      cards,
+      selectedCardId: "all",
+      benefitTypeFilter: "previous",
+    });
+
+    assert.equal(prevCounts.active, 0);
+    assert.equal(prevCounts.completed, 2); // 1 per card (dining past month)
+    assert.equal(prevCounts.expiring, 0);
+    assert.equal(prevCounts.all, 4); // 2 per card (1 completed, 1 expired)
   });
 });
