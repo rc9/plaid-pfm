@@ -342,6 +342,26 @@ export function BenefitsView({
             {/* Bottom KPI Badges: Fits all 3 (perks, expiring, benefits) on mobile and desktop */}
             <div className="grid grid-cols-3 gap-1.5 sm:gap-3 pt-2.5 border-t border-white/5 text-[11px] sm:text-xs">
               <button
+                  type="button"
+                  onClick={() =>
+                      setBenefitStatusFilter((prev) => (prev === "active" ? "all" : "active"))
+                  }
+                  className={`flex items-center gap-1.5 sm:gap-2 min-w-0 p-1.5 rounded-xl transition-all cursor-pointer text-left ${
+                      benefitStatusFilter === "active"
+                          ? "bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-500/40"
+                          : "text-slate-300 hover:text-white hover:bg-white/5"
+                  }`}
+                  title="Filter to active benefits"
+                  aria-pressed={benefitStatusFilter === "active"}
+              >
+                <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-400 shrink-0" />
+                <span className="truncate">
+                  <strong className="text-white">{statusCounts.active}</strong>{" "}
+                  <span className="hidden sm:inline">ongoing benefits</span>
+                  <span className="sm:hidden">benefits</span>
+                </span>
+              </button>
+              <button
                 type="button"
                 onClick={() =>
                   setBenefitStatusFilter((prev) => (prev === "completed" ? "all" : "completed"))
@@ -379,26 +399,6 @@ export function BenefitsView({
                   <strong className="text-amber-300">{statusCounts.expiring}</strong>{" "}
                   <span className="hidden sm:inline">expiring soon</span>
                   <span className="sm:hidden">expiring</span>
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setBenefitStatusFilter((prev) => (prev === "active" ? "all" : "active"))
-                }
-                className={`flex items-center gap-1.5 sm:gap-2 min-w-0 p-1.5 rounded-xl transition-all cursor-pointer text-left ${
-                  benefitStatusFilter === "active"
-                    ? "bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-500/40"
-                    : "text-slate-300 hover:text-white hover:bg-white/5"
-                }`}
-                title="Filter to active benefits"
-                aria-pressed={benefitStatusFilter === "active"}
-              >
-                <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-400 shrink-0" />
-                <span className="truncate">
-                  <strong className="text-white">{statusCounts.active}</strong>{" "}
-                  <span className="hidden sm:inline">ongoing benefits</span>
-                  <span className="sm:hidden">benefits</span>
                 </span>
               </button>
             </div>
@@ -610,7 +610,7 @@ export function BenefitsView({
                   options={[
                     { id: "all", label: "All" },
                     { id: "credit", label: "Credits" },
-                    { id: "spend_threshold", label: "Thresholds" },
+                    { id: "spend_threshold", label: "Spend" },
                     { id: "signup_bonus", label: "Signups" },
                     { id: "previous", label: "Previous" },
                   ]}
