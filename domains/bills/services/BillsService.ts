@@ -25,6 +25,7 @@ export interface EnrichedBillItem extends Bill {
   } | null;
   daysRemaining: number;
   isGuessedPaid?: boolean;
+  paidTransactions?: Transaction[];
 }
 
 export interface BillsCalendarSummary {
@@ -88,6 +89,8 @@ export interface GuessedPaymentResult {
   paidDate: string | null;
   isGuessedPaid: boolean;
   transaction?: Transaction;
+  transactions?: Transaction[];
+  paidTransactionIds?: string[];
 }
 
 /**
@@ -174,6 +177,7 @@ export function guessBillPayment(
       isPaid: true,
       paidDate: bill.paidDate || bill.dueDate,
       isGuessedPaid: false,
+      paidTransactionIds: bill.paidTransactionIds || [],
     };
   }
 
@@ -183,6 +187,7 @@ export function guessBillPayment(
       isPaid: true,
       paidDate: bill.dueDate,
       isGuessedPaid: false,
+      paidTransactionIds: bill.paidTransactionIds || [],
     };
   }
 
@@ -192,6 +197,7 @@ export function guessBillPayment(
       isPaid: false,
       paidDate: null,
       isGuessedPaid: false,
+      paidTransactionIds: [],
     };
   }
 
@@ -223,6 +229,8 @@ export function guessBillPayment(
       paidDate: bestMatch.date,
       isGuessedPaid: true,
       transaction: bestMatch,
+      transactions: matchingTxs,
+      paidTransactionIds: matchingTxs.map((t) => t.id),
     };
   }
 
@@ -230,6 +238,7 @@ export function guessBillPayment(
     isPaid: false,
     paidDate: null,
     isGuessedPaid: false,
+    paidTransactionIds: [],
   };
 }
 
@@ -310,8 +319,12 @@ export class BillsService {
     // 4. Fetch transactions for accounts needing automatic payment guessing
     const accountIdsToFetch = new Set<string>();
     for (const bill of mergedBillsMap.values()) {
-      if (!bill.isPaid && !bill.isPaidOverridden && bill.accountId) {
-        accountIdsToFetch.add(bill.accountId);
+      if (bill.accountId) {
+        if (!bill.isPaid && !bill.isPaidOverridden) {
+          accountIdsToFetch.add(bill.accountId);
+        } else if (bill.isPaid && bill.paidTransactionIds && bill.paidTransactionIds.length > 0) {
+          accountIdsToFetch.add(bill.accountId);
+        }
       }
     }
 
@@ -349,6 +362,8 @@ export class BillsService {
       const acc = bill.accountId ? accountMap.get(bill.accountId) : null;
       const effectiveBill: Bill = { ...bill };
       let isGuessedPaid = false;
+      let effectivePaidTxIds: string[] = effectiveBill.paidTransactionIds || [];
+      let paidTransactions: Transaction[] = [];
 
       // Guess paid status from transactions if unpaid and not overridden
       if (!effectiveBill.isPaid && !effectiveBill.isPaidOverridden && effectiveBill.accountId) {
@@ -358,6 +373,25 @@ export class BillsService {
           effectiveBill.isPaid = true;
           effectiveBill.paidDate = guess.paidDate;
           isGuessedPaid = guess.isGuessedPaid;
+          effectivePaidTxIds = guess.paidTransactionIds || (guess.transaction ? [guess.transaction.id] : []);
+          if (guess.transactions && guess.transactions.length > 0) {
+            paidTransactions = guess.transactions;
+          } else if (guess.transaction) {
+            paidTransactions = [guess.transaction];
+          }
+        }
+      }
+
+      // If bill is paid and has paidTransactionIds, resolve the transaction objects
+      if (effectiveBill.isPaid && effectivePaidTxIds.length > 0 && paidTransactions.length === 0) {
+        const txs = effectiveBill.accountId ? (accountTransactionsMap.get(effectiveBill.accountId) || []) : [];
+        paidTransactions = txs.filter((t) => effectivePaidTxIds.includes(t.id));
+        if (paidTransactions.length < effectivePaidTxIds.length) {
+          const missingIds = effectivePaidTxIds.filter((id) => !paidTransactions.some((t) => t.id === id));
+          if (missingIds.length > 0) {
+            const extra = await this.db.getTransactions({ userId, transactionIds: missingIds });
+            paidTransactions = [...paidTransactions, ...extra.transactions];
+          }
         }
       }
 
@@ -382,6 +416,8 @@ export class BillsService {
 
       enrichedBills.push({
         ...effectiveBill,
+        paidTransactionIds: effectivePaidTxIds,
+        paidTransactions,
         status,
         daysRemaining,
         isGuessedPaid,
@@ -475,7 +511,8 @@ export class BillsService {
     billId: string,
     isPaid: boolean,
     paidDate?: string,
-    isPaidOverridden: boolean = true
+    isPaidOverridden: boolean = true,
+    paidTransactionIds?: string[]
   ): Promise<Bill> {
     // If it's a derived bill, create a persisted record
     if (billId.startsWith("derived_")) {
@@ -498,12 +535,13 @@ export class BillsService {
         isPaid,
         paidDate: isPaid ? (paidDate || new Date().toISOString().slice(0, 10)) : null,
         isPaidOverridden,
+        paidTransactionIds: isPaid ? (paidTransactionIds || []) : [],
         autoPayEnabled: false,
         category: account?.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
       });
     }
 
-    return this.db.markBillPaid(billId, userId, isPaid, paidDate, isPaidOverridden);
+    return this.db.markBillPaid(billId, userId, isPaid, paidDate, isPaidOverridden, paidTransactionIds);
   }
 
   /**
@@ -524,6 +562,7 @@ export class BillsService {
       id,
       userId,
       isPaidOverridden,
+      paidTransactionIds: input.isPaid ? (input.paidTransactionIds || []) : [],
     });
   }
 

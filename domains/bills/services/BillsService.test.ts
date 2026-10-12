@@ -65,13 +65,14 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
         isPaid: Boolean(b.isPaid),
         paidDate: b.paidDate || null,
         isPaidOverridden: b.isPaidOverridden ?? (b.isPaid !== undefined),
+        paidTransactionIds: b.paidTransactionIds || [],
         autoPayEnabled: Boolean(b.autoPayEnabled),
         category: b.category || "Other",
         notes: b.notes || null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       } as Bill),
-    markBillPaid: async (id, userId, isPaid, paidDate, isPaidOverridden = true) =>
+    markBillPaid: async (id, userId, isPaid, paidDate, isPaidOverridden = true, paidTransactionIds = []) =>
       ({
         id,
         userId,
@@ -83,6 +84,7 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
         isPaid,
         paidDate: isPaid ? (paidDate || "2026-10-15") : null,
         isPaidOverridden,
+        paidTransactionIds: isPaid ? (paidTransactionIds || []) : [],
         autoPayEnabled: false,
         category: "Credit Cards",
         notes: null,
@@ -714,6 +716,9 @@ test("BillsService - Automatic payment guessing in getBillsCalendar", async (t) 
     assert.equal(bill.status, "paid");
     assert.equal(bill.isGuessedPaid, true);
     assert.equal(bill.paidDate, "2026-10-12");
+    assert.deepEqual(bill.paidTransactionIds, ["tx_sapphire_paid"]);
+    assert.equal(bill.paidTransactions?.length, 1);
+    assert.equal(bill.paidTransactions?.[0].id, "tx_sapphire_paid");
     assert.equal(calendar.summary.paidCount, 1);
     assert.equal(calendar.summary.totalPaidThisMonth, 850);
   });
@@ -737,6 +742,7 @@ test("BillsService - Automatic payment guessing in getBillsCalendar", async (t) 
           isPaid: Boolean(b.isPaid),
           paidDate: b.paidDate || null,
           isPaidOverridden: b.isPaidOverridden ?? true,
+          paidTransactionIds: b.paidTransactionIds || [],
           autoPayEnabled: false,
           category: b.category || "Credit Cards",
           notes: null,
@@ -765,7 +771,68 @@ test("BillsService - Automatic payment guessing in getBillsCalendar", async (t) 
     assert.equal(billAfterOverride.isPaid, false);
     assert.equal(billAfterOverride.isPaidOverridden, true);
     assert.equal(billAfterOverride.isGuessedPaid, false);
+    assert.deepEqual(billAfterOverride.paidTransactionIds, []);
+    assert.equal(billAfterOverride.paidTransactions?.length, 0);
     assert.notEqual(billAfterOverride.status, "paid");
     assert.equal(reloadedCalendar.summary.paidCount, 0);
+  });
+
+  await t.test("user marks bill paid with explicit linked transaction vs nullable without transaction", async () => {
+    let storedBills: Bill[] = [];
+    const mockDb = createMockDb({
+      getAccounts: async () => [creditAccount],
+      getAccount: async () => creditAccount,
+      getBills: async () => storedBills,
+      getTransactionsForAccount: async () => [paymentTx],
+      upsertBill: async (b) => {
+        const saved: Bill = {
+          id: b.id || "persisted_bill_manual",
+          userId: b.userId,
+          accountId: b.accountId || null,
+          name: b.name,
+          statementAmount: b.statementAmount,
+          minimumAmountDue: b.minimumAmountDue || null,
+          dueDate: b.dueDate,
+          isPaid: Boolean(b.isPaid),
+          paidDate: b.paidDate || null,
+          isPaidOverridden: b.isPaidOverridden ?? true,
+          paidTransactionIds: b.paidTransactionIds || [],
+          autoPayEnabled: false,
+          category: b.category || "Credit Cards",
+          notes: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        storedBills = [saved];
+        return saved;
+      },
+      markBillPaid: async (id, userId, isPaid, paidDate, isPaidOverridden = true, paidTransactionIds = []) => {
+        const existing = storedBills.find((b) => b.id === id);
+        if (existing) {
+          existing.isPaid = isPaid;
+          existing.paidDate = paidDate || null;
+          existing.isPaidOverridden = isPaidOverridden;
+          existing.paidTransactionIds = paidTransactionIds;
+          return existing;
+        }
+        return {} as Bill;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+
+    // 1. Mark paid with transaction linked
+    await service.markBillPaid("user_123", "derived_acc_sapphire_pay_2026-10-18", true, "2026-10-12", true, ["tx_sapphire_paid"]);
+    const calWithTx = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-15T00:00:00Z"));
+    assert.equal(calWithTx.bills[0].isPaid, true);
+    assert.deepEqual(calWithTx.bills[0].paidTransactionIds, ["tx_sapphire_paid"]);
+    assert.equal(calWithTx.bills[0].paidTransactions?.length, 1);
+
+    // 2. Mark paid without transaction (nullable)
+    await service.markBillPaid("user_123", calWithTx.bills[0].id, true, "2026-10-14", true, []);
+    const calWithoutTx = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-15T00:00:00Z"));
+    assert.equal(calWithoutTx.bills[0].isPaid, true);
+    assert.deepEqual(calWithoutTx.bills[0].paidTransactionIds, []);
+    assert.equal(calWithoutTx.bills[0].paidTransactions?.length, 0);
   });
 });

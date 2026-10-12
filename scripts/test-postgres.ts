@@ -978,11 +978,15 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.equal(billAfter.isGuessedPaid, true);
     assert.equal(billAfter.paidDate, "2026-10-18");
     assert.equal(billAfter.status, "paid");
+    assert.deepEqual(billAfter.paidTransactionIds, ["tx_pg_bill_payment_1"]);
+    assert.equal(billAfter.paidTransactions?.length, 1);
+    assert.equal(billAfter.paidTransactions?.[0].id, "tx_pg_bill_payment_1");
 
     // 6. User manually overrides the bill as UNPAID via markBillPaid
     const markedUnpaid = await billsService.markBillPaid(testUser.id, "pg_test_bill_1", false);
     assert.equal(markedUnpaid.isPaid, false);
     assert.equal(markedUnpaid.isPaidOverridden, true);
+    assert.deepEqual(markedUnpaid.paidTransactionIds, []);
 
     // 7. Verify the user's manual override persists and suppresses auto-guessing
     const calOverridden = await billsService.getBillsCalendar(testUser.id, "2026-10", new Date("2026-10-15T00:00:00Z"));
@@ -991,19 +995,36 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.equal(billOverridden.isPaid, false);
     assert.equal(billOverridden.isPaidOverridden, true);
     assert.equal(billOverridden.isGuessedPaid, false);
+    assert.deepEqual(billOverridden.paidTransactionIds, []);
+    assert.equal(billOverridden.paidTransactions?.length, 0);
     assert.notEqual(billOverridden.status, "paid");
 
-    // 8. User manually marks the bill as PAID
-    const markedPaid = await billsService.markBillPaid(testUser.id, "pg_test_bill_1", true, "2026-10-20");
+    // 8. User manually marks the bill as PAID with explicit linked transaction
+    const markedPaid = await billsService.markBillPaid(testUser.id, "pg_test_bill_1", true, "2026-10-20", true, ["tx_pg_bill_payment_1"]);
     assert.equal(markedPaid.isPaid, true);
     assert.equal(markedPaid.paidDate, "2026-10-20");
     assert.equal(markedPaid.isPaidOverridden, true);
+    assert.deepEqual(markedPaid.paidTransactionIds, ["tx_pg_bill_payment_1"]);
 
     const calPaidOverride = await billsService.getBillsCalendar(testUser.id, "2026-10", new Date("2026-10-15T00:00:00Z"));
     const billPaidOverride = calPaidOverride.bills.find((b) => b.id === "pg_test_bill_1");
     assert.ok(billPaidOverride);
     assert.equal(billPaidOverride.isPaid, true);
     assert.equal(billPaidOverride.paidDate, "2026-10-20");
+    assert.deepEqual(billPaidOverride.paidTransactionIds, ["tx_pg_bill_payment_1"]);
+    assert.equal(billPaidOverride.paidTransactions?.length, 1);
+
+    // 9. User marks paid without transaction (nullable)
+    const markedNullable = await billsService.markBillPaid(testUser.id, "pg_test_bill_1", true, "2026-10-21", true, []);
+    assert.equal(markedNullable.isPaid, true);
+    assert.deepEqual(markedNullable.paidTransactionIds, []);
+
+    const calNullable = await billsService.getBillsCalendar(testUser.id, "2026-10", new Date("2026-10-15T00:00:00Z"));
+    const billNullable = calNullable.bills.find((b) => b.id === "pg_test_bill_1");
+    assert.ok(billNullable);
+    assert.equal(billNullable.isPaid, true);
+    assert.deepEqual(billNullable.paidTransactionIds, []);
+    assert.equal(billNullable.paidTransactions?.length, 0);
 
     // Cleanup
     await adapter.deleteBill("pg_test_bill_1", testUser.id);

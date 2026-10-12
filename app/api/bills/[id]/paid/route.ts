@@ -11,7 +11,7 @@ export async function POST(
     const { user } = await requireAuth(req);
     const { id } = await props.params;
     const body = await req.json();
-    const { isPaid, paidDate, isPaidOverridden } = body;
+    const { isPaid, paidDate, isPaidOverridden, paidTransactionIds } = body;
 
     if (typeof isPaid !== "boolean") {
       return NextResponse.json(
@@ -25,7 +25,8 @@ export async function POST(
       id,
       isPaid,
       paidDate,
-      isPaidOverridden !== undefined ? isPaidOverridden : true
+      isPaidOverridden !== undefined ? isPaidOverridden : true,
+      paidTransactionIds
     );
 
     return NextResponse.json({ success: true, bill });
