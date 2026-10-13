@@ -182,4 +182,42 @@ test("TransactionsService", async (t) => {
     assert.deepEqual(receivedFilters, filters);
     assert.deepEqual(result, mockBreakdown);
   });
+
+  await t.test("getStats caches overall queries but bypasses for accountId filter", async () => {
+    let dbCallCount = 0;
+    const mockDb = createMockDb({
+      getTransactionStats: async (_filters) => {
+        dbCallCount++;
+        return {
+          netWorth: 1000,
+          totalAssets: 1000,
+          totalLiabilities: 0,
+          cashAssets: 1000,
+          investmentAssets: 0,
+          creditDebt: 0,
+          mortgageDebt: 0,
+          otherDebt: 0,
+          totalSpend: 50,
+          totalIncome: 500,
+          netCashflow: 450,
+          categories: [],
+          accounts: [],
+        };
+      },
+    });
+
+    const service = new TransactionsService(mockDb);
+
+    // Call 1: Overall query -> DB called
+    await service.getStats({ userId: "user_stats_1" });
+    assert.equal(dbCallCount, 1);
+
+    // Call 2: Overall query -> Cache hit, DB not called
+    await service.getStats({ userId: "user_stats_1" });
+    assert.equal(dbCallCount, 1);
+
+    // Call 3: Filtered query -> Bypasses cache, calls DB
+    await service.getStats({ userId: "user_stats_1", accountId: "acc_specific" });
+    assert.equal(dbCallCount, 2);
+  });
 });
