@@ -8,14 +8,14 @@ interface EditAccountModalProps {
   isOpen: boolean;
   onClose: () => void;
   account: Account | null;
-  onSuccess: (updatedAccount: Account) => void;
+  onConfirm: (account: Account, newName: string) => Promise<void>;
 }
 
 export function EditAccountModal({
   isOpen,
   onClose,
   account,
-  onSuccess,
+  onConfirm,
 }: EditAccountModalProps) {
   const [name, setName] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -40,20 +40,7 @@ export function EditAccountModal({
     try {
       setSubmitting(true);
       setError(null);
-
-      const res = await fetch(`/api/accounts/${account.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim() }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Failed to update account name");
-      }
-
-      const data = await res.json();
-      onSuccess(data.account || { ...account, name: name.trim() });
+      await onConfirm(account, name.trim());
       onClose();
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred");

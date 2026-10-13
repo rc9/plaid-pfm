@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ScreenCache } from "./screen-cache";
-import { BillsCalendarData } from "@/domains/bills/services/BillsService";
-import { AccountsService } from "@/domains/accounts/services/AccountsService";
+import { ScreenCache, screenCache } from "./screen-cache";
+import { BillsCalendarData, billsService } from "@/domains/bills/services/BillsService";
+import { AccountsService, accountsService } from "@/domains/accounts/services/AccountsService";
 import { TransactionsService } from "@/domains/transactions/services/TransactionsService";
 import { DatabaseAdapter } from "@/lib/db/types";
 
@@ -142,11 +142,38 @@ test("ScreenCache - Core Lifecycle and Invalidation", async (t) => {
     const fresh = cache.get<{ list: number[] }>("user_1", "screen");
     assert.deepEqual(fresh?.list, [1, 2, 3]);
   });
+
+  await t.test("allows services to mutate screens with updateUserScreens", () => {
+    const cache = new ScreenCache();
+    cache.set("user_1", "dashboard", { count: 1 });
+    cache.set("user_1", "settings", { theme: "dark" });
+
+    const modified = cache.updateUserScreens<{ count?: number }>("user_1", (key, data) => {
+      if (key === "dashboard" && data) {
+        data.count = (data.count || 0) + 1;
+      }
+    });
+
+    assert.equal(modified, true);
+    assert.deepEqual(cache.get("user_1", "dashboard"), { count: 2 });
+    assert.deepEqual(cache.get("user_1", "settings"), { theme: "dark" });
+  });
+
+  await t.test("retrieves screens matching prefix with getScreens", () => {
+    const cache = new ScreenCache();
+    cache.set("user_1", "bills:2026-10", { m: 10 });
+    cache.set("user_1", "bills:2026-11", { m: 11 });
+    cache.set("user_1", "accounts", { a: 1 });
+
+    const billsScreens = cache.getScreens("user_1", "bills:");
+    assert.equal(billsScreens.length, 2);
+    assert.deepEqual(billsScreens.map((s) => s.key).sort(), ["bills:2026-10", "bills:2026-11"]);
+  });
 });
 
-test("ScreenCache - Write-Through Bill Payment Status", async (t) => {
+test("BillsService - Write-Through Bill Payment Status", async (t) => {
   await t.test("updates bill payment status and recomputes summary metrics in cached calendar", () => {
-    const cache = new ScreenCache();
+    screenCache.clear();
     const initialCalendar: BillsCalendarData = {
       month: "2026-10",
       bills: [
@@ -211,10 +238,10 @@ test("ScreenCache - Write-Through Bill Payment Status", async (t) => {
       },
     };
 
-    cache.set("user_1", "bills:2026-10", initialCalendar);
+    screenCache.set("user_1", "bills:2026-10", initialCalendar);
 
     // Write through: Mark bill_1 paid
-    const updated = cache.writeThroughBillStatus(
+    const updated = billsService.writeThroughBillStatus(
       "user_1",
       "bill_1",
       true,
@@ -224,7 +251,7 @@ test("ScreenCache - Write-Through Bill Payment Status", async (t) => {
     );
     assert.equal(updated, true);
 
-    const reloaded = cache.get<BillsCalendarData>("user_1", "bills:2026-10");
+    const reloaded = screenCache.get<BillsCalendarData>("user_1", "bills:2026-10");
     assert.ok(reloaded);
     assert.equal(reloaded.bills[0].isPaid, true);
     assert.equal(reloaded.bills[0].paidDate, "2026-10-12");
@@ -239,8 +266,8 @@ test("ScreenCache - Write-Through Bill Payment Status", async (t) => {
     assert.equal(reloaded.summary.nextBillDue?.id, "bill_2");
 
     // Write through: Mark bill_1 unpaid again
-    cache.writeThroughBillStatus("user_1", "bill_1", false, null, true, []);
-    const unpaidReloaded = cache.get<BillsCalendarData>("user_1", "bills:2026-10");
+    billsService.writeThroughBillStatus("user_1", "bill_1", false, null, true, []);
+    const unpaidReloaded = screenCache.get<BillsCalendarData>("user_1", "bills:2026-10");
     assert.ok(unpaidReloaded);
     assert.equal(unpaidReloaded.bills[0].isPaid, false);
     assert.equal(unpaidReloaded.bills[0].paidDate, null);
@@ -250,12 +277,12 @@ test("ScreenCache - Write-Through Bill Payment Status", async (t) => {
   });
 });
 
-test("ScreenCache - Write-Through Account Renaming Across All Screens", async (t) => {
+test("AccountsService - Write-Through Account Renaming Across All Screens", async (t) => {
   await t.test("updates account name in accounts, stats, breakdown, benefits, and bills screens", () => {
-    const cache = new ScreenCache();
+    screenCache.clear();
 
     // 1. Accounts screen
-    cache.set("user_1", "accounts", {
+    screenCache.set("user_1", "accounts", {
       accounts: [
         { id: "acc_chase", name: "Old Chase Name", type: "credit" },
         { id: "acc_checking", name: "My Checking", type: "depository" },
@@ -264,19 +291,19 @@ test("ScreenCache - Write-Through Account Renaming Across All Screens", async (t
     });
 
     // 2. Stats screen
-    cache.set("user_1", "stats", {
+    screenCache.set("user_1", "stats", {
       netWorth: 1000,
       accounts: [{ id: "acc_chase", name: "Old Chase Name", type: "credit" }],
     });
 
     // 3. Breakdown screen
-    cache.set("user_1", "breakdown:monthly:2026-10", {
+    screenCache.set("user_1", "breakdown:monthly:2026-10", {
       timeframe: "monthly",
       accounts: [{ id: "acc_chase", name: "Old Chase Name", type: "credit" }],
     });
 
     // 4. Benefits screen
-    cache.set("user_1", "benefits", {
+    screenCache.set("user_1", "benefits", {
       cards: [
         {
           account: { id: "acc_chase", name: "Old Chase Name" },
@@ -286,7 +313,7 @@ test("ScreenCache - Write-Through Account Renaming Across All Screens", async (t
     });
 
     // 5. Bills screen
-    cache.set("user_1", "bills:2026-10", {
+    screenCache.set("user_1", "bills:2026-10", {
       bills: [
         {
           id: "b1",
@@ -301,25 +328,25 @@ test("ScreenCache - Write-Through Account Renaming Across All Screens", async (t
       },
     });
 
-    // Execute write-through renaming
-    const modified = cache.writeThroughAccountName("user_1", "acc_chase", "Sapphire Preferred VIP");
+    // Execute write-through renaming via AccountsService
+    const modified = accountsService.writeThroughAccountName("user_1", "acc_chase", "Sapphire Preferred VIP");
     assert.equal(modified, true);
 
     // Verify all cached screens received the new name
-    const accData = cache.get<any>("user_1", "accounts");
+    const accData = screenCache.get<any>("user_1", "accounts");
     assert.equal(accData.accounts[0].name, "Sapphire Preferred VIP");
     assert.equal(accData.accounts[1].name, "My Checking");
 
-    const statsData = cache.get<any>("user_1", "stats");
+    const statsData = screenCache.get<any>("user_1", "stats");
     assert.equal(statsData.accounts[0].name, "Sapphire Preferred VIP");
 
-    const breakdownData = cache.get<any>("user_1", "breakdown:monthly:2026-10");
+    const breakdownData = screenCache.get<any>("user_1", "breakdown:monthly:2026-10");
     assert.equal(breakdownData.accounts[0].name, "Sapphire Preferred VIP");
 
-    const benefitsData = cache.get<any>("user_1", "benefits");
+    const benefitsData = screenCache.get<any>("user_1", "benefits");
     assert.equal(benefitsData.cards[0].account.name, "Sapphire Preferred VIP");
 
-    const billsData = cache.get<any>("user_1", "bills:2026-10");
+    const billsData = screenCache.get<any>("user_1", "bills:2026-10");
     assert.equal(billsData.bills[0].account.name, "Sapphire Preferred VIP");
     assert.equal(billsData.summary.nextBillDue.account.name, "Sapphire Preferred VIP");
   });

@@ -1,11 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { Account, FinancialStats } from "@/lib/db/types";
 import { NetWorthHero } from "@/components/NetWorthHero";
 import { AccountCards, AccountTypeFilter } from "@/components/AccountCards";
 import { OverviewMetrics } from "@/components/OverviewMetrics";
 import { CashflowSankey } from "@/components/CashflowSankey";
+import { EditAccountModal } from "@/components/EditAccountModal";
 
 export interface OverviewViewProps {
   stats: FinancialStats | null;
@@ -17,6 +18,8 @@ export interface OverviewViewProps {
   selectedAccountType: AccountTypeFilter;
   onSelectAccountType: (type: AccountTypeFilter) => void;
   onResetAllFilters: () => void;
+  onUpdateAccountName?: (accountId: string, newName: string) => Promise<Account | void>;
+  onRefresh?: () => void;
 }
 
 export function OverviewView({
@@ -29,7 +32,11 @@ export function OverviewView({
   selectedAccountType,
   onSelectAccountType,
   onResetAllFilters,
+  onUpdateAccountName,
+  onRefresh,
 }: OverviewViewProps) {
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+
   return (
     <>
       {/* 1. Global Balance Sheet & Total Net Worth */}
@@ -46,6 +53,7 @@ export function OverviewView({
           selectedAccountType={selectedAccountType}
           onSelectAccountType={onSelectAccountType}
           loading={loadingAccounts}
+          onEditAccount={setEditingAccount}
         />
       </section>
 
@@ -65,6 +73,21 @@ export function OverviewView({
       <section>
         <CashflowSankey stats={stats} loading={loadingStats} />
       </section>
+
+      {/* Edit Account Modal */}
+      <EditAccountModal
+        isOpen={Boolean(editingAccount)}
+        onClose={() => setEditingAccount(null)}
+        account={editingAccount}
+        onConfirm={async (account, newName) => {
+          if (onUpdateAccountName) {
+            await onUpdateAccountName(account.id, newName);
+          }
+          if (onRefresh) {
+            onRefresh();
+          }
+        }}
+      />
     </>
   );
 }

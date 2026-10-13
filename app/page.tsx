@@ -32,6 +32,7 @@ export default function Home() {
     loadingTransactions,
     categories,
     refreshAll,
+    updateAccountName,
   } = useDashboardData({
     user,
     authLoading,
@@ -123,6 +124,7 @@ export default function Home() {
                   setActiveTab("breakdown");
                 }}
                 onRefresh={refreshAll}
+                onUpdateAccountName={updateAccountName}
               />
             ) : activeTab === "profile" ? (
               <ProfileView onRefresh={refreshAll} />
@@ -137,6 +139,8 @@ export default function Home() {
                 selectedAccountType={filters.selectedAccountType}
                 onSelectAccountType={filters.handleSelectAccountType}
                 onResetAllFilters={filters.handleResetAllFilters}
+                onUpdateAccountName={updateAccountName}
+                onRefresh={refreshAll}
               />
             )}
           </>

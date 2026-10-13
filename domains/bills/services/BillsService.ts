@@ -564,7 +564,7 @@ export class BillsService {
       }
     }
 
-    screenCache.writeThroughBillStatus(
+    this.writeThroughBillStatus(
       userId,
       billId,
       isPaid,
@@ -676,6 +676,128 @@ export class BillsService {
       url: "/bills",
       data: { test: true },
     };
+  }
+
+  /**
+   * Writes through updated bill payment status across cached bills calendar screens for the user.
+   */
+  writeThroughBillStatus(
+    userId: string,
+    billId: string,
+    isPaid: boolean,
+    paidDate?: string | null,
+    isPaidOverridden?: boolean,
+    paidTransactionIds?: string[],
+    updatedBill?: any,
+    loadedTransactions?: Transaction[]
+  ): boolean {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const nowTime = new Date(`${todayStr}T00:00:00Z`).getTime();
+
+    return screenCache.updateUserScreens(userId, (screenKey, currentData) => {
+      if (!screenKey.startsWith("bills:")) return;
+
+      const calendar = currentData as BillsCalendarData;
+      if (!calendar || !Array.isArray(calendar.bills)) return;
+
+      let billUpdated = false;
+      for (const bill of calendar.bills) {
+        const matches =
+          bill.id === billId ||
+          (updatedBill && bill.id === updatedBill.id) ||
+          (updatedBill &&
+            bill.accountId &&
+            bill.accountId === updatedBill.accountId &&
+            bill.dueDate === updatedBill.dueDate) ||
+          (billId.startsWith("derived_") && bill.id === billId);
+
+        if (matches) {
+          billUpdated = true;
+
+          if (updatedBill?.id) {
+            bill.id = updatedBill.id;
+          }
+          bill.isPaid = isPaid;
+          bill.paidDate = isPaid ? (paidDate || todayStr) : null;
+          if (isPaidOverridden !== undefined) {
+            bill.isPaidOverridden = isPaidOverridden;
+          }
+          if (isPaidOverridden) {
+            bill.isGuessedPaid = false;
+          }
+          bill.paidTransactionIds = isPaid ? (paidTransactionIds || []) : [];
+          if (!isPaid || !paidTransactionIds || paidTransactionIds.length === 0) {
+            bill.paidTransactions = [];
+          } else if (loadedTransactions && loadedTransactions.length > 0) {
+            bill.paidTransactions = loadedTransactions;
+          } else if (bill.paidTransactions && Array.isArray(bill.paidTransactions)) {
+            bill.paidTransactions = bill.paidTransactions.filter((tx: any) =>
+              paidTransactionIds.includes(tx.id)
+            );
+          }
+
+          if (isPaid) {
+            bill.status = "paid";
+          } else {
+            const dueTime = new Date(`${bill.dueDate}T23:59:59Z`).getTime();
+            const diffMs = dueTime - nowTime;
+            const daysRemaining = Math.ceil(diffMs / (1000 * 60 * 60 * 24)) - 1;
+            bill.daysRemaining = daysRemaining;
+
+            if (bill.dueDate < todayStr) {
+              bill.status = "overdue";
+            } else if (bill.dueDate === todayStr) {
+              bill.status = "due_today";
+            } else if (daysRemaining <= 3 && daysRemaining >= 0) {
+              bill.status = "due_soon";
+            } else {
+              bill.status = "upcoming";
+            }
+          }
+        }
+      }
+
+      if (billUpdated) {
+        // Recompute summary
+        let totalStatementDue = 0;
+        let totalMinimumDue = 0;
+        let totalPaidThisMonth = 0;
+        let upcomingCount = 0;
+        let dueSoonCount = 0;
+        let overdueCount = 0;
+        let paidCount = 0;
+        let nextBillDue: EnrichedBillItem | null = null;
+
+        for (const b of calendar.bills) {
+          totalStatementDue += b.statementAmount || 0;
+          if (b.minimumAmountDue) totalMinimumDue += b.minimumAmountDue;
+
+          if (b.isPaid) {
+            totalPaidThisMonth += b.statementAmount || 0;
+            paidCount++;
+          } else {
+            if (b.status === "overdue") overdueCount++;
+            else if (b.status === "due_soon" || b.status === "due_today") dueSoonCount++;
+            else upcomingCount++;
+
+            if (!nextBillDue) {
+              nextBillDue = b;
+            }
+          }
+        }
+
+        calendar.summary = {
+          totalStatementDue,
+          totalMinimumDue,
+          totalPaidThisMonth,
+          upcomingCount,
+          dueSoonCount,
+          overdueCount,
+          paidCount,
+          nextBillDue,
+        };
+      }
+    });
   }
 }
 
