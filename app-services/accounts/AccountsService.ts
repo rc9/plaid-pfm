@@ -14,6 +14,25 @@ export class AccountsClientService {
     }
     return res.json();
   }
+
+  async updateAccountName(accountId: string, name: string): Promise<Account> {
+    const res = await fetch(`/api/accounts/${encodeURIComponent(accountId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name.trim() }),
+    });
+
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || "Failed to update account name");
+    }
+
+    const data = await res.json();
+    return data.account;
+  }
 }
 
 export const accountsClientService = new AccountsClientService();
+
+export const updateAccountNameApi = (accountId: string, name: string): Promise<Account> =>
+  accountsClientService.updateAccountName(accountId, name);

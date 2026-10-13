@@ -244,30 +244,30 @@ test("AccountsService - writeThroughAccountName validates complete screen shapes
       periodLabel: "October 2026",
       categories: [
         {
-          name: "Travel",
+          category: "Travel",
           amount: 450.0,
           count: 3,
           percentage: 36,
-          color: "#3B82F6",
           highLevelCategory: "TRAVEL",
           icon: "Plane",
         },
       ],
       incomeCategories: [
         {
-          name: "Salary",
+          category: "Salary",
           amount: 4500.0,
           count: 2,
           percentage: 100,
-          color: "#10B981",
           highLevelCategory: "INCOME",
           icon: "DollarSign",
         },
       ],
       accounts: [
         {
-          id: "acc_chase",
-          name: "Old Chase Name",
+          accountId: "acc_chase",
+          accountName: "Old Chase Name",
+          type: "credit",
+          subtype: "credit card",
           mask: "1234",
           currentBalance: 1450.5,
           limitAmount: 10000,
@@ -275,13 +275,15 @@ test("AccountsService - writeThroughAccountName validates complete screen shapes
           colorGradient: "from-blue-600 to-indigo-700",
         },
         {
-          id: "acc_checking",
-          name: "Primary Checking",
+          accountId: "acc_checking",
+          accountName: "Primary Checking",
+          type: "depository",
+          subtype: "checking",
           mask: "5678",
           currentBalance: 5200.0,
           limitAmount: null,
           totalSpend: 0,
-          colorGradient: null,
+          colorGradient: "from-cyan-400 via-teal-500 to-emerald-500",
         },
       ],
     };
@@ -308,13 +310,15 @@ test("AccountsService - writeThroughAccountName validates complete screen shapes
       yoyPaceChangePercent: null,
       comparisonMonths: [
         {
-          period: "2026-10",
-          periodLabel: "Oct",
+          month: "2026-10",
+          label: "Oct",
+          fullLabel: "October 2026",
+          year: 2026,
           inflow: 4500.0,
           outflow: 1250.0,
           net: 3250.0,
           savingsRate: 72.2,
-          isCurrentPeriod: true,
+          txCount: 15,
         },
       ],
       topOutflows: [
@@ -322,8 +326,8 @@ test("AccountsService - writeThroughAccountName validates complete screen shapes
           category: "Travel",
           amount: 450.0,
           percentage: 36,
+          count: 3,
           subcategories: [],
-          trendPercent: 0,
         },
       ],
       topInflows: [
@@ -331,8 +335,8 @@ test("AccountsService - writeThroughAccountName validates complete screen shapes
           category: "Salary",
           amount: 4500.0,
           percentage: 100,
+          count: 2,
           subcategories: [],
-          trendPercent: 0,
         },
       ],
       accounts: [
@@ -529,9 +533,9 @@ test("AccountsService - writeThroughAccountName validates complete screen shapes
     // 2. Verify "stats" screen shape and values
     const cachedStats = screenCache.get<FinancialStats>("user_test", "stats");
     assert.ok(cachedStats);
-    assert.equal(cachedStats.accounts[0].name, "Sapphire Preferred VIP");
+    assert.equal(cachedStats.accounts[0].accountName, "Sapphire Preferred VIP");
     assert.equal(cachedStats.accounts[0].currentBalance, 1450.5);
-    assert.equal(cachedStats.accounts[1].name, "Primary Checking");
+    assert.equal(cachedStats.accounts[1].accountName, "Primary Checking");
     assert.equal(cachedStats.netWorth, 3749.5);
     assert.equal(cachedStats.totalSpend, 1250.0);
     assert.equal(cachedStats.categories[0].highLevelCategory, "TRAVEL");
@@ -546,7 +550,7 @@ test("AccountsService - writeThroughAccountName validates complete screen shapes
     assert.equal(cachedBreakdown.inflow, 4500.0);
     assert.equal(cachedBreakdown.outflow, 1250.0);
     assert.equal(cachedBreakdown.savingsRate, 72.2);
-    assert.equal(cachedBreakdown.comparisonMonths[0].period, "2026-10");
+    assert.equal(cachedBreakdown.comparisonMonths[0].month, "2026-10");
     assert.equal(cachedBreakdown.categoriesMeta?.Travel.icon, "Plane");
 
     // 4. Verify "benefits" screen shape and values

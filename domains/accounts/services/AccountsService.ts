@@ -52,8 +52,9 @@ export class AccountsService {
       // 2. Stats screen ("stats")
       if (key === "stats" && Array.isArray(data.accounts)) {
         for (const acc of data.accounts) {
-          if (acc.id === accountId) {
-            acc.name = newName;
+          if (acc.id === accountId || acc.accountId === accountId) {
+            if ("name" in acc) acc.name = newName;
+            if ("accountName" in acc) acc.accountName = newName;
           }
         }
       }

@@ -11,7 +11,7 @@ import {
   buildTransactionsQueryParams,
   extractCategories,
 } from "@/lib/dashboard-helpers";
-import { updateAccountNameApi } from "@/lib/client-accounts";
+import { updateAccountNameApi } from "@/app-services/accounts/AccountsService";
 
 interface UseDashboardDataOptions {
   user: AuthUser | null;
