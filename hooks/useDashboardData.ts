@@ -11,6 +11,7 @@ import {
   buildTransactionsQueryParams,
   extractCategories,
 } from "@/lib/dashboard-helpers";
+import { updateAccountNameApi } from "@/app-services/accounts/AccountsService";
 
 interface UseDashboardDataOptions {
   user: AuthUser | null;
@@ -204,6 +205,18 @@ export function useDashboardData({
     return extractCategories(transactions);
   }, [transactions]);
 
+  // Update account display name
+  const updateAccountName = useCallback(
+    async (accountId: string, newName: string) => {
+      const updated = await updateAccountNameApi(accountId, newName);
+      setAccounts((prev) =>
+        prev.map((acc) => (acc.id === accountId ? { ...acc, name: newName } : acc))
+      );
+      return updated;
+    },
+    []
+  );
+
   return {
     accounts,
     stats,
@@ -217,6 +230,7 @@ export function useDashboardData({
     fetchStats,
     fetchTransactions,
     refreshAll,
+    updateAccountName,
   };
 }
 

@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   BillsService,
+  billsService,
+  BillsCalendarData,
   deriveAccountDueDay,
   deriveMinimumPayment,
   guessBillPayment,
@@ -14,6 +16,11 @@ import {
   BillNotificationSettings,
   Transaction,
 } from "@/lib/db/types";
+import { screenCache } from "@/lib/cache/screen-cache";
+
+test.beforeEach(() => {
+  screenCache.clear();
+});
 
 function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter {
   return {
@@ -26,6 +33,7 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
     getAccounts: async () => [],
     getAccount: async () => null,
     saveAccounts: async () => {},
+    updateAccountName: async (id, userId, name) => ({ id, name } as any),
     getTransactions: async () => ({ transactions: [], total: 0 }),
     getTransactionStats: async () => ({} as any),
     getCashflowBreakdown: async () => ({} as any),
@@ -836,3 +844,252 @@ test("BillsService - Automatic payment guessing in getBillsCalendar", async (t) 
     assert.equal(calWithoutTx.bills[0].paidTransactions?.length, 0);
   });
 });
+
+test("BillsService - writeThroughBillStatus validates complete screen shape and updates cache", async (t) => {
+  await t.test("updates bill payment status, links transactions, and recomputes summary metrics in cached calendar", () => {
+    screenCache.clear();
+
+    const mockPayTx: Transaction = {
+      id: "tx_pay_1",
+      account_id: "acc_sapphire",
+      amount: -500,
+      date: "2026-10-12",
+      authorized_date: null,
+      name: "AUTOPAY PAYMENT",
+      merchant_name: null,
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-12T00:00:00.000Z",
+      updated_at: "2026-10-12T00:00:00.000Z",
+    };
+
+    const initialCalendar: BillsCalendarData = {
+      month: "2026-10",
+      bills: [
+        {
+          id: "bill_1",
+          userId: "user_1",
+          accountId: "acc_sapphire",
+          name: "Chase Sapphire Preferred",
+          statementAmount: 500,
+          minimumAmountDue: 35,
+          dueDate: "2026-10-20",
+          isPaid: false,
+          paidDate: null,
+          isPaidOverridden: false,
+          paidTransactionIds: [],
+          autoPayEnabled: false,
+          category: "Credit Cards",
+          notes: "Monthly credit card bill",
+          createdAt: "2026-10-01T00:00:00.000Z",
+          updatedAt: "2026-10-01T00:00:00.000Z",
+          status: "upcoming",
+          daysRemaining: 10,
+          isGuessedPaid: false,
+          paidTransactions: [],
+          account: {
+            id: "acc_sapphire",
+            name: "Chase Sapphire",
+            official_name: "Chase Sapphire Preferred",
+            mask: "4321",
+            type: "credit",
+            subtype: "credit card",
+            colorGradient: "from-blue-600 to-indigo-700",
+          },
+        },
+        {
+          id: "bill_2",
+          userId: "user_1",
+          accountId: "acc_mortgage",
+          name: "Home Mortgage",
+          statementAmount: 2000,
+          minimumAmountDue: 2000,
+          dueDate: "2026-10-25",
+          isPaid: false,
+          paidDate: null,
+          isPaidOverridden: false,
+          paidTransactionIds: [],
+          autoPayEnabled: false,
+          category: "Loans & Mortgages",
+          notes: null,
+          createdAt: "2026-10-01T00:00:00.000Z",
+          updatedAt: "2026-10-01T00:00:00.000Z",
+          status: "upcoming",
+          daysRemaining: 15,
+          isGuessedPaid: false,
+          paidTransactions: [],
+          account: {
+            id: "acc_mortgage",
+            name: "Home Mortgage",
+            official_name: "Rocket Mortgage",
+            mask: "9988",
+            type: "loan",
+            subtype: "mortgage",
+            colorGradient: null,
+          },
+        },
+      ],
+      summary: {
+        totalStatementDue: 2500,
+        totalMinimumDue: 2035,
+        totalPaidThisMonth: 0,
+        upcomingCount: 2,
+        dueSoonCount: 0,
+        overdueCount: 0,
+        paidCount: 0,
+        nextBillDue: null,
+      },
+      notificationSettings: {
+        id: "notif_1",
+        userId: "user_1",
+        enabled: true,
+        leadDays: 3,
+        notifyOnDueDate: true,
+        pushSubscription: null,
+        createdAt: "2026-10-01T00:00:00.000Z",
+        updatedAt: "2026-10-01T00:00:00.000Z",
+      },
+    };
+
+    screenCache.set("user_1", "bills:2026-10", initialCalendar);
+
+    // 1. Write through: Mark bill_1 as paid with linked transaction
+    const updated = billsService.writeThroughBillStatus(
+      "user_1",
+      "bill_1",
+      true,
+      "2026-10-12",
+      true,
+      ["tx_pay_1"],
+      undefined,
+      [mockPayTx]
+    );
+    assert.equal(updated, true);
+
+    const reloaded = screenCache.get<BillsCalendarData>("user_1", "bills:2026-10");
+    assert.ok(reloaded);
+
+    // Validate complete shape preservation: month, bills, summary, notificationSettings
+    assert.equal(reloaded.month, "2026-10");
+    assert.equal(reloaded.bills.length, 2);
+    assert.equal(reloaded.notificationSettings.id, "notif_1");
+    assert.equal(reloaded.notificationSettings.leadDays, 3);
+    assert.equal(reloaded.notificationSettings.enabled, true);
+
+    // Validate bill_1 updated fields
+    const bill1 = reloaded.bills[0];
+    assert.equal(bill1.id, "bill_1");
+    assert.equal(bill1.isPaid, true);
+    assert.equal(bill1.paidDate, "2026-10-12");
+    assert.equal(bill1.status, "paid");
+    assert.equal(bill1.isPaidOverridden, true);
+    assert.equal(bill1.isGuessedPaid, false);
+    assert.deepEqual(bill1.paidTransactionIds, ["tx_pay_1"]);
+    assert.equal(bill1.paidTransactions?.length, 1);
+    assert.equal(bill1.paidTransactions?.[0].id, "tx_pay_1");
+    assert.equal(bill1.account?.name, "Chase Sapphire");
+
+    // Validate recomputed summary metrics
+    assert.equal(reloaded.summary.totalStatementDue, 2500);
+    assert.equal(reloaded.summary.totalMinimumDue, 2035);
+    assert.equal(reloaded.summary.totalPaidThisMonth, 500);
+    assert.equal(reloaded.summary.paidCount, 1);
+    assert.equal(reloaded.summary.upcomingCount, 1);
+    assert.equal(reloaded.summary.nextBillDue?.id, "bill_2");
+
+    // 2. Write through: Mark bill_1 back to unpaid
+    billsService.writeThroughBillStatus("user_1", "bill_1", false, null, true, []);
+    const unpaidReloaded = screenCache.get<BillsCalendarData>("user_1", "bills:2026-10");
+    assert.ok(unpaidReloaded);
+
+    const unpaidBill1 = unpaidReloaded.bills[0];
+    assert.equal(unpaidBill1.isPaid, false);
+    assert.equal(unpaidBill1.paidDate, null);
+    assert.deepEqual(unpaidBill1.paidTransactionIds, []);
+    assert.equal(unpaidBill1.paidTransactions?.length, 0);
+    assert.notEqual(unpaidBill1.status, "paid");
+
+    assert.equal(unpaidReloaded.summary.paidCount, 0);
+    assert.equal(unpaidReloaded.summary.totalPaidThisMonth, 0);
+    assert.equal(unpaidReloaded.summary.upcomingCount, 2);
+  });
+
+  await t.test("updates derived bill id when persisted record is returned", () => {
+    screenCache.clear();
+
+    const initialCalendar: BillsCalendarData = {
+      month: "2026-10",
+      bills: [
+        {
+          id: "derived_acc_sapphire_2026-10-20",
+          userId: "user_1",
+          accountId: "acc_sapphire",
+          name: "Chase Sapphire Preferred",
+          statementAmount: 500,
+          minimumAmountDue: 35,
+          dueDate: "2026-10-20",
+          isPaid: false,
+          paidDate: null,
+          isPaidOverridden: false,
+          paidTransactionIds: [],
+          autoPayEnabled: false,
+          category: "Credit Cards",
+          notes: null,
+          createdAt: "2026-10-01T00:00:00.000Z",
+          updatedAt: "2026-10-01T00:00:00.000Z",
+          status: "upcoming",
+          daysRemaining: 10,
+          isGuessedPaid: false,
+          paidTransactions: [],
+        },
+      ],
+      summary: {
+        totalStatementDue: 500,
+        totalMinimumDue: 35,
+        totalPaidThisMonth: 0,
+        upcomingCount: 1,
+        dueSoonCount: 0,
+        overdueCount: 0,
+        paidCount: 0,
+        nextBillDue: null,
+      },
+      notificationSettings: {
+        id: "notif_1",
+        userId: "user_1",
+        enabled: true,
+        leadDays: 3,
+        notifyOnDueDate: true,
+        pushSubscription: null,
+        createdAt: "2026-10-01T00:00:00.000Z",
+        updatedAt: "2026-10-01T00:00:00.000Z",
+      },
+    };
+
+    screenCache.set("user_1", "bills:2026-10", initialCalendar);
+
+    // Write through with newly persisted bill ID
+    const updated = billsService.writeThroughBillStatus(
+      "user_1",
+      "derived_acc_sapphire_2026-10-20",
+      true,
+      "2026-10-18",
+      true,
+      [],
+      { id: "persisted_db_bill_999", accountId: "acc_sapphire", dueDate: "2026-10-20" }
+    );
+    assert.equal(updated, true);
+
+    const reloaded = screenCache.get<BillsCalendarData>("user_1", "bills:2026-10");
+    assert.ok(reloaded);
+    assert.equal(reloaded.bills[0].id, "persisted_db_bill_999");
+    assert.equal(reloaded.bills[0].isPaid, true);
+    assert.equal(reloaded.bills[0].status, "paid");
+    assert.equal(reloaded.summary.paidCount, 1);
+    assert.equal(reloaded.summary.totalPaidThisMonth, 500);
+  });
+});
+

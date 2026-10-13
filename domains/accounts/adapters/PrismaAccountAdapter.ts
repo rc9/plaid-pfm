@@ -19,6 +19,10 @@ export class PrismaAccountAdapter implements AccountRepositoryPort {
     return this.db.saveAccounts(accounts);
   }
 
+  async updateAccountName(id: string, userId: string, name: string): Promise<Account> {
+    return this.db.updateAccountName(id, userId, name);
+  }
+
   async getPlaidLinks(userId: string): Promise<PlaidLink[]> {
     return this.db.getPlaidLinks(userId);
   }

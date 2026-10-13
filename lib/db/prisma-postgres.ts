@@ -1,3 +1,4 @@
+import { screenCache } from "@/lib/cache/screen-cache";
 import { PrismaClient, Prisma } from "@prisma/client";
 import { getPrismaClient } from "@/lib/prisma";
 import crypto from "crypto";
@@ -150,6 +151,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         userId,
       },
     });
+
+    screenCache.invalidateUser(userId);
   }
 
   async getAccounts(filter: { userId: string; itemId?: string }): Promise<Account[]> {
@@ -176,6 +179,25 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       },
     });
     return account ? this.mapAccount(account) : null;
+  }
+
+  async updateAccountName(id: string, userId: string, name: string): Promise<Account> {
+    await this.init();
+    const existing = await this.prisma.account.findFirst({
+      where: {
+        id,
+        userId,
+      },
+    });
+    if (!existing) {
+      throw new Error(`Account ${id} not found for user ${userId}`);
+    }
+
+    const updated = await this.prisma.account.update({
+      where: { id },
+      data: { name },
+    });
+    return this.mapAccount(updated);
   }
 
   async saveAccounts(accounts: Omit<Account, "created_at" | "updated_at">[]): Promise<void> {
@@ -250,6 +272,14 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     });
 
     await this.prisma.$transaction(upsertOps);
+
+    const userIds = new Set<string>();
+    for (const a of accounts) {
+      if (a.user_id) userIds.add(a.user_id);
+    }
+    for (const uid of userIds) {
+      screenCache.invalidateUser(uid);
+    }
   }
 
   async getTransactions(
@@ -1152,16 +1182,41 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     );
 
     await this.prisma.$transaction(ops);
+
+    const accountIds = Array.from(new Set(transactions.map((t) => t.account_id).filter(Boolean)));
+    if (accountIds.length > 0) {
+      const accounts = await this.prisma.account.findMany({
+        where: { id: { in: accountIds } },
+        select: { userId: true },
+      });
+      for (const a of accounts) {
+        if (a.userId) {
+          screenCache.invalidateUser(a.userId);
+        }
+      }
+    }
   }
 
   async deleteTransactions(transactionIds: string[]): Promise<void> {
     if (transactionIds.length === 0) return;
     await this.init();
+
+    const txs = await this.prisma.transaction.findMany({
+      where: { id: { in: transactionIds } },
+      select: { account: { select: { userId: true } } },
+    });
+
     await this.prisma.transaction.deleteMany({
       where: {
         id: { in: transactionIds },
       },
     });
+
+    for (const tx of txs) {
+      if (tx.account?.userId) {
+        screenCache.invalidateUser(tx.account.userId);
+      }
+    }
   }
 
   private mapPlaidLink(raw: any): PlaidLink {

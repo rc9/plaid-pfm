@@ -1,5 +1,6 @@
 import { DatabaseAdapter, Account, PlaidLink } from "@/lib/db/types";
 import { db as defaultDb } from "@/lib/db";
+import { screenCache } from "@/lib/cache/screen-cache";
 
 export class AccountsService {
   constructor(private readonly db: DatabaseAdapter = defaultDb) {}
@@ -11,9 +12,83 @@ export class AccountsService {
     accounts: Account[];
     links: PlaidLink[];
   }> {
+    const cached = screenCache.get<{ accounts: Account[]; links: PlaidLink[] }>(userId, "accounts");
+    if (cached) {
+      return cached;
+    }
+
     const accounts = await this.db.getAccounts({ userId });
     const links = await this.db.getPlaidLinks(userId);
-    return { accounts, links };
+    const result = { accounts, links };
+    screenCache.set(userId, "accounts", result);
+    return result;
+  }
+
+  /**
+   * Updates an account's display name in the database and writes through the cache.
+   */
+  async updateAccountName(userId: string, accountId: string, name: string): Promise<Account> {
+    const updated = await this.db.updateAccountName(accountId, userId, name);
+    this.writeThroughAccountName(userId, accountId, name);
+    return updated;
+  }
+
+  /**
+   * Writes through updated account name across all cached screens for the user.
+   */
+  writeThroughAccountName(userId: string, accountId: string, newName: string): boolean {
+    return screenCache.updateUserScreens(userId, (key, data: any) => {
+      if (!data) return;
+
+      // 1. Accounts screen ("accounts")
+      if (key === "accounts" && Array.isArray(data.accounts)) {
+        for (const acc of data.accounts) {
+          if (acc.id === accountId) {
+            acc.name = newName;
+          }
+        }
+      }
+
+      // 2. Stats screen ("stats")
+      if (key === "stats" && Array.isArray(data.accounts)) {
+        for (const acc of data.accounts) {
+          if (acc.id === accountId || acc.accountId === accountId) {
+            if ("name" in acc) acc.name = newName;
+            if ("accountName" in acc) acc.accountName = newName;
+          }
+        }
+      }
+
+      // 3. Breakdown screens ("breakdown*")
+      if (key.startsWith("breakdown") && Array.isArray(data.accounts)) {
+        for (const acc of data.accounts) {
+          if (acc.id === accountId) {
+            acc.name = newName;
+          }
+        }
+      }
+
+      // 4. Benefits screen ("benefits")
+      if (key === "benefits" && Array.isArray(data.cards)) {
+        for (const card of data.cards) {
+          if (card.account && card.account.id === accountId) {
+            card.account.name = newName;
+          }
+        }
+      }
+
+      // 5. Bills screens ("bills*")
+      if (key.startsWith("bills") && Array.isArray(data.bills)) {
+        for (const bill of data.bills) {
+          if (bill.account && bill.account.id === accountId) {
+            bill.account.name = newName;
+          }
+        }
+        if (data.summary?.nextBillDue?.account?.id === accountId) {
+          data.summary.nextBillDue.account.name = newName;
+        }
+      }
+    });
   }
 }
 

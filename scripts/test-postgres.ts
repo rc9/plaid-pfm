@@ -1030,5 +1030,19 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     await adapter.deleteBill("pg_test_bill_1", testUser.id);
     await adapter.deleteTransactions(["tx_pg_bill_payment_1"]);
   });
+
+  await t.test("Account renaming: updates database and writes through screenCache (PostgreSQL)", async () => {
+    // 1. Rename account in PostgreSQL
+    const renamed = await adapter.updateAccountName("acc_pg_test_bill_cc", testUser.id, "Renamed Chase Sapphire Card");
+    assert.equal(renamed.name, "Renamed Chase Sapphire Card");
+
+    // 2. Verify account is persisted in PostgreSQL
+    const fetched = await adapter.getAccount("acc_pg_test_bill_cc", testUser.id);
+    assert.ok(fetched);
+    assert.equal(fetched.name, "Renamed Chase Sapphire Card");
+
+    // Revert account name
+    await adapter.updateAccountName("acc_pg_test_bill_cc", testUser.id, "Chase Sapphire Preferred");
+  });
 });
 

@@ -4,7 +4,7 @@ import React from "react";
 import { Account } from "@/lib/db/types";
 import { formatCurrency } from "@/lib/format";
 import { getAccountDisplayName } from "@/lib/dashboard-helpers";
-import { Layers, CreditCard, TrendingUp, Home, Wallet } from "lucide-react";
+import { Layers, CreditCard, TrendingUp, Home, Wallet, Pencil } from "lucide-react";
 
 export type AccountTypeFilter = "all" | "depository" | "investment" | "credit" | "loan";
 
@@ -15,6 +15,7 @@ interface AccountCardsProps {
   selectedAccountType: AccountTypeFilter;
   onSelectAccountType: (type: AccountTypeFilter) => void;
   loading: boolean;
+  onEditAccount?: (account: Account) => void;
 }
 
 export function AccountCards({
@@ -24,6 +25,7 @@ export function AccountCards({
   selectedAccountType,
   onSelectAccountType,
   loading,
+  onEditAccount,
 }: AccountCardsProps) {
   if (loading) {
     return (
@@ -224,9 +226,17 @@ export function AccountCards({
           const subtitle = getAccountSubtitle(account);
 
           return (
-            <button
+            <div
               key={account.id}
+              role="button"
+              tabIndex={0}
               onClick={() => onSelectAccount(account.id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelectAccount(account.id);
+                }
+              }}
               className={`flex-1 min-w-[170px] sm:min-w-[190px] h-[92px] rounded-2xl p-3 text-left relative overflow-hidden transition-all duration-200 snap-start flex flex-col justify-between cursor-pointer border ${
                 isSelected
                   ? "border-white ring-2 ring-white/60 shadow-xl scale-[1.01] opacity-100"
@@ -237,13 +247,29 @@ export function AccountCards({
               <div className="absolute inset-0 bg-black/20 pointer-events-none" />
 
               <div className="relative z-10 h-6 flex items-center justify-between">
-                <span
-                  className="text-[11px] font-bold uppercase tracking-wider text-white drop-shadow-sm truncate max-w-[120px] sm:max-w-[130px]"
-                  title={getAccountDisplayName(account)}
-                >
-                  {getAccountDisplayName(account)}
-                </span>
-                <span className="h-5 px-1.5 rounded-md bg-black/30 backdrop-blur-sm flex items-center text-[10px] font-mono font-semibold text-white/90">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className="text-[11px] font-bold uppercase tracking-wider text-white drop-shadow-sm truncate max-w-[105px] sm:max-w-[125px]"
+                    title={getAccountDisplayName(account)}
+                  >
+                    {getAccountDisplayName(account)}
+                  </span>
+                  {onEditAccount && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEditAccount(account);
+                      }}
+                      title={`Rename ${getAccountDisplayName(account)}`}
+                      aria-label={`Rename ${getAccountDisplayName(account)}`}
+                      className="p-1 rounded bg-black/30 hover:bg-black/50 text-white/80 hover:text-white transition-colors shrink-0 flex items-center justify-center shadow-sm"
+                    >
+                      <Pencil className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                </div>
+                <span className="h-5 px-1.5 rounded-md bg-black/30 backdrop-blur-sm flex items-center text-[10px] font-mono font-semibold text-white/90 shrink-0">
                   {account.mask ? `••${account.mask}` : account.type.slice(0, 4).toUpperCase()}
                 </span>
               </div>
@@ -256,7 +282,7 @@ export function AccountCards({
                   {subtitle}
                 </div>
               </div>
-            </button>
+            </div>
           );
         })}
       </div>

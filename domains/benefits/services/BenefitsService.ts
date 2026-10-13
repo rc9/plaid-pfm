@@ -19,6 +19,7 @@ import {
   BenefitsDashboardData,
 } from "@/lib/benefits/types";
 import { getCategoryMeta } from "@/lib/categories";
+import { screenCache } from "@/lib/cache/screen-cache";
 
 export class BenefitsService {
   constructor(private readonly db: DatabaseAdapter = defaultDb) {}
@@ -162,6 +163,8 @@ export class BenefitsService {
         now
       );
     }
+
+    screenCache.invalidateScreen(userId, "benefits");
   }
 
   /**
@@ -256,6 +259,11 @@ export class BenefitsService {
     userId: string,
     now: Date = new Date()
   ): Promise<BenefitsDashboardData> {
+    const cached = screenCache.get<BenefitsDashboardData>(userId, "benefits");
+    if (cached) {
+      return cached;
+    }
+
     const allAccounts = await this.db.getAccounts({ userId });
     const creditAccounts = allAccounts
       .filter((a) => {
@@ -571,7 +579,7 @@ export class BenefitsService {
     const realizedPercentage =
       grandTotalTarget > 0 ? Math.min(100, Math.round((grandTotalRealized / grandTotalTarget) * 100)) : 0;
 
-    return {
+    const dashboardData: BenefitsDashboardData = {
       totalRealizedRounded: grandTotalRealized,
       totalTargetRounded: grandTotalTarget,
       realizedPercentage,
@@ -584,6 +592,9 @@ export class BenefitsService {
       totalPreviousTargetRounded: grandTotalPreviousTarget,
       previousCompletedCount,
     };
+
+    screenCache.set(userId, "benefits", dashboardData);
+    return dashboardData;
   }
 }
 

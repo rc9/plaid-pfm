@@ -8,6 +8,7 @@ import {
   Transaction,
 } from "@/lib/db/types";
 import { db as defaultDb } from "@/lib/db";
+import { screenCache } from "@/lib/cache/screen-cache";
 
 export class TransactionsService {
   constructor(private readonly db: DatabaseAdapter = defaultDb) {}
@@ -24,16 +25,60 @@ export class TransactionsService {
 
   /**
    * Calculates financial overview statistics (income, expenses, net, category breakdown).
+   * Caches the overall (unfiltered) response per user.
    */
   async getStats(filters: TransactionStatsFilters): Promise<FinancialStats> {
-    return this.db.getTransactionStats(filters);
+    const isOverall =
+      (!filters.accountId || filters.accountId === "all") &&
+      (!filters.accountType || filters.accountType === "all") &&
+      !filters.startDate &&
+      !filters.endDate &&
+      !filters.month &&
+      !filters.allTime;
+
+    if (isOverall) {
+      const cached = screenCache.get<FinancialStats>(filters.userId, "stats");
+      if (cached) {
+        return cached;
+      }
+    }
+
+    const stats = await this.db.getTransactionStats(filters);
+
+    if (isOverall) {
+      screenCache.set(filters.userId, "stats", stats);
+    }
+
+    return stats;
   }
 
   /**
    * Calculates detailed monthly or yearly cashflow breakdown.
+   * Caches the overall (unfiltered by account/category) response per timeframe/period.
    */
   async getCashflowBreakdown(filters: CashflowBreakdownFilters): Promise<CashflowBreakdownData> {
-    return this.db.getCashflowBreakdown(filters);
+    const isOverall =
+      (!filters.accountId || filters.accountId === "all") &&
+      (!filters.accountIds || filters.accountIds.length === 0) &&
+      (!filters.category || filters.category === "all") &&
+      (!filters.categories || filters.categories.length === 0);
+
+    const screenKey = `breakdown:${filters.timeframe || "monthly"}:${filters.month || filters.year || "current"}`;
+
+    if (isOverall) {
+      const cached = screenCache.get<CashflowBreakdownData>(filters.userId, screenKey);
+      if (cached) {
+        return cached;
+      }
+    }
+
+    const breakdown = await this.db.getCashflowBreakdown(filters);
+
+    if (isOverall) {
+      screenCache.set(filters.userId, screenKey, breakdown);
+    }
+
+    return breakdown;
   }
 }
 
