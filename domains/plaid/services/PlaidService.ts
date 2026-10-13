@@ -17,6 +17,7 @@ import {
   persistPlaidEnv,
 } from "@/lib/plaid";
 import { benefitsService as defaultBenefitsService, BenefitsService } from "@/domains/benefits/services/BenefitsService";
+import { screenCache } from "@/lib/cache/screen-cache";
 
 export interface SyncStatusResult {
   lastRefreshedAt: string | null;
@@ -253,6 +254,8 @@ export class PlaidService {
       console.error("Error checking/reloading benefits after Plaid sync:", err?.message);
     }
 
+    screenCache.invalidateUser(userId);
+
     return {
       success: true,
       lastRefreshedAt: new Date().toISOString(),
@@ -379,6 +382,8 @@ export class PlaidService {
     if (syncRes.nextCursor) {
       await this.db.updatePlaidLinkCursor(plaidLink.id, syncRes.nextCursor);
     }
+
+    screenCache.invalidateUser(userId);
 
     return {
       success: true,

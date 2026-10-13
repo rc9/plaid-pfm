@@ -7,6 +7,11 @@ import {
   FinancialStats,
   CashflowBreakdownData,
 } from "@/lib/db/types";
+import { screenCache } from "@/lib/cache/screen-cache";
+
+test.beforeEach(() => {
+  screenCache.clear();
+});
 
 function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter {
   return {
@@ -19,6 +24,7 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
     getAccounts: async () => [],
     getAccount: async () => null,
     saveAccounts: async () => {},
+    updateAccountName: async (id, userId, name) => ({ id, name } as any),
     getTransactions: async () => ({ transactions: [], total: 0 }),
     getTransactionStats: async () => ({} as any),
     getCashflowBreakdown: async () => ({} as any),

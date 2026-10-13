@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { benefitsService } from "@/services";
 import { requireAuth } from "@/lib/auth/session";
 import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
+import { screenCache } from "@/lib/cache/screen-cache";
 
 export async function GET(req: NextRequest) {
   try {
@@ -10,8 +11,9 @@ export async function GET(req: NextRequest) {
     const forceRecompute = searchParams.get("recalculate") === "true";
 
     if (forceRecompute) {
+      screenCache.invalidateScreen(user.id, "benefits");
       await benefitsService.evaluateAllUserBenefits(user.id);
-    } else {
+    } else if (!screenCache.has(user.id, "benefits")) {
       // Check if benefits should be reloaded by comparing benefit update timestamp to latest account transaction
       await benefitsService.checkAndReloadUserBenefits(user.id);
     }

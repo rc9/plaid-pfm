@@ -8,6 +8,7 @@ import { AccountTypeFilter } from "./AccountCards";
 import { TransactionsLedger } from "./TransactionsLedger";
 import { PlaidLinkButton } from "./PlaidLinkButton";
 import { TabHeader } from "./TabHeader";
+import { EditAccountModal } from "./EditAccountModal";
 import {
   Wallet,
   CreditCard,
@@ -20,6 +21,7 @@ import {
   RefreshCw,
   CheckCircle2,
   DollarSign,
+  Pencil,
   X,
 } from "lucide-react";
 
@@ -79,6 +81,7 @@ export function AccountsView({
   onRefresh,
 }: AccountsViewProps) {
   const [accountSearch, setAccountSearch] = useState("");
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
 
   // Grouped accounts
   const depositoryAccounts = useMemo(() => accounts.filter((a) => a.type === "depository"), [accounts]);
@@ -401,12 +404,26 @@ export function AccountsView({
                       {account.type === "loan" && <Home className="w-4 h-4 text-amber-400" />}
                     </div>
                     <div className="min-w-0">
-                      <h3
-                        className="text-sm font-bold text-white truncate max-w-[160px] sm:max-w-[200px]"
-                        title={getAccountDisplayName(account)}
-                      >
-                        {getAccountDisplayName(account)}
-                      </h3>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <h3
+                          className="text-sm font-bold text-white truncate max-w-[130px] sm:max-w-[180px]"
+                          title={getAccountDisplayName(account)}
+                        >
+                          {getAccountDisplayName(account)}
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingAccount(account);
+                          }}
+                          title="Rename account"
+                          aria-label={`Rename ${getAccountDisplayName(account)}`}
+                          className="p-1 rounded-md text-slate-400 hover:text-cyan-400 hover:bg-white/10 transition-colors shrink-0"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                      </div>
                       <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
                         <span>{subtypeLabel}</span>
                         {account.mask && <span>•</span>}
@@ -573,6 +590,15 @@ export function AccountsView({
           onClearFocus={onClearFocus}
         />
       </div>
+
+      <EditAccountModal
+        isOpen={Boolean(editingAccount)}
+        onClose={() => setEditingAccount(null)}
+        account={editingAccount}
+        onSuccess={() => {
+          onRefresh();
+        }}
+      />
     </div>
   );
 }

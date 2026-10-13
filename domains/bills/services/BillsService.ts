@@ -9,6 +9,7 @@ import {
 } from "@/lib/db/types";
 import { db as defaultDb } from "@/lib/db";
 import { isCreditCardOrLoanPayment } from "@/lib/cashflow";
+import { screenCache } from "@/lib/cache/screen-cache";
 
 export type BillStatus = "upcoming" | "due_soon" | "due_today" | "overdue" | "paid";
 
@@ -255,6 +256,12 @@ export class BillsService {
   ): Promise<BillsCalendarData> {
     const todayStr = referenceNow.toISOString().slice(0, 10);
     const targetMonth = month || todayStr.slice(0, 7);
+    const screenKey = `bills:${targetMonth}`;
+
+    const cached = screenCache.get<BillsCalendarData>(userId, screenKey);
+    if (cached) {
+      return cached;
+    }
 
     // 1. Fetch user accounts & stored bills
     const allAccounts = await this.db.getAccounts({ userId });
@@ -485,7 +492,7 @@ export class BillsService {
       };
     }
 
-    return {
+    const calendarData: BillsCalendarData = {
       month: targetMonth,
       bills: enrichedBills,
       summary: {
@@ -500,6 +507,9 @@ export class BillsService {
       },
       notificationSettings: notifSettings,
     };
+
+    screenCache.set(userId, screenKey, calendarData);
+    return calendarData;
   }
 
   /**
@@ -514,6 +524,7 @@ export class BillsService {
     isPaidOverridden: boolean = true,
     paidTransactionIds?: string[]
   ): Promise<Bill> {
+    let updatedBill: Bill;
     // If it's a derived bill, create a persisted record
     if (billId.startsWith("derived_")) {
       const parts = billId.split("_");
@@ -525,7 +536,7 @@ export class BillsService {
       const statementAmount = account?.current_balance ?? 0;
       const minDue = account ? deriveMinimumPayment(account.type, statementAmount) : 0;
 
-      return this.db.upsertBill({
+      updatedBill = await this.db.upsertBill({
         userId,
         accountId: account?.id || null,
         name: account?.official_name || account?.name || "Credit Bill",
@@ -539,9 +550,32 @@ export class BillsService {
         autoPayEnabled: false,
         category: account?.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
       });
+    } else {
+      updatedBill = await this.db.markBillPaid(billId, userId, isPaid, paidDate, isPaidOverridden, paidTransactionIds);
     }
 
-    return this.db.markBillPaid(billId, userId, isPaid, paidDate, isPaidOverridden, paidTransactionIds);
+    let loadedTransactions: Transaction[] = [];
+    if (isPaid && paidTransactionIds && paidTransactionIds.length > 0 && updatedBill.accountId && this.db.getTransactionsForAccount) {
+      try {
+        const txs = await this.db.getTransactionsForAccount(updatedBill.accountId);
+        loadedTransactions = txs.filter((t) => paidTransactionIds.includes(t.id));
+      } catch {
+        loadedTransactions = [];
+      }
+    }
+
+    screenCache.writeThroughBillStatus(
+      userId,
+      billId,
+      isPaid,
+      paidDate || null,
+      isPaidOverridden,
+      paidTransactionIds,
+      updatedBill,
+      loadedTransactions
+    );
+
+    return updatedBill;
   }
 
   /**
@@ -557,13 +591,15 @@ export class BillsService {
         ? input.isPaidOverridden
         : input.isPaid !== undefined;
 
-    return this.db.upsertBill({
+    const bill = await this.db.upsertBill({
       ...input,
       id,
       userId,
       isPaidOverridden,
       paidTransactionIds: input.isPaid ? (input.paidTransactionIds || []) : [],
     });
+    screenCache.invalidateScreenPrefix(userId, "bills:");
+    return bill;
   }
 
   /**
@@ -573,7 +609,8 @@ export class BillsService {
     if (billId.startsWith("derived_")) {
       return; // Derived bills aren't in DB
     }
-    return this.db.deleteBill(billId, userId);
+    await this.db.deleteBill(billId, userId);
+    screenCache.invalidateScreenPrefix(userId, "bills:");
   }
 
   /**

@@ -3,6 +3,7 @@ import {
   seedPlaidOverrideAccounts,
   SAMPLE_OVERRIDE_ACCOUNTS,
 } from "@/lib/mock-data";
+import { screenCache } from "@/lib/cache/screen-cache";
 
 export interface SeedOptions {
   force?: boolean;
@@ -35,6 +36,7 @@ export class SeedService {
 
     if (customData) {
       const result = await this.seedOverrides(customData, userId);
+      screenCache.invalidateUser(userId);
       return {
         success: true,
         message: `Custom sample data seeded successfully! (${result.accountsCount} accounts, ${result.transactionsCount} transactions)`,
@@ -42,6 +44,7 @@ export class SeedService {
     }
 
     await this.seedDemo(force, userId);
+    screenCache.invalidateUser(userId);
     return {
       success: true,
       message: "Demo data seeded successfully!",
