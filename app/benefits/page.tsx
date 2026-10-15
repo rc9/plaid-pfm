@@ -26,7 +26,7 @@ export default function BenefitsPage() {
       <div className="fixed top-1/3 right-1/4 w-[500px] h-[500px] bg-pink-500/10 rounded-full blur-[140px] pointer-events-none -z-10" />
       <div className="fixed bottom-0 left-1/3 w-[600px] h-[400px] bg-purple-600/10 rounded-full blur-[150px] pointer-events-none -z-10" />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 space-y-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:pt-0 pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] sm:pb-24 lg:pb-16 space-y-8">
         <Header onRefresh={handleRefresh} onNavigateToProfile={() => router.push("/#profile")} />
 
         {!user && !authLoading ? (
