@@ -24,11 +24,12 @@ const TAB_OPTIONS: Array<{
 
 export function ViewTabs({ activeTab, onTabChange }: ViewTabsProps) {
   return (
-    <div className="hidden sm:flex items-center border-b border-white/10 pb-3 mb-2 overflow-x-auto no-scrollbar">
+    <div className="hidden sm:flex items-center w-full border-b border-white/10 pb-3 mb-2">
       <SlidingToggle<NavTab>
         value={activeTab}
         onChange={onTabChange}
         options={TAB_OPTIONS}
+        fullWidth={true}
         shape="rounded"
         size="md"
         activeColor="cyan"

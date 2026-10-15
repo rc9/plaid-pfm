@@ -39,7 +39,7 @@ export function BottomNav({
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="fixed bottom-0 left-0 right-0 z-40 bg-[#15182b]/95 backdrop-blur-xl border-t border-white/10 px-4 py-2 sm:hidden transition-all shadow-2xl"
+      className="fixed bottom-0 left-0 right-0 z-40 bg-[#15182b]/95 backdrop-blur-xl border-t border-white/10 px-4 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:hidden transition-all shadow-2xl"
     >
       <div className="max-w-md mx-auto flex items-center justify-around">
         {tabs.map((tab) => {
@@ -49,16 +49,16 @@ export function BottomNav({
             <button
               key={tab.id}
               onClick={() => handleSelect(tab.id)}
-              className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all relative ${
+              className={`flex flex-col items-center justify-center py-1.5 px-3 rounded-xl transition-all relative ${
                 isActive
                   ? "text-cyan-400 font-bold"
                   : "text-slate-400 hover:text-white"
               }`}
             >
-              <Icon className={`w-5 h-5 mb-0.5 ${isActive ? "text-cyan-400" : ""}`} />
+              <Icon className={`w-5 h-5 mb-1 ${isActive ? "text-cyan-400" : ""}`} />
               <span className="text-[11px] font-medium tracking-tight">{tab.label}</span>
               {isActive && (
-                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 absolute -bottom-1 shadow-sm shadow-cyan-400/50" />
+                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 absolute -bottom-0.5 shadow-sm shadow-cyan-400/50" />
               )}
             </button>
           );
