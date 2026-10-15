@@ -39,7 +39,7 @@ export function BottomNav({
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="fixed bottom-0 left-0 right-0 z-40 bg-[#15182b]/95 backdrop-blur-xl border-t border-white/10 px-4 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:hidden transition-all shadow-2xl"
+      className="fixed bottom-0 left-0 right-0 z-40 bg-[#15182b]/95 backdrop-blur-xl border-t border-white/10 px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] sm:hidden transition-all shadow-2xl"
     >
       <div className="max-w-md mx-auto flex items-center justify-around">
         {tabs.map((tab) => {
