@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import { TabHeader } from "./TabHeader";
 import { EnrichedBillItem, BillsCalendarData, BillStatus } from "@/services/bills.service";
+import { isDownloadedOnPhone } from "@/lib/pwa";
+import { pwaStorage } from "@/lib/pwa-storage";
 import {
   BillsSummaryCards,
   BillsMonthNav,
@@ -78,6 +80,10 @@ export function BillsCalendarView({
       const json: BillsCalendarData = await res.json();
       setData(json);
 
+      if (isDownloadedOnPhone()) {
+        await pwaStorage.saveBills(selectedMonth, json);
+      }
+
       if (json.notificationSettings) {
         setNotifEnabled(json.notificationSettings.enabled);
         setNotifLeadDays(json.notificationSettings.leadDays);
@@ -85,6 +91,20 @@ export function BillsCalendarView({
       }
     } catch (err: any) {
       console.error("Error fetching bills calendar:", err);
+      if (isDownloadedOnPhone()) {
+        const cached = await pwaStorage.getBills(selectedMonth);
+        if (cached) {
+          setData(cached);
+          if (cached.notificationSettings) {
+            setNotifEnabled(cached.notificationSettings.enabled);
+            setNotifLeadDays(cached.notificationSettings.leadDays);
+            setNotifOnDueDate(cached.notificationSettings.notifyOnDueDate);
+          }
+          setError(null);
+          setLoading(false);
+          return;
+        }
+      }
       setError(err.message || "Failed to load bills calendar");
     } finally {
       setLoading(false);
@@ -153,6 +173,12 @@ export function BillsCalendarView({
   };
 
   const handleMarkUnpaid = async (bill: EnrichedBillItem) => {
+    // Break PWA cache for this specific item on write
+    if (isDownloadedOnPhone()) {
+      const month = (bill.dueDate || selectedMonth).slice(0, 7);
+      await pwaStorage.invalidateBill(bill.id, month);
+    }
+
     // Optimistic update
     if (data) {
       const updatedBills = data.bills.map((b) =>
@@ -198,6 +224,12 @@ export function BillsCalendarView({
     paidDate: string,
     selectedTransactionIds: string[]
   ) => {
+    // Break PWA cache for this specific item on write
+    if (isDownloadedOnPhone()) {
+      const month = (bill.dueDate || paidDate || selectedMonth).slice(0, 7);
+      await pwaStorage.invalidateBill(bill.id, month);
+    }
+
     // Optimistic update
     if (data) {
       const updatedBills = data.bills.map((b) =>

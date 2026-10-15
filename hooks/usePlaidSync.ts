@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { fetchWithPlaidAuth } from "@/lib/client-plaid";
 import { formatRefreshDate } from "@/lib/format";
+import { isDownloadedOnPhone } from "@/lib/pwa";
+import { pwaStorage } from "@/lib/pwa-storage";
 
 export interface SyncResult {
   added: number;
@@ -134,6 +136,9 @@ export function usePlaidSync({ onRefresh, onSuccess, onError }: UsePlaidSyncOpti
       const data: SyncApiResponse = await res.json();
 
       if (res.ok) {
+        if (typeof window !== "undefined" && isDownloadedOnPhone()) {
+          await pwaStorage.invalidateAllApiCache();
+        }
         const refreshed = data.lastRefreshedAt || new Date().toISOString();
         setLastRefreshedAt(refreshed);
         setLastSyncFailed(false);

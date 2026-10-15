@@ -8,7 +8,10 @@ import {
 } from "../lib/pwa";
 import { pwaStorage } from "../lib/pwa-storage";
 import { STORES, openDb, closeDb } from "../lib/indexed-db";
-import { Account, FinancialStats, Transaction } from "../lib/db/types";
+import { Account, FinancialStats, Transaction, CashflowBreakdownData } from "../lib/db/types";
+import type { BillsCalendarData } from "../services/bills.service";
+import type { BenefitsDashboardData } from "../lib/benefits/types";
+import type { AccountsResponse } from "../app-services/accounts/AccountsService";
 
 // Setup browser globals for test environment
 class MockIDBRequest {
@@ -303,6 +306,53 @@ test("pwaStorage - when NOT downloaded on phone", async (t) => {
     const config = await pwaStorage.getPlaidConfig();
     assert.equal(config, null);
   });
+
+  await t.test("does NOT save or return API responses when not downloaded on phone", async () => {
+    await pwaStorage.saveApiResponse("test_key", { foo: "bar" });
+    const apiRes = await pwaStorage.getApiResponse("test_key");
+    assert.equal(apiRes, null);
+
+    const mockBillsData: BillsCalendarData = {
+      month: "2026-10",
+      bills: [],
+      summary: {
+        totalStatementDue: 0,
+        totalMinimumDue: 0,
+        totalPaidThisMonth: 0,
+        upcomingCount: 0,
+        dueSoonCount: 0,
+        overdueCount: 0,
+        paidCount: 0,
+        nextBillDue: null,
+      },
+      notificationSettings: {
+        id: "notif_1",
+        userId: "usr_mock",
+        enabled: true,
+        leadDays: 3,
+        notifyOnDueDate: true,
+        pushSubscription: null,
+        createdAt: "2026-10-01T00:00:00Z",
+        updatedAt: "2026-10-01T00:00:00Z",
+      },
+    };
+    await pwaStorage.saveBills("2026-10", mockBillsData);
+    const bills = await pwaStorage.getBills("2026-10");
+    assert.equal(bills, null);
+
+    const mockBenefitsData: BenefitsDashboardData = {
+      totalRealizedRounded: 0,
+      totalTargetRounded: 0,
+      realizedPercentage: 0,
+      activePerksCount: 0,
+      completedPerksCount: 0,
+      expiringThisMonthCount: 0,
+      cards: [],
+    };
+    await pwaStorage.saveBenefits(mockBenefitsData);
+    const benefits = await pwaStorage.getBenefits();
+    assert.equal(benefits, null);
+  });
 });
 
 test("pwaStorage - when downloaded on phone", async (t) => {
@@ -489,6 +539,348 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     await pwaStorage.saveServerPlaidStatus(false);
     const statusFalse = await pwaStorage.getServerPlaidStatus();
     assert.equal(statusFalse, false);
+  });
+
+  await t.test("saves, retrieves, and invalidates generic API responses", async () => {
+    await pwaStorage.saveApiResponse("custom_endpoint", { message: "ok", count: 42 });
+    const cached = await pwaStorage.getApiResponse<{ message: string; count: number }>("custom_endpoint");
+    assert.ok(cached);
+    assert.equal(cached?.count, 42);
+
+    await pwaStorage.invalidateApiResponse("custom_endpoint");
+    const invalidated = await pwaStorage.getApiResponse("custom_endpoint");
+    assert.equal(invalidated, null);
+  });
+
+  await t.test("saves and retrieves bills calendar data per month", async () => {
+    const octBills: BillsCalendarData = {
+      month: "2026-10",
+      bills: [
+        {
+          id: "bill_oct_1",
+          userId: "usr_mock",
+          accountId: "acc_1",
+          name: "Electric Utility",
+          statementAmount: 145.5,
+          minimumAmountDue: null,
+          dueDate: "2026-10-15",
+          isPaid: false,
+          isGuessedPaid: false,
+          status: "upcoming",
+          daysRemaining: 10,
+          paidDate: null,
+          paidTransactionIds: [],
+          paidTransactions: [],
+          isPaidOverridden: false,
+          autoPayEnabled: false,
+          category: null,
+          notes: null,
+          createdAt: "2026-10-01T00:00:00Z",
+          updatedAt: "2026-10-01T00:00:00Z",
+        },
+      ],
+      summary: {
+        totalStatementDue: 145.5,
+        totalMinimumDue: 0,
+        totalPaidThisMonth: 0,
+        upcomingCount: 1,
+        dueSoonCount: 0,
+        overdueCount: 0,
+        paidCount: 0,
+        nextBillDue: null,
+      },
+      notificationSettings: {
+        id: "notif_oct",
+        userId: "usr_mock",
+        enabled: true,
+        leadDays: 3,
+        notifyOnDueDate: true,
+        pushSubscription: null,
+        createdAt: "2026-10-01T00:00:00Z",
+        updatedAt: "2026-10-01T00:00:00Z",
+      },
+    };
+
+    const novBills: BillsCalendarData = {
+      month: "2026-11",
+      bills: [
+        {
+          id: "bill_nov_1",
+          userId: "usr_mock",
+          accountId: "acc_1",
+          name: "Electric Utility",
+          statementAmount: 150.0,
+          minimumAmountDue: null,
+          dueDate: "2026-11-15",
+          isPaid: false,
+          isGuessedPaid: false,
+          status: "upcoming",
+          daysRemaining: 40,
+          paidDate: null,
+          paidTransactionIds: [],
+          paidTransactions: [],
+          isPaidOverridden: false,
+          autoPayEnabled: false,
+          category: null,
+          notes: null,
+          createdAt: "2026-11-01T00:00:00Z",
+          updatedAt: "2026-11-01T00:00:00Z",
+        },
+      ],
+      summary: {
+        totalStatementDue: 150.0,
+        totalMinimumDue: 0,
+        totalPaidThisMonth: 0,
+        upcomingCount: 1,
+        dueSoonCount: 0,
+        overdueCount: 0,
+        paidCount: 0,
+        nextBillDue: null,
+      },
+      notificationSettings: {
+        id: "notif_nov",
+        userId: "usr_mock",
+        enabled: true,
+        leadDays: 3,
+        notifyOnDueDate: true,
+        pushSubscription: null,
+        createdAt: "2026-11-01T00:00:00Z",
+        updatedAt: "2026-11-01T00:00:00Z",
+      },
+    };
+
+    await pwaStorage.saveBills("2026-10", octBills);
+    await pwaStorage.saveBills("2026-11", novBills);
+
+    const cachedOct = await pwaStorage.getBills("2026-10");
+    const cachedNov = await pwaStorage.getBills("2026-11");
+
+    assert.ok(cachedOct);
+    assert.equal(cachedOct?.month, "2026-10");
+    assert.equal(cachedOct?.bills.length, 1);
+    assert.equal(cachedOct?.bills[0].name, "Electric Utility");
+
+    assert.ok(cachedNov);
+    assert.equal(cachedNov?.month, "2026-11");
+    assert.equal(cachedNov?.bills[0].statementAmount, 150.0);
+  });
+
+  await t.test("writes break the cache for that specific item / month (bills)", async () => {
+    // When marking bill_oct_1 paid, invalidateBill breaks the cache for that specific month
+    await pwaStorage.invalidateBill("bill_oct_1", "2026-10");
+
+    const cachedOctAfterWrite = await pwaStorage.getBills("2026-10");
+    assert.equal(cachedOctAfterWrite, null); // Oct cache was broken!
+
+    // Nov bills remain cached because write was specific to Oct item
+    const cachedNovIntact = await pwaStorage.getBills("2026-11");
+    assert.ok(cachedNovIntact);
+    assert.equal(cachedNovIntact?.month, "2026-11");
+
+    // Invalidate all bills without month clears remaining
+    await pwaStorage.invalidateBills();
+    const cachedNovCleared = await pwaStorage.getBills("2026-11");
+    assert.equal(cachedNovCleared, null);
+  });
+
+  await t.test("saves, retrieves, and invalidates credit card benefits on write/recalculation", async () => {
+    const mockBenefitsData: BenefitsDashboardData = {
+      totalRealizedRounded: 100,
+      totalTargetRounded: 300,
+      realizedPercentage: 33,
+      activePerksCount: 1,
+      completedPerksCount: 0,
+      expiringThisMonthCount: 0,
+      cards: [
+        {
+          account: {
+            id: mockAccount1.id,
+            name: mockAccount1.name,
+            officialName: mockAccount1.official_name,
+            mask: mockAccount1.mask,
+            colorGradient: mockAccount1.color_gradient,
+          },
+          cardConfig: {
+            id: "csr",
+            name: "Sapphire Reserve",
+            matchNames: ["sapphire"],
+            benefits: [],
+          },
+          benefits: [],
+          previousBenefits: [],
+          totalRealizedRounded: 100,
+          totalLimitRounded: 300,
+        },
+      ],
+    };
+
+    await pwaStorage.saveBenefits(mockBenefitsData);
+    const cached = await pwaStorage.getBenefits();
+    assert.ok(cached);
+    assert.equal(cached?.totalRealizedRounded, 100);
+
+    // Recalculation write breaks the benefits cache
+    await pwaStorage.invalidateBenefits();
+    const invalidated = await pwaStorage.getBenefits();
+    assert.equal(invalidated, null);
+  });
+
+  await t.test("saves and retrieves cashflow breakdown per timeframe and period (full response)", async () => {
+    const mockBreakdownData: CashflowBreakdownData = {
+      timeframe: "monthly",
+      selectedPeriod: "2026-10",
+      periodLabel: "October 2026",
+      availableMonths: ["2026-10"],
+      availableYears: ["2026"],
+      inflow: 5000,
+      outflow: 3200,
+      net: 1800,
+      savingsRate: 36,
+      isCategoryFiltered: false,
+      comparisonMonths: [],
+      topOutflows: [],
+      topInflows: [],
+      allCategories: ["housing", "food"],
+      accounts: [
+        {
+          id: "acc_1",
+          name: "Chase Sapphire",
+          official_name: null,
+          mask: "1111",
+          type: "credit",
+          currentBalance: 1200,
+        },
+      ],
+    };
+
+    // Save full monthly response
+    await pwaStorage.saveBreakdown("monthly", "2026-10", mockBreakdownData);
+
+    const retrieved = await pwaStorage.getBreakdown("monthly", "2026-10");
+    assert.ok(retrieved);
+    assert.equal(retrieved?.selectedPeriod, "2026-10");
+    assert.equal(retrieved?.inflow, 5000);
+    assert.equal(retrieved?.net, 1800);
+
+    // Invalidate breakdown cache
+    await pwaStorage.invalidateBreakdown("monthly", "2026-10");
+    const afterInvalidation = await pwaStorage.getBreakdown("monthly", "2026-10");
+    assert.equal(afterInvalidation, null);
+  });
+
+  await t.test("saves accounts response and breaks cache for specific item on account rename", async () => {
+    const accountsResp: AccountsResponse = {
+      accounts: [mockAccount1, mockAccount2],
+      links: [],
+    };
+
+    await pwaStorage.saveAccountsResponse(accountsResp);
+    const cached = await pwaStorage.getAccountsResponse();
+    assert.ok(cached);
+    assert.equal(cached?.accounts.length, 2);
+
+    const storedAccounts = await pwaStorage.getAccounts();
+    assert.equal(storedAccounts.length, 2);
+
+    // Write operation: Renaming acc_1 breaks the cache for that specific item
+    await pwaStorage.invalidateAccount("acc_1");
+
+    // acc_1 is removed from ACCOUNTS store
+    const accountsAfter = await pwaStorage.getAccounts();
+    assert.equal(accountsAfter.find((a) => a.id === "acc_1"), undefined);
+    assert.equal(accountsAfter.find((a) => a.id === "acc_2")?.id, "acc_2");
+
+    // Full accounts API response cache was broken
+    const respAfter = await pwaStorage.getAccountsResponse();
+    assert.equal(respAfter, null);
+  });
+
+  await t.test("data sync invalidates all API response cache while preserving user auth and BYOK", async () => {
+    // 1. Setup cached state: auth, BYOK, accounts, stats, bills, benefits
+    await pwaStorage.saveAuthUser({ id: "usr_mock", email: "user@example.com", name: "User", image: null });
+    await pwaStorage.savePlaidConfig({ clientId: "byok_id", secret: "byok_sec", environment: "sandbox" });
+    await pwaStorage.saveServerPlaidStatus(true);
+
+    await pwaStorage.saveAccounts([mockAccount1]);
+    await pwaStorage.saveStats("stats_all_all", {
+      netWorth: 1000,
+      totalAssets: 1000,
+      totalLiabilities: 0,
+      cashAssets: 1000,
+      investmentAssets: 0,
+      creditDebt: 0,
+      mortgageDebt: 0,
+      otherDebt: 0,
+      totalSpend: 0,
+      totalIncome: 1000,
+      netCashflow: 1000,
+      categories: [],
+      accounts: [],
+    });
+    await pwaStorage.saveBills("2026-10", {
+      month: "2026-10",
+      bills: [],
+      summary: {
+        totalStatementDue: 0,
+        totalMinimumDue: 0,
+        totalPaidThisMonth: 0,
+        upcomingCount: 0,
+        dueSoonCount: 0,
+        overdueCount: 0,
+        paidCount: 0,
+        nextBillDue: null,
+      },
+      notificationSettings: {
+        id: "notif_sync",
+        userId: "usr_mock",
+        enabled: true,
+        leadDays: 3,
+        notifyOnDueDate: true,
+        pushSubscription: null,
+        createdAt: "2026-10-01T00:00:00Z",
+        updatedAt: "2026-10-01T00:00:00Z",
+      },
+    });
+    await pwaStorage.saveBenefits({
+      totalRealizedRounded: 0,
+      totalTargetRounded: 0,
+      realizedPercentage: 0,
+      activePerksCount: 0,
+      completedPerksCount: 0,
+      expiringThisMonthCount: 0,
+      cards: [],
+    });
+
+    // Verify all are present before sync
+    assert.ok(await pwaStorage.getAuthUser());
+    assert.ok(await pwaStorage.getPlaidConfig());
+    assert.equal(await pwaStorage.getServerPlaidStatus(), true);
+    assert.ok((await pwaStorage.getAccounts()).length > 0);
+    assert.ok(await pwaStorage.getStats("stats_all_all"));
+    assert.ok(await pwaStorage.getBills("2026-10"));
+    assert.ok(await pwaStorage.getBenefits());
+
+    // 2. Data sync occurs: invalidates all API response cache!
+    await pwaStorage.invalidateAllApiCache();
+
+    // 3. Verify all API cache is wiped
+    assert.deepEqual(await pwaStorage.getAccounts(), []);
+    assert.equal(await pwaStorage.getStats("stats_all_all"), null);
+    assert.equal(await pwaStorage.getBills("2026-10"), null);
+    assert.equal(await pwaStorage.getBenefits(), null);
+    assert.equal((await pwaStorage.getTransactions()).total, 0);
+
+    // 4. Verify auth user and BYOK config remain intact
+    const authUser = await pwaStorage.getAuthUser();
+    assert.ok(authUser);
+    assert.equal(authUser?.id, "usr_mock");
+
+    const plaidConfig = await pwaStorage.getPlaidConfig();
+    assert.ok(plaidConfig);
+    assert.equal(plaidConfig?.clientId, "byok_id");
+
+    const serverPlaidStatus = await pwaStorage.getServerPlaidStatus();
+    assert.equal(serverPlaidStatus, true);
   });
 
   await t.test("clears all local data", async () => {

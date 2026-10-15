@@ -3,17 +3,31 @@ import type {
   UpsertBillInput,
   BillNotificationSettings,
   UpsertBillNotificationSettingsInput,
-  BillsCalendarData,
 } from "@/domains/bills/models/Bill";
+import type { BillsCalendarData } from "@/services/bills.service";
+import { isDownloadedOnPhone } from "@/lib/pwa";
+import { pwaStorage } from "@/lib/pwa-storage";
 
 export class BillsClientService {
   async getBills(month?: string): Promise<BillsCalendarData> {
     const url = month ? `/api/bills?month=${encodeURIComponent(month)}` : "/api/bills";
-    const res = await fetch(url);
-    if (!res.ok) {
-      throw new Error(`Failed to fetch bills: ${res.statusText}`);
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error(`Failed to fetch bills: ${res.statusText}`);
+      }
+      const data: BillsCalendarData = await res.json();
+      if (typeof window !== "undefined" && isDownloadedOnPhone() && month) {
+        await pwaStorage.saveBills(month, data);
+      }
+      return data;
+    } catch (err) {
+      if (typeof window !== "undefined" && isDownloadedOnPhone() && month) {
+        const cached = await pwaStorage.getBills(month);
+        if (cached) return cached;
+      }
+      throw err;
     }
-    return res.json();
   }
 
   async markPaid(id: string, isPaid: boolean, paidDate?: string): Promise<Bill> {
@@ -25,7 +39,12 @@ export class BillsClientService {
     if (!res.ok) {
       throw new Error("Failed to update bill payment status");
     }
-    return res.json();
+    const data = await res.json();
+    if (typeof window !== "undefined" && isDownloadedOnPhone()) {
+      const month = paidDate ? paidDate.slice(0, 7) : undefined;
+      await pwaStorage.invalidateBill(id, month);
+    }
+    return data;
   }
 
   async upsertBill(bill: UpsertBillInput): Promise<Bill> {
@@ -37,7 +56,12 @@ export class BillsClientService {
     if (!res.ok) {
       throw new Error("Failed to save bill");
     }
-    return res.json();
+    const data = await res.json();
+    if (typeof window !== "undefined" && isDownloadedOnPhone()) {
+      const month = bill.dueDate ? bill.dueDate.slice(0, 7) : undefined;
+      await pwaStorage.invalidateBill(bill.id || "new", month);
+    }
+    return data;
   }
 
   async deleteBill(id: string): Promise<void> {
@@ -46,6 +70,9 @@ export class BillsClientService {
     });
     if (!res.ok) {
       throw new Error("Failed to delete bill");
+    }
+    if (typeof window !== "undefined" && isDownloadedOnPhone()) {
+      await pwaStorage.invalidateBill(id);
     }
   }
 
@@ -71,3 +98,4 @@ export class BillsClientService {
 }
 
 export const billsClientService = new BillsClientService();
+

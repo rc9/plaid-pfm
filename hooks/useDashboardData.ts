@@ -53,16 +53,21 @@ export function useDashboardData({
       if (res.ok) {
         const fetchedAccounts = data.accounts || [];
         setAccounts(fetchedAccounts);
-        if (isDownloadedOnPhone() && fetchedAccounts.length > 0) {
-          await pwaStorage.saveAccounts(fetchedAccounts);
+        if (isDownloadedOnPhone()) {
+          await pwaStorage.saveAccountsResponse(data);
         }
       }
     } catch (err) {
       console.error("Failed to fetch accounts:", err);
       if (isDownloadedOnPhone()) {
-        const cached = await pwaStorage.getAccounts();
-        if (cached && cached.length > 0) {
-          setAccounts(cached);
+        const cachedResp = await pwaStorage.getAccountsResponse();
+        if (cachedResp && cachedResp.accounts && cachedResp.accounts.length > 0) {
+          setAccounts(cachedResp.accounts);
+        } else {
+          const cached = await pwaStorage.getAccounts();
+          if (cached && cached.length > 0) {
+            setAccounts(cached);
+          }
         }
       }
     } finally {
@@ -209,6 +214,9 @@ export function useDashboardData({
   const updateAccountName = useCallback(
     async (accountId: string, newName: string) => {
       const updated = await updateAccountNameApi(accountId, newName);
+      if (isDownloadedOnPhone()) {
+        await pwaStorage.invalidateAccount(accountId);
+      }
       setAccounts((prev) =>
         prev.map((acc) => (acc.id === accountId ? { ...acc, name: newName } : acc))
       );

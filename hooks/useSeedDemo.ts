@@ -2,6 +2,8 @@
 
 import { useState, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { isDownloadedOnPhone } from "@/lib/pwa";
+import { pwaStorage } from "@/lib/pwa-storage";
 
 export interface SeedApiResponse {
   success?: boolean;
@@ -37,6 +39,9 @@ export function useSeedDemo({ onRefresh, onSuccess, onError }: UseSeedDemoOption
         const data: SeedApiResponse = await res.json().catch(() => ({}));
 
         if (res.ok) {
+          if (typeof window !== "undefined" && isDownloadedOnPhone()) {
+            await pwaStorage.invalidateAllApiCache();
+          }
           const refreshed = data.lastRefreshedAt || new Date().toISOString();
           const successMsg = data.message || "Sample financial data seeded successfully!";
           setStatusMsg({ type: "success", text: successMsg });
