@@ -139,7 +139,7 @@ export function OverviewMetrics({
               className="flex items-center gap-1 ml-2 px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/15 text-white/80 hover:text-white text-[11px] font-medium transition-all cursor-pointer flex-shrink-0"
             >
               <X className="w-3 h-3" />
-              <span>Show All {getTypeLabel(selectedAccountType)}</span>
+              <span>Show {getTypeLabel(selectedAccountType)}</span>
             </button>
           )}
         </div>
@@ -163,7 +163,7 @@ export function OverviewMetrics({
               className="flex items-center gap-1 ml-2 px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/15 text-white/80 hover:text-white text-[11px] font-medium transition-all cursor-pointer flex-shrink-0"
             >
               <X className="w-3 h-3" />
-              <span>Reset to All Accounts</span>
+              <span>Reset</span>
             </button>
           )}
         </div>
@@ -171,9 +171,8 @@ export function OverviewMetrics({
         <div className="flex items-center justify-between text-xs text-white/50 px-1">
           <div className="flex items-center gap-1.5 font-medium">
             <Layers className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Monthly Cashflow & Outflows (All Accounts){stats.periodLabel ? ` • ${stats.periodLabel}` : ""}</span>
+            <span>Monthly Total Cashflow & Outflows {stats.periodLabel ? ` • ${stats.periodLabel}` : ""}</span>
           </div>
-          <span>Updated in real-time</span>
         </div>
       )}
 
