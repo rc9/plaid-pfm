@@ -95,7 +95,7 @@ interface CashflowBreakdownProps {
 }
 
 export function CashflowBreakdown({
-  userId = "",
+  userId: _userId = "",
   initialAccountId = "all",
   onBackToOverview: _onBackToOverview,
   isOffline = false,
@@ -160,12 +160,16 @@ export function CashflowBreakdown({
         params.append("category", cat);
       }
 
-      const cacheKey = `${userId}_${timeframe}_${selectedMonth}_${selectedYear}_${selectedAccountIds.slice().sort().join(",")}_${selectedCategories.slice().sort().join(",")}`;
+      const isFullResponse = selectedAccountIds.length === 0 && selectedCategories.length === 0;
 
       const res = await fetch(`/api/breakdown?${params.toString()}`);
       if (res.ok) {
         const breakdownData: CashflowBreakdownData = await res.json();
         setData(breakdownData);
+
+        const activePeriod = timeframe === "monthly"
+          ? (selectedMonth || breakdownData.selectedPeriod)
+          : (selectedYear || breakdownData.selectedPeriod);
 
         // Update selected period if unset
         if (timeframe === "monthly" && !selectedMonth && breakdownData.selectedPeriod) {
@@ -174,9 +178,9 @@ export function CashflowBreakdown({
           setSelectedYear(breakdownData.selectedPeriod);
         }
 
-        // Cache in IndexedDB if downloaded on phone
-        if (isDownloadedOnPhone()) {
-          await pwaStorage.saveBreakdown(cacheKey, breakdownData);
+        // Cache the full response per month / year in IndexedDB (avoiding combinatorial filter permutations)
+        if (isDownloadedOnPhone() && isFullResponse && activePeriod) {
+          await pwaStorage.saveBreakdown(timeframe, activePeriod, breakdownData);
         }
       } else {
         throw new Error("Failed to load cashflow breakdown");
@@ -184,19 +188,21 @@ export function CashflowBreakdown({
     } catch (err: any) {
       console.warn("Failed to fetch breakdown, checking cache:", err);
       if (isDownloadedOnPhone()) {
-        const cacheKey = `${userId}_${timeframe}_${selectedMonth}_${selectedYear}_${selectedAccountIds.slice().sort().join(",")}_${selectedCategories.slice().sort().join(",")}`;
-        const cached = await pwaStorage.getBreakdown(cacheKey);
-        if (cached) {
-          setData(cached);
-          setLoading(false);
-          return;
+        const activePeriod = timeframe === "monthly" ? selectedMonth : selectedYear;
+        if (activePeriod) {
+          const cached = await pwaStorage.getBreakdown(timeframe, activePeriod);
+          if (cached) {
+            setData(cached);
+            setLoading(false);
+            return;
+          }
         }
       }
       setError(err.message || "Failed to load data");
     } finally {
       setLoading(false);
     }
-  }, [userId, timeframe, selectedMonth, selectedYear, selectedAccountIds, selectedCategories]);
+  }, [timeframe, selectedMonth, selectedYear, selectedAccountIds, selectedCategories]);
 
   useEffect(() => {
     fetchBreakdown();

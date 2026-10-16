@@ -202,6 +202,31 @@ export async function deleteItem(storeName: StoreName, key: IDBValidKey): Promis
 }
 
 /**
+ * Deletes items in a store whose key starts with the given prefix.
+ */
+export async function deleteByPrefix(storeName: StoreName, prefix: string): Promise<void> {
+  const allItems = await getAllItems<any>(storeName);
+  const matchingKeys: IDBValidKey[] = [];
+  for (const item of allItems) {
+    let key: string | null = null;
+    if (typeof item === "object" && item !== null) {
+      if ("key" in item && typeof item.key === "string") {
+        key = item.key;
+      } else if ("id" in item && typeof item.id === "string") {
+        key = item.id;
+      }
+    }
+    if (key && key.startsWith(prefix)) {
+      matchingKeys.push(key);
+    }
+  }
+
+  for (const key of matchingKeys) {
+    await deleteItem(storeName, key);
+  }
+}
+
+/**
  * Clears all items in an object store.
  */
 export async function clearStore(storeName: StoreName): Promise<void> {
@@ -215,3 +240,4 @@ export async function clearStore(storeName: StoreName): Promise<void> {
     request.onerror = () => reject(request.error);
   });
 }
+

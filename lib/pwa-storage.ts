@@ -6,8 +6,13 @@ import {
   getAllItems,
   putItem,
   putManyItems,
+  deleteItem,
+  deleteByPrefix,
   clearStore,
 } from "@/lib/indexed-db";
+import type { BillsCalendarData } from "@/services/bills.service";
+import type { BenefitsDashboardData } from "@/lib/benefits/types";
+import type { AccountsResponse } from "@/app-services/accounts/AccountsService";
 
 export interface PlaidStoredConfig {
   clientId: string;
@@ -17,10 +22,67 @@ export interface PlaidStoredConfig {
 }
 
 /**
- * PWA local storage manager that uses IndexedDB to store financial data
+ * PWA local storage manager that uses IndexedDB to store financial data and API responses
  * ONLY when the application is downloaded / installed on a mobile phone.
  */
 export const pwaStorage = {
+  /**
+   * Save a generic API web response in IndexedDB under STORES.KEY_VALUE.
+   */
+  async saveApiResponse<T>(endpointKey: string, data: T): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      await putItem(STORES.KEY_VALUE, {
+        key: `api:${endpointKey}`,
+        value: data,
+        updated_at: new Date().toISOString(),
+      });
+    } catch (err) {
+      console.warn(`Failed to save API response for ${endpointKey}:`, err);
+    }
+  },
+
+  /**
+   * Retrieve a generic API web response from IndexedDB.
+   */
+  async getApiResponse<T>(endpointKey: string): Promise<T | null> {
+    if (!isDownloadedOnPhone()) return null;
+    try {
+      const record = await getItem<{ key: string; value: T; updated_at?: string }>(
+        STORES.KEY_VALUE,
+        `api:${endpointKey}`
+      );
+      return record ? record.value : null;
+    } catch (err) {
+      console.warn(`Failed to get API response for ${endpointKey}:`, err);
+      return null;
+    }
+  },
+
+  /**
+   * Invalidate a single API web response by key.
+   */
+  async invalidateApiResponse(endpointKey: string): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      await deleteItem(STORES.KEY_VALUE, `api:${endpointKey}`);
+    } catch (err) {
+      console.warn(`Failed to invalidate API response for ${endpointKey}:`, err);
+    }
+  },
+
+  /**
+   * Invalidate all API web responses matching a key prefix.
+   */
+  async invalidateApiResponsesByPrefix(prefix: string): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      await deleteByPrefix(STORES.KEY_VALUE, `api:${prefix}`);
+    } catch (err) {
+      console.warn(`Failed to invalidate API responses by prefix ${prefix}:`, err);
+    }
+  },
+
   /**
    * Save accounts locally in IndexedDB.
    */
@@ -47,12 +109,129 @@ export const pwaStorage = {
   },
 
   /**
+   * Save accounts API response (accounts + links) in IndexedDB.
+   */
+  async saveAccountsResponse(data: AccountsResponse): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      await this.saveApiResponse("accounts", data);
+      if (data.accounts && data.accounts.length > 0) {
+        await this.saveAccounts(data.accounts);
+      }
+    } catch (err) {
+      console.warn("Failed to save accounts response to IndexedDB:", err);
+    }
+  },
+
+  /**
+   * Retrieve cached accounts API response.
+   */
+  async getAccountsResponse(): Promise<AccountsResponse | null> {
+    return await this.getApiResponse<AccountsResponse>("accounts");
+  },
+
+  /**
+   * Invalidate a specific account on write (e.g. rename).
+   * Breaks the cache for this specific item and any downstream cached views.
+   */
+  async invalidateAccount(accountId: string): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      await deleteItem(STORES.ACCOUNTS, accountId);
+      await this.invalidateApiResponse("accounts");
+      await this.invalidateBenefits();
+      await this.invalidateBreakdown();
+      await this.invalidateBills();
+      await this.invalidateStats();
+    } catch (err) {
+      console.warn(`Failed to invalidate account ${accountId} from IndexedDB:`, err);
+    }
+  },
+
+  /**
+   * Invalidate all cached accounts.
+   */
+  async invalidateAccounts(): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      await clearStore(STORES.ACCOUNTS);
+      await this.invalidateApiResponse("accounts");
+    } catch (err) {
+      console.warn("Failed to invalidate accounts cache:", err);
+    }
+  },
+
+  /**
+   * Save bills calendar data for a specific month (e.g. "2026-10").
+   */
+  async saveBills(month: string, data: BillsCalendarData): Promise<void> {
+    await this.saveApiResponse(`bills_${month}`, data);
+  },
+
+  /**
+   * Retrieve cached bills calendar data for a specific month.
+   */
+  async getBills(month: string): Promise<BillsCalendarData | null> {
+    return await this.getApiResponse<BillsCalendarData>(`bills_${month}`);
+  },
+
+  /**
+   * Invalidate cached bills calendar data.
+   */
+  async invalidateBills(month?: string): Promise<void> {
+    if (month) {
+      await this.invalidateApiResponse(`bills_${month}`);
+    } else {
+      await this.invalidateApiResponsesByPrefix("bills_");
+    }
+  },
+
+  /**
+   * Invalidate cache when a bill is written or modified (paid, unpaid, updated).
+   * Breaks the cache for this specific item / month.
+   */
+  async invalidateBill(billId: string, month?: string): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      if (month) {
+        await this.invalidateBills(month);
+      } else {
+        await this.invalidateBills();
+      }
+    } catch (err) {
+      console.warn(`Failed to invalidate bill cache for ${billId}:`, err);
+    }
+  },
+
+  /**
+   * Save credit card benefits dashboard data.
+   */
+  async saveBenefits(data: BenefitsDashboardData): Promise<void> {
+    await this.saveApiResponse("benefits", data);
+  },
+
+  /**
+   * Retrieve cached credit card benefits dashboard data.
+   */
+  async getBenefits(): Promise<BenefitsDashboardData | null> {
+    return await this.getApiResponse<BenefitsDashboardData>("benefits");
+  },
+
+  /**
+   * Invalidate cached benefits dashboard data.
+   */
+  async invalidateBenefits(): Promise<void> {
+    await this.invalidateApiResponse("benefits");
+  },
+
+  /**
    * Save financial stats snapshot by cache key.
    */
   async saveStats(cacheKey: string, stats: FinancialStats): Promise<void> {
     if (!isDownloadedOnPhone()) return;
     try {
       await putItem(STORES.STATS, { key: cacheKey, stats, updated_at: new Date().toISOString() });
+      await this.saveApiResponse(`stats_${cacheKey}`, stats);
     } catch (err) {
       console.warn("Failed to save stats to IndexedDB:", err);
     }
@@ -65,7 +244,8 @@ export const pwaStorage = {
     if (!isDownloadedOnPhone()) return null;
     try {
       const record = await getItem<{ key: string; stats: FinancialStats }>(STORES.STATS, cacheKey);
-      return record ? record.stats : null;
+      if (record) return record.stats;
+      return await this.getApiResponse<FinancialStats>(`stats_${cacheKey}`);
     } catch (err) {
       console.warn("Failed to get stats from IndexedDB:", err);
       return null;
@@ -73,28 +253,109 @@ export const pwaStorage = {
   },
 
   /**
-   * Save cashflow breakdown snapshot by cache key.
+   * Invalidate financial stats cache.
    */
-  async saveBreakdown(cacheKey: string, breakdown: CashflowBreakdownData): Promise<void> {
+  async invalidateStats(cacheKey?: string): Promise<void> {
     if (!isDownloadedOnPhone()) return;
     try {
-      await putItem(STORES.STATS, { key: `breakdown_${cacheKey}`, breakdown, updated_at: new Date().toISOString() });
+      if (cacheKey) {
+        await deleteItem(STORES.STATS, cacheKey);
+        await this.invalidateApiResponse(`stats_${cacheKey}`);
+      } else {
+        await clearStore(STORES.STATS);
+        await this.invalidateApiResponsesByPrefix("stats_");
+      }
+    } catch (err) {
+      console.warn("Failed to invalidate stats from IndexedDB:", err);
+    }
+  },
+
+  /**
+   * Save cashflow breakdown snapshot.
+   * Avoids caching combinatorial filter permutations, caching the full response per timeframe & period.
+   */
+  async saveBreakdown(
+    timeframeOrKey: string,
+    periodOrData: string | CashflowBreakdownData,
+    maybeData?: CashflowBreakdownData
+  ): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      if (typeof periodOrData === "string" && maybeData) {
+        const timeframe = timeframeOrKey;
+        const period = periodOrData;
+        await this.saveApiResponse(`breakdown_${timeframe}_${period}`, maybeData);
+        await putItem(STORES.STATS, {
+          key: `breakdown_${timeframe}_${period}`,
+          breakdown: maybeData,
+          updated_at: new Date().toISOString(),
+        });
+      } else {
+        const cacheKey = timeframeOrKey;
+        const data = periodOrData as CashflowBreakdownData;
+        await this.saveApiResponse(`breakdown_${cacheKey}`, data);
+        await putItem(STORES.STATS, {
+          key: `breakdown_${cacheKey}`,
+          breakdown: data,
+          updated_at: new Date().toISOString(),
+        });
+      }
     } catch (err) {
       console.warn("Failed to save breakdown to IndexedDB:", err);
     }
   },
 
   /**
-   * Retrieve cached cashflow breakdown by cache key.
+   * Retrieve cached cashflow breakdown by timeframe and period (or legacy cache key).
    */
-  async getBreakdown(cacheKey: string): Promise<CashflowBreakdownData | null> {
+  async getBreakdown(
+    timeframeOrKey: string,
+    maybePeriod?: string
+  ): Promise<CashflowBreakdownData | null> {
     if (!isDownloadedOnPhone()) return null;
     try {
-      const record = await getItem<{ key: string; breakdown: CashflowBreakdownData }>(STORES.STATS, `breakdown_${cacheKey}`);
-      return record ? record.breakdown : null;
+      if (maybePeriod) {
+        const cached = await this.getApiResponse<CashflowBreakdownData>(
+          `breakdown_${timeframeOrKey}_${maybePeriod}`
+        );
+        if (cached) return cached;
+        const record = await getItem<{ key: string; breakdown: CashflowBreakdownData }>(
+          STORES.STATS,
+          `breakdown_${timeframeOrKey}_${maybePeriod}`
+        );
+        return record ? record.breakdown : null;
+      } else {
+        const cached = await this.getApiResponse<CashflowBreakdownData>(
+          `breakdown_${timeframeOrKey}`
+        );
+        if (cached) return cached;
+        const record = await getItem<{ key: string; breakdown: CashflowBreakdownData }>(
+          STORES.STATS,
+          `breakdown_${timeframeOrKey}`
+        );
+        return record ? record.breakdown : null;
+      }
     } catch (err) {
       console.warn("Failed to get breakdown from IndexedDB:", err);
       return null;
+    }
+  },
+
+  /**
+   * Invalidate cashflow breakdown cache.
+   */
+  async invalidateBreakdown(timeframe?: string, period?: string): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      if (timeframe && period) {
+        await this.invalidateApiResponse(`breakdown_${timeframe}_${period}`);
+        await deleteItem(STORES.STATS, `breakdown_${timeframe}_${period}`);
+      } else {
+        await this.invalidateApiResponsesByPrefix("breakdown_");
+        await deleteByPrefix(STORES.STATS, "breakdown_");
+      }
+    } catch (err) {
+      console.warn("Failed to invalidate breakdown cache:", err);
     }
   },
 
@@ -303,6 +564,23 @@ export const pwaStorage = {
   },
 
   /**
+   * Invalidate all cached web API responses on client upon Plaid sync or demo seed.
+   * Clears accounts, transactions, stats, and all API responses, while preserving
+   * user auth session (auth_user) and Plaid BYOK credentials (plaid_config).
+   */
+  async invalidateAllApiCache(): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    try {
+      await clearStore(STORES.ACCOUNTS);
+      await clearStore(STORES.TRANSACTIONS);
+      await clearStore(STORES.STATS);
+      await this.invalidateApiResponsesByPrefix("");
+    } catch (err) {
+      console.warn("Failed to invalidate all API cache from IndexedDB:", err);
+    }
+  },
+
+  /**
    * Clears all local IndexedDB data for Ego PFM.
    */
   async clearAllLocalData(): Promise<void> {
@@ -317,3 +595,13 @@ export const pwaStorage = {
     }
   },
 };
+
+// Global listener to ensure any sync event invalidates client-side cached API responses
+if (typeof window !== "undefined") {
+  window.addEventListener("app:sync-complete", () => {
+    pwaStorage.invalidateAllApiCache().catch((err) => {
+      console.warn("Failed to auto-invalidate API cache on sync-complete:", err);
+    });
+  });
+}
+

@@ -35,6 +35,8 @@ import { formatWholeDollar } from "@/lib/format";
 import { getAccountDisplayName } from "@/lib/dashboard-helpers";
 import { TabHeader } from "./TabHeader";
 import { SlidingToggle } from "./SlidingToggle";
+import { isDownloadedOnPhone } from "@/lib/pwa";
+import { pwaStorage } from "@/lib/pwa-storage";
 
 interface BenefitsViewProps {
   onBackToOverview?: () => void;
@@ -133,17 +135,32 @@ export function BenefitsView({
 
   const fetchBenefits = useCallback(async (recalculate: boolean = false) => {
     try {
-      if (recalculate) setRefreshing(true);
-      else setLoading(true);
+      if (recalculate) {
+        setRefreshing(true);
+        if (isDownloadedOnPhone()) {
+          await pwaStorage.invalidateBenefits();
+        }
+      } else {
+        setLoading(true);
+      }
 
       const url = recalculate ? "/api/benefits?recalculate=true" : "/api/benefits";
       const res = await fetch(url);
       const json = await res.json();
       if (res.ok) {
         setData(json);
+        if (isDownloadedOnPhone()) {
+          await pwaStorage.saveBenefits(json);
+        }
       }
     } catch (err) {
       console.error("Failed to load benefits:", err);
+      if (isDownloadedOnPhone()) {
+        const cached = await pwaStorage.getBenefits();
+        if (cached) {
+          setData(cached);
+        }
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
