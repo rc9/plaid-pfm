@@ -9,7 +9,7 @@ import {
   CalendarDays,
 } from "lucide-react";
 import { TabHeader } from "./TabHeader";
-import { EnrichedBillItem, BillsCalendarData, BillStatus } from "@/services/bills.service";
+import { EnrichedBillItem, BillsCalendarData, BillStatus, getBillPastDueDate } from "@/services/bills.service";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
 import {
@@ -186,7 +186,7 @@ export function BillsCalendarView({
           ? {
               ...b,
               isPaid: false,
-              status: b.dueDate < todayStr ? ("overdue" as BillStatus) : ("upcoming" as BillStatus),
+              status: todayStr > getBillPastDueDate(b.dueDate) ? ("overdue" as BillStatus) : ("upcoming" as BillStatus),
               paidDate: null,
               isPaidOverridden: true,
               paidTransactionIds: [],

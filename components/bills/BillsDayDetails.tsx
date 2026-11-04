@@ -3,7 +3,7 @@
 import React from "react";
 import { CalendarDays, Check, CreditCard, AlertCircle, Sparkles, Info } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
-import { EnrichedBillItem } from "@/services/bills.service";
+import { EnrichedBillItem, getBillPastDueDate } from "@/services/bills.service";
 import { BillStatusBadge } from "./BillStatusBadge";
 
 interface BillsDayDetailsProps {
@@ -58,6 +58,14 @@ export function BillsDayDetails({
                       <BillStatusBadge bill={bill} />
                     </div>
                     <div className="text-xs text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
+                      <span>Statement Date: {bill.dueDate}</span>
+                      {!bill.isPaid && (
+                        <>
+                          <span>•</span>
+                          <span className="text-amber-300/80">Late on {getBillPastDueDate(bill.dueDate)} unless paid</span>
+                        </>
+                      )}
+                      <span>•</span>
                       <span>Category: {bill.category || "General"}</span>
                       {bill.account?.mask && <span>•••• {bill.account.mask}</span>}
                     </div>

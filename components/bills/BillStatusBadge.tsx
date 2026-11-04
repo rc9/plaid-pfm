@@ -36,7 +36,7 @@ export function BillStatusBadge({ bill, className = "" }: BillStatusBadgeProps) 
         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/25 border border-amber-500/50 text-amber-300 animate-pulse shrink-0 whitespace-nowrap ${className}`}
       >
         <Clock className="w-3 h-3" />
-        Due Today
+        Late tomorrow
       </span>
     );
   }
@@ -46,7 +46,7 @@ export function BillStatusBadge({ bill, className = "" }: BillStatusBadgeProps) 
         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 border border-amber-500/35 text-amber-300 shrink-0 whitespace-nowrap ${className}`}
       >
         <Clock className="w-3 h-3" />
-        Due in {bill.daysRemaining}d
+        Late in {bill.daysRemaining}d
       </span>
     );
   }
@@ -55,7 +55,7 @@ export function BillStatusBadge({ bill, className = "" }: BillStatusBadgeProps) 
       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/15 border border-sky-500/30 text-sky-300 shrink-0 whitespace-nowrap ${className}`}
     >
       <Clock className="w-3 h-3" />
-      Due in {bill.daysRemaining}d
+      Late in {bill.daysRemaining}d
     </span>
   );
 }

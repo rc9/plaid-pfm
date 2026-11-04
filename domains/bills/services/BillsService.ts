@@ -82,6 +82,15 @@ export function deriveMinimumPayment(type: string, balance: number): number {
   return Math.min(balance, Math.max(25, Math.round(balance * 0.02 * 100) / 100));
 }
 
+/**
+ * Returns the date 30 days after the statement date, which is when the bill becomes past due / overdue.
+ */
+export function getBillPastDueDate(statementDateStr: string): string {
+  const d = new Date(`${statementDateStr}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 30);
+  return d.toISOString().slice(0, 10);
+}
+
 export const CC_PAYMENT_KEYWORDS =
   /\b(?:autopay|auto-pay|automatic\s+payment|payment\s*-\s*thank(?:\s*you)?|payment\s+thank\s+you|thank\s+you\s+for\s+your\s+payment|credit\s*card\s+(?:epay|payment|autopay)|card\s+payment|epay(?:\s+to|\s+payment)?|e-payment|online\s+payment\s*-\s*thank|mobile\s+payment\s*-\s*thank|payment\s+received\s*-\s*thank|payment\s+received|bill\s+payment|loan\s+payment)\b/i;
 
@@ -159,13 +168,16 @@ export function isPaymentTransaction(
 }
 
 /**
- * Evaluates transactions for a bill's account within the billing cycle window (35 days before due date to 7 days after)
+ * Evaluates transactions for a bill's account within the 30-day window following the statement date
  * to guess if a payment was made on that account. Returns null if the bill was manually overridden by user.
+ * A payment transaction can only apply to a statement preceding the statement being issued, and each payment
+ * transaction can be applied to only one bill.
  */
 export function guessBillPayment(
   bill: Bill,
   account: Account | null,
-  transactions: Transaction[]
+  transactions: Transaction[],
+  usedPaymentTxIds?: Set<string>
 ): GuessedPaymentResult | null {
   // If user explicitly overrode the bill's paid status, respect manual setting
   if (bill.isPaidOverridden) {
@@ -182,16 +194,6 @@ export function guessBillPayment(
     };
   }
 
-  // If statement balance is zero or credit, mark as paid
-  if (bill.statementAmount <= 0) {
-    return {
-      isPaid: true,
-      paidDate: bill.dueDate,
-      isGuessedPaid: false,
-      paidTransactionIds: bill.paidTransactionIds || [],
-    };
-  }
-
   // Only check transactions when an account is linked to the bill
   if (!bill.accountId || !transactions || transactions.length === 0) {
     return {
@@ -202,17 +204,18 @@ export function guessBillPayment(
     };
   }
 
-  // Compute billing cycle window: 35 days prior to due date through 7 days after
-  const dueDateTime = new Date(`${bill.dueDate}T12:00:00Z`).getTime();
-  const windowStartTime = dueDateTime - 35 * 24 * 60 * 60 * 1000;
-  const windowEndTime = dueDateTime + 7 * 24 * 60 * 60 * 1000;
+  // A payment transaction can only apply to a statement preceding the statement being issued.
+  // Therefore, payments must occur on or after the statement date, up to 30 days after (before the next statement).
+  const windowStartStr = bill.dueDate;
+  const windowEndStr = getBillPastDueDate(bill.dueDate);
 
-  const windowStartStr = new Date(windowStartTime).toISOString().slice(0, 10);
-  const windowEndStr = new Date(windowEndTime).toISOString().slice(0, 10);
-
-  // Strictly filter transactions belonging to this bill's account within the billing window
+  // Strictly filter transactions belonging to this bill's account within the 30-day billing window
+  // and ensure each payment transaction can only be applied to one bill
   const matchingTxs = transactions.filter((tx) => {
     if (tx.account_id && tx.account_id !== bill.accountId) {
+      return false;
+    }
+    if (usedPaymentTxIds && usedPaymentTxIds.has(tx.id)) {
       return false;
     }
     if (!tx.date || tx.date < windowStartStr || tx.date > windowEndStr) {
@@ -225,6 +228,12 @@ export function guessBillPayment(
     // Sort descending by date to pick the latest payment date
     matchingTxs.sort((a, b) => b.date.localeCompare(a.date));
     const bestMatch = matchingTxs[0];
+
+    // Mark matched transaction ID as used so it cannot be claimed by another bill
+    if (usedPaymentTxIds) {
+      usedPaymentTxIds.add(bestMatch.id);
+    }
+
     return {
       isPaid: true,
       paidDate: bestMatch.date,
@@ -311,8 +320,8 @@ export class BillsService {
           statementAmount,
           minimumAmountDue: minDue,
           dueDate,
-          isPaid: statementAmount <= 0,
-          paidDate: statementAmount <= 0 ? dueDate : null,
+          isPaid: false,
+          paidDate: null,
           isPaidOverridden: false,
           autoPayEnabled: false,
           category: acc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
@@ -336,12 +345,11 @@ export class BillsService {
     }
 
     const monthStart = `${targetMonth}-01`;
-    const mStartTime = new Date(`${monthStart}T12:00:00Z`).getTime();
-    const queryStartDate = new Date(mStartTime - 35 * 24 * 60 * 60 * 1000)
-      .toISOString()
-      .slice(0, 10);
-    const mEndTime = new Date(yearNum, monthNum, 7).getTime();
-    const queryEndDate = new Date(mEndTime).toISOString().slice(0, 10);
+    const queryStartDate = monthStart;
+    // Query 35 days past the end of targetMonth to capture payments within 30 days of late-month statements
+    const endOfTargetMonthTime = new Date(yearNum, monthNum, 0).getTime();
+    const queryEndTime = endOfTargetMonthTime + 35 * 24 * 60 * 60 * 1000;
+    const queryEndDate = new Date(queryEndTime).toISOString().slice(0, 10);
 
     const accountTransactionsMap = new Map<string, Transaction[]>();
     if (this.db.getTransactionsForAccount && accountIdsToFetch.size > 0) {
@@ -365,7 +373,23 @@ export class BillsService {
     // 5. Enrich bills with status, daysRemaining, auto-guessed payment, and account metadata
     const enrichedBills: EnrichedBillItem[] = [];
 
-    for (const bill of mergedBillsMap.values()) {
+    // Initialize set of used payment transaction IDs to guarantee each transaction is applied to only one bill
+    const usedPaymentTxIds = new Set<string>();
+    for (const b of mergedBillsMap.values()) {
+      if (b.isPaid && b.paidTransactionIds && b.paidTransactionIds.length > 0) {
+        for (const txId of b.paidTransactionIds) {
+          usedPaymentTxIds.add(txId);
+        }
+      }
+    }
+
+    // Sort bills by statement date (dueDate) ascending so older statements match payments first
+    const sortedBills = Array.from(mergedBillsMap.values()).sort((a, b) => {
+      if (a.dueDate !== b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+      return a.name.localeCompare(b.name);
+    });
+
+    for (const bill of sortedBills) {
       const acc = bill.accountId ? accountMap.get(bill.accountId) : null;
       const effectiveBill: Bill = { ...bill };
       let isGuessedPaid = false;
@@ -375,7 +399,7 @@ export class BillsService {
       // Guess paid status from transactions if unpaid and not overridden
       if (!effectiveBill.isPaid && !effectiveBill.isPaidOverridden && effectiveBill.accountId) {
         const txs = accountTransactionsMap.get(effectiveBill.accountId) || [];
-        const guess = guessBillPayment(effectiveBill, acc || null, txs);
+        const guess = guessBillPayment(effectiveBill, acc || null, txs, usedPaymentTxIds);
         if (guess && guess.isPaid) {
           effectiveBill.isPaid = true;
           effectiveBill.paidDate = guess.paidDate;
@@ -402,18 +426,19 @@ export class BillsService {
         }
       }
 
-      // Calculate days remaining
-      const dueTime = new Date(`${effectiveBill.dueDate}T23:59:59Z`).getTime();
+      // Calculate days until late (not past due until 30 days after statement date)
+      const pastDueDate = getBillPastDueDate(effectiveBill.dueDate);
+      const pastDueTime = new Date(`${pastDueDate}T23:59:59Z`).getTime();
       const nowTime = new Date(`${todayStr}T00:00:00Z`).getTime();
-      const diffMs = dueTime - nowTime;
+      const diffMs = pastDueTime - nowTime;
       const daysRemaining = Math.ceil(diffMs / (1000 * 60 * 60 * 24)) - 1;
 
       let status: BillStatus;
       if (effectiveBill.isPaid) {
         status = "paid";
-      } else if (effectiveBill.dueDate < todayStr) {
+      } else if (todayStr > pastDueDate) {
         status = "overdue";
-      } else if (effectiveBill.dueDate === todayStr) {
+      } else if (todayStr === pastDueDate) {
         status = "due_today";
       } else if (daysRemaining <= 3 && daysRemaining >= 0) {
         status = "due_soon";
@@ -739,14 +764,15 @@ export class BillsService {
           if (isPaid) {
             bill.status = "paid";
           } else {
-            const dueTime = new Date(`${bill.dueDate}T23:59:59Z`).getTime();
-            const diffMs = dueTime - nowTime;
+            const pastDueDate = getBillPastDueDate(bill.dueDate);
+            const pastDueTime = new Date(`${pastDueDate}T23:59:59Z`).getTime();
+            const diffMs = pastDueTime - nowTime;
             const daysRemaining = Math.ceil(diffMs / (1000 * 60 * 60 * 24)) - 1;
             bill.daysRemaining = daysRemaining;
 
-            if (bill.dueDate < todayStr) {
+            if (todayStr > pastDueDate) {
               bill.status = "overdue";
-            } else if (bill.dueDate === todayStr) {
+            } else if (todayStr === pastDueDate) {
               bill.status = "due_today";
             } else if (daysRemaining <= 3 && daysRemaining >= 0) {
               bill.status = "due_soon";
