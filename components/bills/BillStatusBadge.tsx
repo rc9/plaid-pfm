@@ -2,14 +2,17 @@
 
 import React from "react";
 import { Check, AlertCircle, Clock } from "lucide-react";
-import { EnrichedBillItem } from "@/services/bills.service";
+import { EnrichedBillItem, isLoanBill } from "@/services/bills.service";
 
 interface BillStatusBadgeProps {
-  bill: Pick<EnrichedBillItem, "isPaid" | "status" | "daysRemaining">;
+  bill: Pick<EnrichedBillItem, "isPaid" | "status" | "daysRemaining"> &
+    Partial<Pick<EnrichedBillItem, "category" | "name" | "account">>;
   className?: string;
 }
 
 export function BillStatusBadge({ bill, className = "" }: BillStatusBadgeProps) {
+  const isLoan = isLoanBill(bill, bill.account);
+
   if (bill.isPaid) {
     return (
       <span
@@ -36,7 +39,7 @@ export function BillStatusBadge({ bill, className = "" }: BillStatusBadgeProps) 
         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/25 border border-amber-500/50 text-amber-300 animate-pulse shrink-0 whitespace-nowrap ${className}`}
       >
         <Clock className="w-3 h-3" />
-        Late tomorrow
+        {isLoan ? "Due today" : "Late tomorrow"}
       </span>
     );
   }
@@ -46,7 +49,11 @@ export function BillStatusBadge({ bill, className = "" }: BillStatusBadgeProps) 
         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 border border-amber-500/35 text-amber-300 shrink-0 whitespace-nowrap ${className}`}
       >
         <Clock className="w-3 h-3" />
-        Late in {bill.daysRemaining}d
+        {isLoan
+          ? bill.daysRemaining === 1
+            ? "Due tomorrow"
+            : `Due in ${bill.daysRemaining}d`
+          : `Late in ${bill.daysRemaining}d`}
       </span>
     );
   }
@@ -55,7 +62,7 @@ export function BillStatusBadge({ bill, className = "" }: BillStatusBadgeProps) 
       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/15 border border-sky-500/30 text-sky-300 shrink-0 whitespace-nowrap ${className}`}
     >
       <Clock className="w-3 h-3" />
-      Late in {bill.daysRemaining}d
+      {isLoan ? `Due in ${bill.daysRemaining}d` : `Late in ${bill.daysRemaining}d`}
     </span>
   );
 }

@@ -3,7 +3,7 @@
 import React from "react";
 import { Check } from "lucide-react";
 import { formatCurrency, formatWholeDollar } from "@/lib/format";
-import { EnrichedBillItem } from "@/services/bills.service";
+import { EnrichedBillItem, isLoanBill } from "@/services/bills.service";
 import { getBillDotColorClass } from "./BillStatusBadge";
 
 export interface CalendarDayItem {
@@ -129,7 +129,13 @@ export function BillsCalendarGrid({
                         : "bg-sky-500/15 border-sky-500/30 text-sky-200"
                     }`}
                     title={`${bill.name}: ${formatCurrency(bill.statementAmount, { decimals: 2 })} • ${
-                      bill.isPaid ? "Paid" : `Late in ${bill.daysRemaining}d unless paid`
+                      bill.isPaid
+                        ? "Paid"
+                        : isLoanBill(bill, bill.account)
+                        ? bill.status === "overdue"
+                          ? "Past due"
+                          : `Due in ${bill.daysRemaining}d`
+                        : `Late in ${bill.daysRemaining}d unless paid`
                     }`}
                   >
                     <span className="truncate mr-1 flex items-center gap-1">

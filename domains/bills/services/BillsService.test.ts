@@ -8,6 +8,7 @@ import {
   deriveMinimumPayment,
   guessBillPayment,
   isPaymentTransaction,
+  isLoanBill,
 } from "./BillsService";
 import {
   DatabaseAdapter,
@@ -214,34 +215,33 @@ test("BillsService - getBillsCalendar", async (t) => {
     assert.ok(mortgageBill);
     assert.equal(mortgageBill.dueDate, "2026-10-01");
     assert.equal(mortgageBill.statementAmount, 2450.0);
-    // Bills are not considered past due until 30 days after statement date (2026-10-01 + 30d = 2026-10-31)
-    // On 2026-10-15, it is upcoming (becoming late on Oct 31 unless paid), not overdue
-    assert.equal(mortgageBill.status, "upcoming");
-    assert.equal(mortgageBill.daysRemaining, 16);
+    // Loan bills are due on their due date (2026-10-01). On 2026-10-15, an unpaid mortgage is overdue!
+    assert.equal(mortgageBill.status, "overdue");
 
     const sapphireBill = result.bills.find((b) => b.accountId === "acc_sapphire");
     assert.ok(sapphireBill);
     assert.equal(sapphireBill.dueDate, "2026-10-18");
     assert.equal(sapphireBill.statementAmount, 1450.75);
-    // 2026-10-18 + 30d = 2026-11-17. On 2026-10-15, it is upcoming
+    // Credit card statements have a 30-day window after statement date (2026-10-18 + 30d = 2026-11-17).
+    // On 2026-10-15, it is upcoming.
     assert.equal(sapphireBill.status, "upcoming");
 
     // Summary calculations
     assert.equal(result.summary.totalStatementDue, 3900.75);
-    assert.equal(result.summary.overdueCount, 0);
+    assert.equal(result.summary.overdueCount, 1);
     assert.equal(result.summary.dueSoonCount, 0);
-    assert.equal(result.summary.upcomingCount, 2);
+    assert.equal(result.summary.upcomingCount, 1);
     assert.equal(result.summary.paidCount, 0);
     assert.equal(result.summary.nextBillDue?.id, mortgageBill.id); // Earliest unpaid bill
     assert.equal(result.notificationSettings.enabled, true);
     assert.equal(result.notificationSettings.leadDays, 3);
 
-    // Verify overdue status triggers on day 31 (e.g. 2026-11-05 > 2026-10-31)
+    // Verify credit card overdue status triggers 30 days after statement date (e.g. 2026-11-20 > 2026-11-17)
     screenCache.clear();
-    const lateResult = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-11-05T12:00:00Z"));
-    const lateMortgage = lateResult.bills.find((b) => b.accountId === "acc_mortgage");
-    assert.equal(lateMortgage?.status, "overdue");
-    assert.equal(lateResult.summary.overdueCount, 1);
+    const lateResult = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-11-20T12:00:00Z"));
+    const lateSapphire = lateResult.bills.find((b) => b.accountId === "acc_sapphire");
+    assert.equal(lateSapphire?.status, "overdue");
+    assert.equal(lateResult.summary.overdueCount, 2); // Both mortgage and sapphire are now overdue
   });
 
   await t.test("merges stored custom bills and avoids duplicate account bills", async () => {
@@ -741,6 +741,106 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
 
     const result = guessBillPayment(overriddenBill, creditAccount, [tx]);
     assert.equal(result, null);
+  });
+
+  await t.test("isLoanBill correctly classifies loans vs credit cards", () => {
+    assert.equal(isLoanBill({ name: "Home Mortgage", category: "Loans & Mortgages" }, { type: "loan", subtype: "mortgage" }), true);
+    assert.equal(isLoanBill({ name: "Tesla Loan", category: "Loans & Mortgages" }, null), true);
+    assert.equal(isLoanBill({ name: "Nelnet Student Loan", category: null }, null), true);
+    assert.equal(isLoanBill({ name: "Chase Sapphire", category: "Credit Cards" }, { type: "credit", subtype: "credit card" }), false);
+    assert.equal(isLoanBill({ name: "Amex Gold", category: null }, { type: "credit", subtype: "credit card" }), false);
+  });
+
+  await t.test("loans affiliate payment with current month's bill (unlike CCs with next month)", () => {
+    const loanAccount: Account = {
+      id: "acc_auto_loan",
+      user_id: "user_123",
+      item_id: "item_auto",
+      name: "Tesla Auto Loan",
+      official_name: "Tesla Finance",
+      mask: "4321",
+      type: "loan",
+      subtype: "auto",
+      current_balance: 450,
+      available_balance: null,
+      limit_amount: null,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    };
+
+    const loanBill: Bill = {
+      id: "bill_loan_oct",
+      userId: "user_123",
+      accountId: "acc_auto_loan",
+      name: "Tesla Auto Loan",
+      statementAmount: 450,
+      minimumAmountDue: 450,
+      dueDate: "2026-10-12",
+      isPaid: false,
+      paidDate: null,
+      isPaidOverridden: false,
+      paidTransactionIds: [],
+      autoPayEnabled: true,
+      category: "Loans & Mortgages",
+      notes: null,
+      createdAt: "2026-10-01T00:00:00Z",
+      updatedAt: "2026-10-01T00:00:00Z",
+    };
+
+    // Case 1: Payment made on 2026-10-05 (before due date 2026-10-12, but in current month)
+    // For a loan, this SHOULD match because it's affiliated with October's bill!
+    const midMonthTx: Transaction = {
+      id: "tx_loan_oct5",
+      account_id: "acc_auto_loan",
+      amount: -450,
+      date: "2026-10-05",
+      authorized_date: null,
+      name: "TESLA FINANCE AUTOPAY",
+      merchant_name: "Tesla Finance",
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_AUTO_LOAN_PAYMENTS",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-05T00:00:00Z",
+      updated_at: "2026-10-05T00:00:00Z",
+    };
+
+    const resultOct5 = guessBillPayment(loanBill, loanAccount, [midMonthTx]);
+    assert.ok(resultOct5);
+    assert.equal(resultOct5.isPaid, true);
+    assert.equal(resultOct5.paidDate, "2026-10-05");
+    assert.equal(resultOct5.transaction?.id, "tx_loan_oct5");
+
+    // Case 2: Early payment for a 1st-of-the-month loan made 2 days prior (e.g. 2026-09-29 for Oct 1 mortgage)
+    const mortgageBill: Bill = {
+      ...loanBill,
+      id: "bill_mortgage_oct",
+      dueDate: "2026-10-01",
+    };
+    const earlyTx: Transaction = {
+      ...midMonthTx,
+      id: "tx_early_sep29",
+      date: "2026-09-29",
+    };
+    const resultEarly = guessBillPayment(mortgageBill, loanAccount, [earlyTx]);
+    assert.ok(resultEarly);
+    assert.equal(resultEarly.isPaid, true);
+    assert.equal(resultEarly.paidDate, "2026-09-29");
+
+    // Case 3: Payment made in the next month (2026-11-05) is NOT matched to October's loan bill
+    // (In contrast to CCs, where November payment matches October statement)
+    const nextMonthTx: Transaction = {
+      ...midMonthTx,
+      id: "tx_next_month_nov5",
+      date: "2026-11-05",
+    };
+    const resultNextMonth = guessBillPayment(loanBill, loanAccount, [nextMonthTx]);
+    assert.ok(resultNextMonth);
+    assert.equal(resultNextMonth.isPaid, false); // Next month's payment is for November's bill, not October!
   });
 });
 

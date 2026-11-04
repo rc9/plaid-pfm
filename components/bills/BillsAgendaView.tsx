@@ -3,7 +3,7 @@
 import React from "react";
 import { Check, CreditCard, AlertCircle, Sparkles } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
-import { EnrichedBillItem, getBillPastDueDate } from "@/services/bills.service";
+import { EnrichedBillItem, getBillPastDueDate, isLoanBill } from "@/services/bills.service";
 import { BillStatusBadge } from "./BillStatusBadge";
 
 interface BillsAgendaViewProps {
@@ -80,23 +80,34 @@ export function BillsAgendaView({
                       </span>
                       <BillStatusBadge bill={bill} />
                     </div>
-                    <div className="text-xs text-slate-400 mt-0.5 flex items-center gap-2 flex-wrap">
-                      <span>Statement: {bill.dueDate}</span>
-                      {!bill.isPaid && (
-                        <>
+                    {(() => {
+                      const isLoan = isLoanBill(bill, bill.account);
+                      return (
+                        <div className="text-xs text-slate-400 mt-0.5 flex items-center gap-2 flex-wrap">
+                          <span>{isLoan ? "Due" : "Statement"}: {bill.dueDate}</span>
+                          {!bill.isPaid && (
+                            <>
+                              <span>•</span>
+                              {isLoan ? (
+                                <span className={bill.status === "overdue" ? "text-rose-400 font-medium" : "text-amber-300/80"}>
+                                  {bill.status === "overdue" ? "Past due" : `Due on ${bill.dueDate}`}
+                                </span>
+                              ) : (
+                                <span className="text-amber-300/80">Late on {getBillPastDueDate(bill.dueDate)} unless paid</span>
+                              )}
+                            </>
+                          )}
                           <span>•</span>
-                          <span className="text-amber-300/80">Late on {getBillPastDueDate(bill.dueDate)} unless paid</span>
-                        </>
-                      )}
-                      <span>•</span>
-                      <span>{bill.category || "Credit Cards"}</span>
-                      {bill.account?.mask && (
-                        <>
-                          <span>•</span>
-                          <span>•••• {bill.account.mask}</span>
-                        </>
-                      )}
-                    </div>
+                          <span>{bill.category || (isLoan ? "Loans & Mortgages" : "Credit Cards")}</span>
+                          {bill.account?.mask && (
+                            <>
+                              <span>•</span>
+                              <span>•••• {bill.account.mask}</span>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Paid Transaction Indicators & Nullable Signal */}
                     {bill.isPaid && (

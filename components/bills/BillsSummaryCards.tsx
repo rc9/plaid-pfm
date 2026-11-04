@@ -3,7 +3,7 @@
 import React from "react";
 import { DollarSign, Clock, Sparkles, CheckCircle2 } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
-import { BillsCalendarData } from "@/services/bills.service";
+import { BillsCalendarData, isLoanBill } from "@/services/bills.service";
 import { BillStatusBadge } from "./BillStatusBadge";
 
 interface BillsSummaryCardsProps {
@@ -52,7 +52,7 @@ export function BillsSummaryCards({ data }: BillsSummaryCardsProps) {
                 )}
               </div>
               <p className="text-xs text-slate-400 mt-1">
-                Statement: {data.summary.nextBillDue.dueDate} · Min:{" "}
+                {isLoanBill(data.summary.nextBillDue, data.summary.nextBillDue.account) ? "Due" : "Statement"}: {data.summary.nextBillDue.dueDate} · Min:{" "}
                 {formatCurrency(data.summary.nextBillDue.minimumAmountDue || 0, { decimals: 2 })}
               </p>
             </div>

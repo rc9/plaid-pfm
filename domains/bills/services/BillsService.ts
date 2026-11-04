@@ -91,8 +91,32 @@ export function getBillPastDueDate(statementDateStr: string): string {
   return d.toISOString().slice(0, 10);
 }
 
+/**
+ * Determines whether a bill represents an installment loan or mortgage, as opposed to a revolving credit card.
+ */
+export function isLoanBill(
+  bill?: { category?: string | null; name?: string | null } | null,
+  account?: { type?: string | null; subtype?: string | null } | null
+): boolean {
+  if (!bill && !account) return false;
+  const accType = (account?.type || "").toLowerCase();
+  const billCategory = (bill?.category || "").toLowerCase();
+  if (accType === "credit" || billCategory === "credit cards") return false;
+  if (accType === "loan" || billCategory === "loans & mortgages") return true;
+
+  const nameLower = `${bill?.name || ""} ${account?.subtype || ""}`.toLowerCase();
+  return (
+    nameLower.includes("mortgage") ||
+    nameLower.includes("loan") ||
+    nameLower.includes("nelnet") ||
+    nameLower.includes("student") ||
+    nameLower.includes("auto loan") ||
+    nameLower.includes("car payment")
+  );
+}
+
 export const CC_PAYMENT_KEYWORDS =
-  /\b(?:autopay|auto-pay|automatic\s+payment|payment\s*-\s*thank(?:\s*you)?|payment\s+thank\s+you|thank\s+you\s+for\s+your\s+payment|credit\s*card\s+(?:epay|payment|autopay)|card\s+payment|epay(?:\s+to|\s+payment)?|e-payment|online\s+payment\s*-\s*thank|mobile\s+payment\s*-\s*thank|payment\s+received\s*-\s*thank|payment\s+received|bill\s+payment|loan\s+payment)\b/i;
+  /\b(?:autopay|auto-pay|automatic\s+payment|payment\s*-\s*thank(?:\s*you)?|payment\s+thank\s+you|thank\s+you\s+for\s+your\s+payment|credit\s*card\s+(?:epay|payment|autopay)|card\s+payment|epay(?:\s+to|\s+payment)?|e-payment|online\s+payment\s*-\s*thank|mobile\s+payment\s*-\s*thank|payment\s+received\s*-\s*thank|payment\s+received|bill\s+payment|loan\s+payment|mortgage\s+payment|monthly\s+payment|installment\s+payment)\b/i;
 
 export interface GuessedPaymentResult {
   isPaid: boolean;
@@ -123,7 +147,10 @@ export function isPaymentTransaction(
   const accType = (account?.type || "").toLowerCase();
 
   // Only payments made on credit card or loan accounts
-  if (accType !== "credit" && accType !== "loan") {
+  if (accType && accType !== "credit" && accType !== "loan") {
+    return false;
+  }
+  if (!accType && !isLoanBill(bill, account) && (bill.category || "").toLowerCase() !== "credit cards") {
     return false;
   }
 
@@ -204,12 +231,35 @@ export function guessBillPayment(
     };
   }
 
-  // A payment transaction can only apply to a statement preceding the statement being issued.
-  // Therefore, payments must occur on or after the statement date, up to 30 days after (before the next statement).
-  const windowStartStr = bill.dueDate;
-  const windowEndStr = getBillPastDueDate(bill.dueDate);
+  const isLoan = isLoanBill(bill, account);
 
-  // Strictly filter transactions belonging to this bill's account within the 30-day billing window
+  let windowStartStr: string;
+  let windowEndStr: string;
+
+  if (isLoan) {
+    // For loans, a payment made is affiliated with the current month's bill.
+    // Unlike credit cards (where a statement indicates the amount due for the next month),
+    // loans do not have a statement lag; payments in the month pay that month's bill.
+    // We allow payments within the calendar month of the bill, as well as early payments
+    // made up to 6 days prior to the 1st (e.g. Sept 25-30 for an Oct 1 mortgage payment).
+    const billMonth = bill.dueDate.slice(0, 7);
+    const [yStr, mStr] = billMonth.split("-");
+    const yNum = parseInt(yStr, 10);
+    const mNum = parseInt(mStr, 10);
+    const daysInBillMonth = new Date(yNum, mNum, 0).getDate();
+
+    const earlyDate = new Date(Date.UTC(yNum, mNum - 1, 1));
+    earlyDate.setUTCDate(earlyDate.getUTCDate() - 6);
+    windowStartStr = earlyDate.toISOString().slice(0, 10);
+    windowEndStr = `${billMonth}-${String(daysInBillMonth).padStart(2, "0")}`;
+  } else {
+    // For credit cards, a statement indicates the amount due for the next month.
+    // Payments occur on or after the statement closing date, up to 30 days later (past due date).
+    windowStartStr = bill.dueDate;
+    windowEndStr = getBillPastDueDate(bill.dueDate);
+  }
+
+  // Strictly filter transactions belonging to this bill's account within the window
   // and ensure each payment transaction can only be applied to one bill
   const matchingTxs = transactions.filter((tx) => {
     if (tx.account_id && tx.account_id !== bill.accountId) {
@@ -229,9 +279,11 @@ export function guessBillPayment(
     matchingTxs.sort((a, b) => b.date.localeCompare(a.date));
     const bestMatch = matchingTxs[0];
 
-    // Mark matched transaction ID as used so it cannot be claimed by another bill
+    // Mark matched transaction IDs as used so they cannot be claimed by another bill
     if (usedPaymentTxIds) {
-      usedPaymentTxIds.add(bestMatch.id);
+      for (const t of matchingTxs) {
+        usedPaymentTxIds.add(t.id);
+      }
     }
 
     return {
@@ -344,9 +396,11 @@ export class BillsService {
       }
     }
 
-    const monthStart = `${targetMonth}-01`;
-    const queryStartDate = monthStart;
-    // Query 35 days past the end of targetMonth to capture payments within 30 days of late-month statements
+    // Query from 7 days prior to targetMonth to capture early loan payments,
+    // and up to 35 days past end of targetMonth for credit card statement payment windows
+    const startOfTargetMonthTime = new Date(Date.UTC(yearNum, monthNum - 1, 1)).getTime();
+    const queryStartTime = startOfTargetMonthTime - 7 * 24 * 60 * 60 * 1000;
+    const queryStartDate = new Date(queryStartTime).toISOString().slice(0, 10);
     const endOfTargetMonthTime = new Date(yearNum, monthNum, 0).getTime();
     const queryEndTime = endOfTargetMonthTime + 35 * 24 * 60 * 60 * 1000;
     const queryEndDate = new Date(queryEndTime).toISOString().slice(0, 10);
@@ -426,8 +480,11 @@ export class BillsService {
         }
       }
 
-      // Calculate days until late (not past due until 30 days after statement date)
-      const pastDueDate = getBillPastDueDate(effectiveBill.dueDate);
+      // Calculate days until due or late:
+      // For loans: dueDate is the actual due date in the current month.
+      // For credit cards: dueDate is the statement date; bill is not past due until 30 days later.
+      const isLoan = isLoanBill(effectiveBill, acc);
+      const pastDueDate = isLoan ? effectiveBill.dueDate : getBillPastDueDate(effectiveBill.dueDate);
       const pastDueTime = new Date(`${pastDueDate}T23:59:59Z`).getTime();
       const nowTime = new Date(`${todayStr}T00:00:00Z`).getTime();
       const diffMs = pastDueTime - nowTime;
@@ -764,7 +821,8 @@ export class BillsService {
           if (isPaid) {
             bill.status = "paid";
           } else {
-            const pastDueDate = getBillPastDueDate(bill.dueDate);
+            const isLoan = isLoanBill(bill, null);
+            const pastDueDate = isLoan ? bill.dueDate : getBillPastDueDate(bill.dueDate);
             const pastDueTime = new Date(`${pastDueDate}T23:59:59Z`).getTime();
             const diffMs = pastDueTime - nowTime;
             const daysRemaining = Math.ceil(diffMs / (1000 * 60 * 60 * 24)) - 1;
