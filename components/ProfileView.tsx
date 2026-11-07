@@ -265,7 +265,7 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
             <div className="flex items-center gap-2">
               <Fingerprint className="w-4 h-4 text-cyan-400" />
               <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-                Biometric Passkeys (Face ID / Touch ID)
+                Biometric Passkeys
               </h3>
             </div>
             {isPasskeySupported && (
@@ -348,7 +348,7 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
           <div className="flex items-center gap-2">
             <Building className="w-4 h-4 text-cyan-400" />
             <h2 className="text-sm font-bold text-white uppercase tracking-wider">
-              Bank Connections (Plaid)
+              Bank Connections
             </h2>
           </div>
           <span

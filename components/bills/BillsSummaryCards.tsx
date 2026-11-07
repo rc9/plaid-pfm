@@ -3,7 +3,7 @@
 import React from "react";
 import { DollarSign, Clock, Sparkles, CheckCircle2 } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
-import { BillsCalendarData } from "@/services/bills.service";
+import { BillsCalendarData, isLoanBill } from "@/services/bills.service";
 import { BillStatusBadge } from "./BillStatusBadge";
 
 interface BillsSummaryCardsProps {
@@ -52,7 +52,7 @@ export function BillsSummaryCards({ data }: BillsSummaryCardsProps) {
                 )}
               </div>
               <p className="text-xs text-slate-400 mt-1">
-                Due {data.summary.nextBillDue.dueDate} · Min:{" "}
+                {isLoanBill(data.summary.nextBillDue, data.summary.nextBillDue.account) ? "Due" : "Statement"}: {data.summary.nextBillDue.dueDate} · Min:{" "}
                 {formatCurrency(data.summary.nextBillDue.minimumAmountDue || 0, { decimals: 2 })}
               </p>
             </div>
@@ -88,8 +88,8 @@ export function BillsSummaryCards({ data }: BillsSummaryCardsProps) {
             <span>Due Soon</span>
             <span className="font-bold">{data?.summary.dueSoonCount ?? 0}</span>
           </div>
-          <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-xs">
-            <span>Upcoming</span>
+          <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-xs" title="Unpaid statements becoming late unless paid">
+            <span>Becoming Late</span>
             <span className="font-bold">{data?.summary.upcomingCount ?? 0}</span>
           </div>
           <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs">

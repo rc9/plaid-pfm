@@ -3,7 +3,7 @@
 import React from "react";
 import { Check } from "lucide-react";
 import { formatCurrency, formatWholeDollar } from "@/lib/format";
-import { EnrichedBillItem } from "@/services/bills.service";
+import { EnrichedBillItem, isLoanBill } from "@/services/bills.service";
 import { getBillDotColorClass } from "./BillStatusBadge";
 
 export interface CalendarDayItem {
@@ -71,10 +71,10 @@ export function BillsCalendarGrid({
                 {hasBills && (
                   <div className="hidden sm:flex items-center gap-1">
                     {hasOverdue && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shadow-sm shadow-rose-500" title="Overdue bill" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shadow-sm shadow-rose-500" title="Past due bill" />
                     )}
                     {hasDueSoon && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-sm shadow-amber-400" title="Due soon" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-sm shadow-amber-400" title="Becoming late soon" />
                     )}
                     {hasPaid && (
                       <span
@@ -85,7 +85,7 @@ export function BillsCalendarGrid({
                       </span>
                     )}
                     {hasUpcoming && !hasOverdue && !hasDueSoon && !hasPaid && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-sm shadow-sky-400" title="Upcoming bill" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-sm shadow-sky-400" title="Statement issued (becoming late unless paid)" />
                     )}
                   </div>
                 )}
@@ -128,7 +128,15 @@ export function BillsCalendarGrid({
                         ? "bg-amber-500/20 border-amber-500/40 text-amber-200"
                         : "bg-sky-500/15 border-sky-500/30 text-sky-200"
                     }`}
-                    title={`${bill.name}: ${formatCurrency(bill.statementAmount, { decimals: 2 })}`}
+                    title={`${bill.name}: ${formatCurrency(bill.statementAmount, { decimals: 2 })} • ${
+                      bill.isPaid
+                        ? "Paid"
+                        : isLoanBill(bill, bill.account)
+                        ? bill.status === "overdue"
+                          ? "Past due"
+                          : `Due in ${bill.daysRemaining}d`
+                        : `Late in ${bill.daysRemaining}d unless paid`
+                    }`}
                   >
                     <span className="truncate mr-1 flex items-center gap-1">
                       {bill.isPaid && <Check className="w-2.5 h-2.5 text-emerald-400 shrink-0 stroke-[2.5]" />}

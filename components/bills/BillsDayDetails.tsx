@@ -3,7 +3,7 @@
 import React from "react";
 import { CalendarDays, Check, CreditCard, AlertCircle, Sparkles, Info } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
-import { EnrichedBillItem } from "@/services/bills.service";
+import { EnrichedBillItem, getBillPastDueDate, isLoanBill } from "@/services/bills.service";
 import { BillStatusBadge } from "./BillStatusBadge";
 
 interface BillsDayDetailsProps {
@@ -57,10 +57,29 @@ export function BillsDayDetails({
                       </span>
                       <BillStatusBadge bill={bill} />
                     </div>
-                    <div className="text-xs text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
-                      <span>Category: {bill.category || "General"}</span>
-                      {bill.account?.mask && <span>•••• {bill.account.mask}</span>}
-                    </div>
+                    {(() => {
+                      const isLoan = isLoanBill(bill, bill.account);
+                      return (
+                        <div className="text-xs text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
+                          <span>{isLoan ? "Due Date" : "Statement Date"}: {bill.dueDate}</span>
+                          {!bill.isPaid && (
+                            <>
+                              <span>•</span>
+                              {isLoan ? (
+                                <span className={bill.status === "overdue" ? "text-rose-400 font-medium" : "text-amber-300/80"}>
+                                  {bill.status === "overdue" ? "Past due" : `Due on ${bill.dueDate}`}
+                                </span>
+                              ) : (
+                                <span className="text-amber-300/80">Late on {getBillPastDueDate(bill.dueDate)} unless paid</span>
+                              )}
+                            </>
+                          )}
+                          <span>•</span>
+                          <span>Category: {bill.category || (isLoan ? "Loans & Mortgages" : "Credit Cards")}</span>
+                          {bill.account?.mask && <span>•••• {bill.account.mask}</span>}
+                        </div>
+                      );
+                    })()}
 
                     {/* Paid Transaction Indicators & Nullable Signal */}
                     {bill.isPaid && (
