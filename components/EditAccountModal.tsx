@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { X, Check, Loader2, Wallet, CreditCard, TrendingUp, Home } from "lucide-react";
 import { Account } from "@/lib/db/types";
+import { getAccountDisplayName } from "@/lib/dashboard-helpers";
 
 interface EditAccountModalProps {
   isOpen: boolean;
@@ -23,7 +24,7 @@ export function EditAccountModal({
 
   useEffect(() => {
     if (account) {
-      setName(account.name || "");
+      setName(getAccountDisplayName(account) || account.name || "");
       setError(null);
     }
   }, [account, isOpen]);

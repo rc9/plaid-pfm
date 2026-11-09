@@ -280,6 +280,104 @@ test("PlaidService - syncUserData", async (t) => {
     assert.equal(upsertedTransactions[0].id, "tx_plaid_1");
     assert.equal(updatedCursor, "new_cursor_123");
   });
+
+  await t.test("preserves custom account names and gradients when syncing balances", async () => {
+    let savedAccounts: any[] = [];
+
+    const mockDb = createMockDb({
+      getPlaidLinks: async () => [
+        {
+          id: "link_1",
+          item_id: "itm_1",
+          access_token: "access_token_real",
+          institution_id: "ins_1",
+          institution_name: "Chase",
+          sync_cursor: "prev_cursor",
+          status: "good",
+          client_id: "my_client",
+          user_id: "user_1",
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-02T10:00:00.000Z",
+        },
+      ],
+      getAccounts: async () => [
+        {
+          id: "acc_plaid_1",
+          user_id: "user_1",
+          item_id: "link_1",
+          name: "My Custom Checking",
+          official_name: "My Custom Checking",
+          mask: "9999",
+          type: "depository",
+          subtype: "checking",
+          current_balance: 500,
+          available_balance: 500,
+          limit_amount: null,
+          iso_currency_code: "USD",
+          color_gradient: "from-blue-500 to-indigo-500",
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-02T10:00:00.000Z",
+        },
+      ],
+      saveAccounts: async (accs) => {
+        savedAccounts = accs;
+      },
+      upsertTransactions: async () => {},
+      updatePlaidLinkCursor: async () => {},
+    });
+
+    const mockApi = createMockPlaidApi({
+      fetchPlaidAccounts: async () => ({
+        accounts: [
+          {
+            account_id: "acc_plaid_1",
+            name: "Plaid Checking Raw",
+            official_name: "Chase Total Checking Raw",
+            mask: "9999",
+            type: "depository",
+            subtype: "checking",
+            balances: {
+              current: 1500,
+              available: 1500,
+              limit: null,
+              iso_currency_code: "USD",
+            },
+          },
+        ],
+      }),
+      syncPlaidTransactions: async () => ({
+        added: [],
+        modified: [],
+        removed: [],
+        nextCursor: "new_cursor_123",
+      }),
+    });
+
+    const mockBenefits = {
+      checkAndReloadUserBenefits: async () => ({
+        checked: false,
+        reloaded: false,
+        reloadedAccountIds: [],
+      }),
+    } as unknown as BenefitsService;
+
+    const service = new PlaidService(mockDb, mockBenefits, mockApi);
+    const result = await service.syncUserData("user_1", {
+      clientId: "my_client",
+      secret: "sec",
+      env: "sandbox",
+    });
+
+    assert.equal(result.success, true);
+    assert.equal(savedAccounts.length, 1);
+    assert.equal(savedAccounts[0].id, "acc_plaid_1");
+    // Name, official_name, and color_gradient must be preserved from the existing account
+    assert.equal(savedAccounts[0].name, "My Custom Checking");
+    assert.equal(savedAccounts[0].official_name, "My Custom Checking");
+    assert.equal(savedAccounts[0].color_gradient, "from-blue-500 to-indigo-500");
+    // Balances should be updated to latest Plaid values
+    assert.equal(savedAccounts[0].current_balance, 1500);
+  });
 });
 
 test("PlaidService - exchangeAndLinkAccount", async (t) => {

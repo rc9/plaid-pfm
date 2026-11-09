@@ -1035,11 +1035,39 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     // 1. Rename account in PostgreSQL
     const renamed = await adapter.updateAccountName("acc_pg_test_bill_cc", testUser.id, "Renamed Chase Sapphire Card");
     assert.equal(renamed.name, "Renamed Chase Sapphire Card");
+    assert.equal(renamed.official_name, "Renamed Chase Sapphire Card");
 
     // 2. Verify account is persisted in PostgreSQL
     const fetched = await adapter.getAccount("acc_pg_test_bill_cc", testUser.id);
     assert.ok(fetched);
     assert.equal(fetched.name, "Renamed Chase Sapphire Card");
+    assert.equal(fetched.official_name, "Renamed Chase Sapphire Card");
+
+    // 3. Test that subsequent saveAccounts (simulating Plaid balance refresh) preserves the custom name
+    const refreshedPlaidAccount: Omit<Account, "created_at" | "updated_at"> = {
+      id: "acc_pg_test_bill_cc",
+      user_id: testUser.id,
+      item_id: "item_test_pg_bills",
+      name: "Chase Sapphire Preferred", // Raw Plaid name
+      official_name: "Chase Sapphire Preferred Credit Card", // Raw Plaid official name
+      mask: "9988",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 999.99, // Updated balance
+      available_balance: 9000.01,
+      limit_amount: 10000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+    };
+    await adapter.saveAccounts([refreshedPlaidAccount]);
+
+    const postSync = await adapter.getAccount("acc_pg_test_bill_cc", testUser.id);
+    assert.ok(postSync);
+    // Custom name and official name must be preserved
+    assert.equal(postSync.name, "Renamed Chase Sapphire Card");
+    assert.equal(postSync.official_name, "Renamed Chase Sapphire Card");
+    // Balance must be updated
+    assert.equal(postSync.current_balance, 999.99);
 
     // Revert account name
     await adapter.updateAccountName("acc_pg_test_bill_cc", testUser.id, "Chase Sapphire Preferred");

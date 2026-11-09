@@ -186,21 +186,33 @@ export class PlaidService {
       // 1. Update balances
       try {
         const accountsData = await this.plaidApi.fetchPlaidAccounts(link.access_token, credentials);
-        const updatedAccounts: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a: any) => ({
-          id: a.account_id,
-          user_id: userId,
-          item_id: link.id,
-          name: a.name,
-          official_name: a.official_name || null,
-          mask: a.mask || null,
-          type: a.type,
-          subtype: a.subtype || null,
-          current_balance: a.balances.current ?? 0,
-          available_balance: a.balances.available ?? null,
-          limit_amount: a.balances.limit ?? null,
-          iso_currency_code: a.balances.iso_currency_code || "USD",
-          color_gradient: null,
-        }));
+        const existingAccounts = await this.db.getAccounts({ userId, itemId: link.id });
+        const existingMap = new Map(existingAccounts.map((ea) => [ea.id, ea]));
+
+        const updatedAccounts: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a: any) => {
+          const existing = existingMap.get(a.account_id);
+          const isCustomName = Boolean(existing && existing.name && existing.name !== a.name);
+          const resolvedName = existing?.name || a.name;
+          const resolvedOfficialName = isCustomName
+            ? existing?.official_name || existing?.name || a.official_name || null
+            : existing?.official_name || a.official_name || null;
+
+          return {
+            id: a.account_id,
+            user_id: userId,
+            item_id: link.id,
+            name: resolvedName,
+            official_name: resolvedOfficialName,
+            mask: a.mask || null,
+            type: a.type,
+            subtype: a.subtype || null,
+            current_balance: a.balances.current ?? 0,
+            available_balance: a.balances.available ?? null,
+            limit_amount: a.balances.limit ?? null,
+            iso_currency_code: a.balances.iso_currency_code || "USD",
+            color_gradient: existing?.color_gradient || null,
+          };
+        });
         await this.db.saveAccounts(updatedAccounts);
       } catch (err: any) {
         console.error(`Error updating balances for link ${link.id}:`, err?.message);

@@ -195,7 +195,10 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
 
     const updated = await this.prisma.account.update({
       where: { id },
-      data: { name },
+      data: {
+        name,
+        officialName: name,
+      },
     });
     return this.mapAccount(updated);
   }
@@ -220,22 +223,37 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       const a = { ...rawAccount };
       const resolvedUserId = a.user_id || defaultUserId!;
 
-      // De-duplicate accounts by mask, name, and type within user
-      if (a.mask) {
+      // 1. Match existing account by ID
+      let matchedExisting = existingAccounts.find((ea) => ea.id === a.id);
+
+      // De-duplicate accounts by mask, name, and type within user if no direct ID match
+      if (!matchedExisting && a.mask) {
         const duplicate = existingAccounts.find(
           (ea) =>
             ea.id !== a.id &&
             ea.userId === resolvedUserId &&
             ea.mask === a.mask &&
-            ea.name.trim().toLowerCase() === a.name.trim().toLowerCase() &&
-            ea.type.toLowerCase() === a.type.toLowerCase()
+            (ea.name.trim().toLowerCase() === a.name.trim().toLowerCase() ||
+              ea.type.toLowerCase() === a.type.toLowerCase())
         );
         if (duplicate) {
           a.id = duplicate.id;
+          matchedExisting = duplicate;
         }
       }
 
-      const gradient = a.color_gradient || GRADIENT_PALETTES[idx % GRADIENT_PALETTES.length];
+      const gradient =
+        a.color_gradient || matchedExisting?.colorGradient || GRADIENT_PALETTES[idx % GRADIENT_PALETTES.length];
+
+      // Maintain hardcoded/edited name across refreshes:
+      // If the account already exists in DB, preserve its current name and officialName
+      const isCustomName = Boolean(matchedExisting && matchedExisting.name && matchedExisting.name !== a.name);
+      const nameToPreserve = matchedExisting ? matchedExisting.name : a.name;
+      const officialNameToPreserve = isCustomName
+        ? matchedExisting?.officialName || matchedExisting?.name || a.official_name || null
+        : matchedExisting
+        ? matchedExisting.officialName ?? a.official_name ?? null
+        : a.official_name || null;
 
       return this.prisma.account.upsert({
         where: { id: a.id },
@@ -257,8 +275,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         update: {
           userId: resolvedUserId,
           itemId: a.item_id || null,
-          name: a.name,
-          officialName: a.official_name || null,
+          name: nameToPreserve,
+          officialName: officialNameToPreserve,
           mask: a.mask || null,
           type: a.type,
           subtype: a.subtype || null,
@@ -266,7 +284,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           availableBalance: a.available_balance ?? null,
           limitAmount: a.limit_amount ?? null,
           isoCurrencyCode: a.iso_currency_code || "USD",
-          colorGradient: a.color_gradient || undefined,
+          colorGradient: a.color_gradient || matchedExisting?.colorGradient || undefined,
         },
       });
     });
