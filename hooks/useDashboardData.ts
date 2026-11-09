@@ -218,7 +218,9 @@ export function useDashboardData({
         await pwaStorage.invalidateAccount(accountId);
       }
       setAccounts((prev) =>
-        prev.map((acc) => (acc.id === accountId ? { ...acc, name: newName } : acc))
+        prev.map((acc) =>
+          acc.id === accountId ? { ...acc, name: newName, official_name: newName } : acc
+        )
       );
       return updated;
     },
