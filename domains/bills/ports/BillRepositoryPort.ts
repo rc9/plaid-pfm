@@ -13,6 +13,7 @@ export interface BillRepositoryPort {
   getBill(id: string, userId: string): Promise<Bill | null>;
   upsertBill(bill: UpsertBillInput): Promise<Bill>;
   markBillPaid(id: string, userId: string, isPaid: boolean, paidDate?: string, isPaidOverridden?: boolean): Promise<Bill>;
+  updateBillDueDate(id: string, userId: string, dueDate: string, isDueDateOverridden?: boolean): Promise<Bill>;
   deleteBill(id: string, userId: string): Promise<void>;
   getBillNotificationSettings(userId: string): Promise<BillNotificationSettings | null>;
   upsertBillNotificationSettings(settings: UpsertBillNotificationSettingsInput): Promise<BillNotificationSettings>;

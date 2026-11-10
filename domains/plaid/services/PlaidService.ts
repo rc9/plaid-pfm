@@ -244,13 +244,19 @@ export class PlaidService {
               const targetMonth = liability.nextPaymentDueDate.slice(0, 7);
               const existingBills = await this.db.getBills(userId, targetMonth);
               const existingBill = existingBills.find(
-                (b) => b.accountId === updatedAcc.id && b.dueDate === liability.nextPaymentDueDate
+                (b) => b.accountId === updatedAcc.id && (b.dueDate === liability.nextPaymentDueDate || b.isDueDateOverridden)
               );
 
               // If bill exists and user explicitly overrode status, respect it
               if (existingBill?.isPaidOverridden) {
                 continue;
               }
+
+              // Preserve manual due date if overridden
+              const billDueDate = existingBill?.isDueDateOverridden
+                ? existingBill.dueDate
+                : liability.nextPaymentDueDate;
+              const isDueDateOverridden = Boolean(existingBill?.isDueDateOverridden);
 
               const statementAmount =
                 typeof liability.lastStatementBalance === "number"
@@ -269,10 +275,11 @@ export class PlaidService {
                 name: updatedAcc.official_name || updatedAcc.name,
                 statementAmount,
                 minimumAmountDue,
-                dueDate: liability.nextPaymentDueDate,
+                dueDate: billDueDate,
                 isPaid: existingBill?.isPaid ?? false,
                 paidDate: existingBill?.paidDate ?? null,
                 isPaidOverridden: false,
+                isDueDateOverridden,
                 autoPayEnabled: existingBill?.autoPayEnabled ?? false,
                 category: updatedAcc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
                 notes: existingBill?.notes || null,
@@ -451,6 +458,12 @@ export class PlaidService {
       for (const acc of accountsToSave) {
         const liability = liabilitiesMap.get(acc.id);
         if (liability && liability.nextPaymentDueDate) {
+          const existingBills = await this.db.getBills(userId, liability.nextPaymentDueDate.slice(0, 7));
+          const existingBill = existingBills.find((b) => b.accountId === acc.id);
+          if (existingBill?.isDueDateOverridden) {
+            continue;
+          }
+
           const statementAmount =
             typeof liability.lastStatementBalance === "number"
               ? liability.lastStatementBalance
@@ -462,13 +475,15 @@ export class PlaidService {
               : deriveMinimumPayment(acc.type, statementAmount);
 
           await this.db.upsertBill({
+            id: existingBill?.id,
             userId,
             accountId: acc.id,
             name: acc.official_name || acc.name,
             statementAmount,
             minimumAmountDue,
             dueDate: liability.nextPaymentDueDate,
-            isPaid: false,
+            isPaid: existingBill?.isPaid ?? false,
+            isDueDateOverridden: false,
             category: acc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
           });
         }

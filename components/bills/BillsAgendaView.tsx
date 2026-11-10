@@ -85,6 +85,11 @@ export function BillsAgendaView({
                       return (
                         <div className="text-xs text-slate-400 mt-0.5 flex items-center gap-2 flex-wrap">
                           <span>{isLoan ? "Due" : "Statement"}: {bill.dueDate}</span>
+                          {bill.isDueDateOverridden && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-500/15 border border-purple-500/30 text-purple-300">
+                              Manual date
+                            </span>
+                          )}
                           {!bill.isPaid && (
                             <>
                               <span>•</span>

@@ -277,6 +277,7 @@ export interface DatabaseAdapter {
   getBill(id: string, userId: string): Promise<Bill | null>;
   upsertBill(bill: UpsertBillInput): Promise<Bill>;
   markBillPaid(id: string, userId: string, isPaid: boolean, paidDate?: string, isPaidOverridden?: boolean, paidTransactionIds?: string[]): Promise<Bill>;
+  updateBillDueDate(id: string, userId: string, dueDate: string, isDueDateOverridden?: boolean): Promise<Bill>;
   deleteBill(id: string, userId: string): Promise<void>;
 
   // Bill Notification Settings
@@ -351,6 +352,7 @@ export interface Bill {
   isPaid: boolean;
   paidDate: string | null;
   isPaidOverridden?: boolean;
+  isDueDateOverridden?: boolean;
   paidTransactionIds?: string[];
   autoPayEnabled: boolean;
   category: string | null;
@@ -370,6 +372,7 @@ export interface UpsertBillInput {
   isPaid?: boolean;
   paidDate?: string | null;
   isPaidOverridden?: boolean;
+  isDueDateOverridden?: boolean;
   paidTransactionIds?: string[];
   autoPayEnabled?: boolean;
   category?: string | null;

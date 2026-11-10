@@ -350,11 +350,15 @@ export class BillsService {
 
     // 3. Merge or generate bills for liability accounts in targetMonth
     const mergedBillsMap = new Map<string, Bill>();
+    const accountsWithBillsInMonth = new Set<string>();
 
     // Put stored bills in first
     for (const sb of storedBills) {
       const key = sb.accountId ? `${sb.accountId}_${sb.dueDate}` : sb.id;
       mergedBillsMap.set(key, sb);
+      if (sb.accountId) {
+        accountsWithBillsInMonth.add(sb.accountId);
+      }
     }
 
     // For any liability account without a bill in this month, generate a default one
@@ -365,6 +369,10 @@ export class BillsService {
     const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
 
     for (const acc of liabilityAccounts) {
+      if (accountsWithBillsInMonth.has(acc.id)) {
+        continue;
+      }
+
       let dueDate: string;
       if (acc.next_payment_due_date && acc.next_payment_due_date.startsWith(targetMonth)) {
         dueDate = acc.next_payment_due_date;
@@ -390,6 +398,7 @@ export class BillsService {
           isPaid: false,
           paidDate: null,
           isPaidOverridden: false,
+          isDueDateOverridden: false,
           autoPayEnabled: false,
           category: acc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
           notes: null,
@@ -671,6 +680,55 @@ export class BillsService {
       updatedBill,
       loadedTransactions
     );
+
+    return updatedBill;
+  }
+
+  /**
+   * Manually sets or adjusts a bill's due date.
+   * This overrides any default derived or provider-synced due date and takes precedence.
+   */
+  async updateBillDueDate(
+    userId: string,
+    billId: string,
+    newDueDate: string
+  ): Promise<Bill> {
+    let updatedBill: Bill;
+
+    if (billId.startsWith("derived_")) {
+      const parts = billId.split("_");
+      // Format: derived_{accountId}_{dueDate}
+      const accountId = parts.slice(1, parts.length - 1).join("_");
+
+      const account = await this.db.getAccount(accountId, userId);
+      const statementAmount = account?.current_balance ?? 0;
+      const minDue = account ? deriveMinimumPayment(account.type, statementAmount) : 0;
+
+      updatedBill = await this.db.upsertBill({
+        userId,
+        accountId: account?.id || null,
+        name: account?.official_name || account?.name || "Bill",
+        statementAmount,
+        minimumAmountDue: minDue,
+        dueDate: newDueDate,
+        isPaid: false,
+        paidDate: null,
+        isPaidOverridden: false,
+        isDueDateOverridden: true,
+        paidTransactionIds: [],
+        autoPayEnabled: false,
+        category: account?.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
+      });
+    } else {
+      const existing = await this.db.getBill(billId, userId);
+      if (!existing) {
+        throw new Error("Bill not found");
+      }
+      updatedBill = await this.db.updateBillDueDate(billId, userId, newDueDate, true);
+    }
+
+    // Invalidate screen cache for bills so next request gets fresh calendar data
+    screenCache.invalidateScreenPrefix(userId, "bills:");
 
     return updatedBill;
   }

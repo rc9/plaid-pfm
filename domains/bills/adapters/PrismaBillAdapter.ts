@@ -32,6 +32,10 @@ export class PrismaBillAdapter implements BillRepositoryPort {
     return this.db.markBillPaid(id, userId, isPaid, paidDate, isPaidOverridden);
   }
 
+  async updateBillDueDate(id: string, userId: string, dueDate: string, isDueDateOverridden?: boolean): Promise<Bill> {
+    return this.db.updateBillDueDate(id, userId, dueDate, isDueDateOverridden);
+  }
+
   async deleteBill(id: string, userId: string): Promise<void> {
     return this.db.deleteBill(id, userId);
   }

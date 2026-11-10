@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import {
   X,
   Check,
@@ -11,6 +11,7 @@ import {
   UserCheck,
   Clock,
   ExternalLink,
+  Pencil,
 } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
 import { EnrichedBillItem } from "@/services/bills.service";
@@ -22,6 +23,7 @@ interface BillPaymentPopoverProps {
   bill: EnrichedBillItem | null;
   onToggleUnpaid?: (bill: EnrichedBillItem) => void;
   onOpenMarkPaid?: (bill: EnrichedBillItem) => void;
+  onUpdateDueDate?: (bill: EnrichedBillItem, newDueDate: string) => Promise<void> | void;
 }
 
 export function BillPaymentPopover({
@@ -30,7 +32,19 @@ export function BillPaymentPopover({
   bill,
   onToggleUnpaid,
   onOpenMarkPaid,
+  onUpdateDueDate,
 }: BillPaymentPopoverProps) {
+  const [isEditingDueDate, setIsEditingDueDate] = useState<boolean>(false);
+  const [editDueDate, setEditDueDate] = useState<string>("");
+  const [savingDueDate, setSavingDueDate] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (bill) {
+      setEditDueDate(bill.dueDate);
+      setIsEditingDueDate(false);
+    }
+  }, [bill]);
+
   if (!isOpen || !bill) return null;
 
   const paidTransactions = bill.paidTransactions || [];
@@ -80,11 +94,77 @@ export function BillPaymentPopover({
             </div>
           </div>
           <div className="text-right">
-            <span className="text-[11px] text-slate-400">Due Date</span>
-            <div className="text-sm font-semibold text-slate-200 flex items-center justify-end gap-1 mt-0.5">
-              <Calendar className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{bill.dueDate}</span>
+            <div className="flex items-center justify-end gap-1.5">
+              <span className="text-[11px] text-slate-400">Due Date</span>
+              {!isEditingDueDate && (
+                <button
+                  type="button"
+                  onClick={() => setIsEditingDueDate(true)}
+                  className="text-[11px] text-cyan-400 hover:text-cyan-300 underline cursor-pointer inline-flex items-center gap-0.5"
+                  title="Adjust due date"
+                >
+                  <Pencil className="w-2.5 h-2.5" />
+                  <span>Edit</span>
+                </button>
+              )}
             </div>
+
+            {isEditingDueDate ? (
+              <div className="mt-1 flex flex-col items-end gap-1.5">
+                <input
+                  type="date"
+                  value={editDueDate}
+                  onChange={(e) => setEditDueDate(e.target.value)}
+                  className="bg-slate-900 border border-cyan-500/50 rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-400 text-right"
+                />
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={savingDueDate || !editDueDate}
+                    onClick={async () => {
+                      if (!editDueDate || editDueDate === bill.dueDate) {
+                        setIsEditingDueDate(false);
+                        return;
+                      }
+                      try {
+                        setSavingDueDate(true);
+                        await onUpdateDueDate?.(bill, editDueDate);
+                        setIsEditingDueDate(false);
+                      } finally {
+                        setSavingDueDate(false);
+                      }
+                    }}
+                    className="px-2 py-0.5 rounded-md bg-cyan-500 hover:bg-cyan-600 disabled:opacity-50 text-white text-[11px] font-semibold transition-all cursor-pointer"
+                  >
+                    {savingDueDate ? "Saving..." : "Save"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingDueDate}
+                    onClick={() => {
+                      setEditDueDate(bill.dueDate);
+                      setIsEditingDueDate(false);
+                    }}
+                    className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/15 text-slate-300 text-[11px] transition-all cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col items-end mt-0.5">
+                <div className="text-sm font-semibold text-slate-200 flex items-center justify-end gap-1">
+                  <Calendar className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>{bill.dueDate}</span>
+                </div>
+                {bill.isDueDateOverridden && (
+                  <span className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 border border-purple-500/30 text-purple-300">
+                    <UserCheck className="w-2.5 h-2.5" />
+                    Manually adjusted
+                  </span>
+                )}
+              </div>
+            )}
           </div>
           {bill.minimumAmountDue && bill.minimumAmountDue < bill.statementAmount && (
             <div className="col-span-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs">

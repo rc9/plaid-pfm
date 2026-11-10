@@ -1874,6 +1874,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       isPaid: Boolean(r.isPaid),
       paidDate: r.paidDate || null,
       isPaidOverridden: Boolean(r.isPaidOverridden),
+      isDueDateOverridden: Boolean(r.isDueDateOverridden),
       paidTransactionIds: Array.isArray(r.paidTransactionIds) ? r.paidTransactionIds : [],
       autoPayEnabled: Boolean(r.autoPayEnabled),
       category: r.category || null,
@@ -1938,6 +1939,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           isPaid: bill.isPaid ?? false,
           paidDate: bill.paidDate ?? null,
           isPaidOverridden: isPaidOverridden ?? false,
+          isDueDateOverridden: bill.isDueDateOverridden ?? false,
           paidTransactionIds: bill.paidTransactionIds || [],
           autoPayEnabled: bill.autoPayEnabled ?? false,
           category: bill.category ?? "Bills",
@@ -1952,6 +1954,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           isPaid: bill.isPaid !== undefined ? bill.isPaid : undefined,
           paidDate: bill.paidDate !== undefined ? bill.paidDate : undefined,
           isPaidOverridden: bill.isPaidOverridden !== undefined ? bill.isPaidOverridden : (bill.isPaid !== undefined ? true : undefined),
+          isDueDateOverridden: bill.isDueDateOverridden !== undefined ? bill.isDueDateOverridden : undefined,
           paidTransactionIds: bill.paidTransactionIds !== undefined ? bill.paidTransactionIds : undefined,
           autoPayEnabled: bill.autoPayEnabled !== undefined ? bill.autoPayEnabled : undefined,
           category: bill.category !== undefined ? bill.category : undefined,
@@ -1971,6 +1974,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           isPaid: bill.isPaid ?? false,
           paidDate: bill.paidDate ?? null,
           isPaidOverridden: isPaidOverridden ?? false,
+          isDueDateOverridden: bill.isDueDateOverridden ?? false,
           paidTransactionIds: bill.paidTransactionIds || [],
           autoPayEnabled: bill.autoPayEnabled ?? false,
           category: bill.category ?? "Bills",
@@ -1979,6 +1983,23 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       });
       return this.mapBill(row);
     }
+  }
+
+  async updateBillDueDate(
+    id: string,
+    userId: string,
+    dueDate: string,
+    isDueDateOverridden: boolean = true
+  ): Promise<Bill> {
+    await this.init();
+    const row = await this.prisma.bill.update({
+      where: { id },
+      data: {
+        dueDate,
+        isDueDateOverridden,
+      },
+    });
+    return this.mapBill(row);
   }
 
   async markBillPaid(

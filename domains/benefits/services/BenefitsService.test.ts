@@ -65,6 +65,7 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
     getBill: async () => null,
     upsertBill: async (b) => b as any,
     markBillPaid: async (id) => ({ id } as any),
+    updateBillDueDate: async (id, userId, dueDate) => ({ id, dueDate } as any),
     deleteBill: async () => {},
     getBillNotificationSettings: async () => null,
     upsertBillNotificationSettings: async (s) => s as any,
