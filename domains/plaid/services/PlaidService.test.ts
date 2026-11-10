@@ -60,6 +60,7 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
 function createMockPlaidApi(overrides: Partial<PlaidApiAdapter> = {}): Partial<PlaidApiAdapter> {
   return {
     fetchPlaidAccounts: async () => ({ accounts: [] }),
+    fetchPlaidLiabilities: async () => ({ liabilities: null }),
     syncPlaidTransactions: async () => ({ added: [], modified: [], removed: [], nextCursor: null }),
     exchangePlaidPublicToken: async () => ({ access_token: "tok_access", item_id: "itm_123" }),
     createPlaidLinkToken: async () => ({ link_token: "link_sandbox_token", expiration: "2026-10-04T12:00:00Z" }),
@@ -377,6 +378,191 @@ test("PlaidService - syncUserData", async (t) => {
     assert.equal(savedAccounts[0].color_gradient, "from-blue-500 to-indigo-500");
     // Balances should be updated to latest Plaid values
     assert.equal(savedAccounts[0].current_balance, 1500);
+  });
+
+  await t.test("pulls liabilities to update next_payment_due_date and syncs accurate bills", async () => {
+    let savedAccounts: any[] = [];
+    const upsertedBills: any[] = [];
+
+    const mockDb = createMockDb({
+      getPlaidLinks: async () => [
+        {
+          id: "link_cc_1",
+          item_id: "itm_cc_1",
+          access_token: "tok_cc_1",
+          institution_id: "ins_chase",
+          institution_name: "Chase",
+          sync_cursor: null,
+          status: "good",
+          client_id: "my_client",
+          user_id: "user_1",
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-02T10:00:00.000Z",
+        },
+      ],
+      getAccounts: async () => [],
+      saveAccounts: async (accs) => {
+        savedAccounts = accs;
+      },
+      getBills: async () => [],
+      upsertBill: async (b) => {
+        upsertedBills.push(b);
+        return b as any;
+      },
+      upsertTransactions: async () => {},
+      updatePlaidLinkCursor: async () => {},
+    });
+
+    const mockApi = createMockPlaidApi({
+      fetchPlaidAccounts: async () => ({
+        accounts: [
+          {
+            account_id: "acc_sapphire_1",
+            name: "Chase Sapphire",
+            official_name: "Chase Sapphire Reserve",
+            mask: "1234",
+            type: "credit",
+            subtype: "credit card",
+            balances: {
+              current: 2450.75,
+              available: 7549.25,
+              limit: 10000,
+              iso_currency_code: "USD",
+            },
+          },
+        ],
+      }),
+      fetchPlaidLiabilities: async () => ({
+        liabilities: {
+          credit: [
+            {
+              account_id: "acc_sapphire_1",
+              next_payment_due_date: "2026-11-20",
+              minimum_payment_amount: 45.0,
+              last_statement_balance: 2400.0,
+              last_statement_issue_date: "2026-10-25",
+              is_overdue: false,
+              last_payment_date: "2026-10-15",
+              last_payment_amount: 500.0,
+            },
+          ],
+        },
+      }),
+      syncPlaidTransactions: async () => ({
+        added: [],
+        modified: [],
+        removed: [],
+        nextCursor: null,
+      }),
+    });
+
+    const mockBenefits = {
+      checkAndReloadUserBenefits: async () => ({
+        checked: false,
+        reloaded: false,
+        reloadedAccountIds: [],
+      }),
+    } as unknown as BenefitsService;
+
+    const service = new PlaidService(mockDb, mockBenefits, mockApi);
+    const result = await service.syncUserData("user_1", {
+      clientId: "my_client",
+      secret: "sec",
+      env: "sandbox",
+    });
+
+    assert.equal(result.success, true);
+    assert.equal(savedAccounts.length, 1);
+    assert.equal(savedAccounts[0].id, "acc_sapphire_1");
+    // next_payment_due_date should be populated from Plaid liabilities
+    assert.equal(savedAccounts[0].next_payment_due_date, "2026-11-20");
+
+    // Bill should be automatically upserted with accurate Plaid due date & statement/minimum amounts
+    assert.equal(upsertedBills.length, 1);
+    assert.equal(upsertedBills[0].accountId, "acc_sapphire_1");
+    assert.equal(upsertedBills[0].dueDate, "2026-11-20");
+    assert.equal(upsertedBills[0].statementAmount, 2400.0);
+    assert.equal(upsertedBills[0].minimumAmountDue, 45.0);
+    assert.equal(upsertedBills[0].category, "Credit Cards");
+  });
+
+  await t.test("gracefully falls back when fetchPlaidLiabilities fails", async () => {
+    let savedAccounts: any[] = [];
+
+    const mockDb = createMockDb({
+      getPlaidLinks: async () => [
+        {
+          id: "link_dep_1",
+          item_id: "itm_dep_1",
+          access_token: "tok_dep_1",
+          institution_id: "ins_bank",
+          institution_name: "Local Credit Union",
+          sync_cursor: null,
+          status: "good",
+          client_id: "my_client",
+          user_id: "user_1",
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-02T10:00:00.000Z",
+        },
+      ],
+      getAccounts: async () => [],
+      saveAccounts: async (accs) => {
+        savedAccounts = accs;
+      },
+      upsertTransactions: async () => {},
+      updatePlaidLinkCursor: async () => {},
+    });
+
+    const mockApi = createMockPlaidApi({
+      fetchPlaidAccounts: async () => ({
+        accounts: [
+          {
+            account_id: "acc_checking_1",
+            name: "Checking",
+            official_name: "Total Checking",
+            mask: "9876",
+            type: "depository",
+            subtype: "checking",
+            balances: {
+              current: 1000,
+              available: 1000,
+              limit: null,
+              iso_currency_code: "USD",
+            },
+          },
+        ],
+      }),
+      fetchPlaidLiabilities: async () => {
+        throw new Error("PRODUCT_NOT_READY: Liabilities product not available for item");
+      },
+      syncPlaidTransactions: async () => ({
+        added: [],
+        modified: [],
+        removed: [],
+        nextCursor: null,
+      }),
+    });
+
+    const mockBenefits = {
+      checkAndReloadUserBenefits: async () => ({
+        checked: false,
+        reloaded: false,
+        reloadedAccountIds: [],
+      }),
+    } as unknown as BenefitsService;
+
+    const service = new PlaidService(mockDb, mockBenefits, mockApi);
+    const result = await service.syncUserData("user_1", {
+      clientId: "my_client",
+      secret: "sec",
+      env: "sandbox",
+    });
+
+    // Sync succeeds even when liabilities fails
+    assert.equal(result.success, true);
+    assert.equal(savedAccounts.length, 1);
+    assert.equal(savedAccounts[0].id, "acc_checking_1");
+    assert.equal(savedAccounts[0].next_payment_due_date, null);
   });
 });
 
