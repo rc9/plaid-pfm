@@ -271,6 +271,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           limitAmount: a.limit_amount ?? null,
           isoCurrencyCode: a.iso_currency_code || "USD",
           colorGradient: gradient,
+          nextPaymentDueDate: a.next_payment_due_date || null,
         },
         update: {
           userId: resolvedUserId,
@@ -285,6 +286,10 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           limitAmount: a.limit_amount ?? null,
           isoCurrencyCode: a.iso_currency_code || "USD",
           colorGradient: a.color_gradient || matchedExisting?.colorGradient || undefined,
+          nextPaymentDueDate:
+            a.next_payment_due_date !== undefined
+              ? (a.next_payment_due_date || null)
+              : (matchedExisting?.nextPaymentDueDate || null),
         },
       });
     });
@@ -1268,6 +1273,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       limit_amount: raw.limitAmount !== null && raw.limitAmount !== undefined ? Number(raw.limitAmount) : null,
       iso_currency_code: raw.isoCurrencyCode ?? "USD",
       color_gradient: raw.colorGradient ?? null,
+      next_payment_due_date: raw.nextPaymentDueDate ?? raw.next_payment_due_date ?? null,
       created_at: raw.createdAt instanceof Date ? raw.createdAt.toISOString() : String(raw.createdAt),
       updated_at: raw.updatedAt instanceof Date ? raw.updatedAt.toISOString() : String(raw.updatedAt),
     };

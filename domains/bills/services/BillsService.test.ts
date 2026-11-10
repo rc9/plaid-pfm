@@ -186,6 +186,15 @@ test("deriveAccountDueDay", () => {
     deriveAccountDueDay({ ...mockCreditAccount, official_name: "Tesla Financing" }),
     12
   ); // "tesla" -> 12
+  // Accurate due day from Plaid liabilities takes precedence
+  assert.equal(
+    deriveAccountDueDay({ ...mockCreditAccount, next_payment_due_date: "2026-11-23" }),
+    23
+  );
+  assert.equal(
+    deriveAccountDueDay({ ...mockLoanAccount, next_payment_due_date: "2026-11-05" }),
+    5
+  );
 });
 
 test("deriveMinimumPayment", () => {
@@ -303,6 +312,29 @@ test("BillsService - getBillsCalendar", async (t) => {
     assert.equal(result.summary.paidCount, 1);
     assert.equal(result.summary.upcomingCount, 1);
     assert.equal(result.summary.totalPaidThisMonth, 1200.0);
+  });
+
+  await t.test("uses account next_payment_due_date from Plaid liabilities for target month", async () => {
+    const accountWithLiabilityDueDate: Account = {
+      ...mockCreditAccount,
+      id: "acc_custom_due",
+      name: "Sapphire Preferred", // fallback name hash would guess 18
+      next_payment_due_date: "2026-10-27", // accurate Plaid liabilities due date
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [accountWithLiabilityDueDate],
+      getBills: async () => [],
+    });
+
+    const service = new BillsService(mockDb);
+    const refDate = new Date("2026-10-15T12:00:00Z");
+    const result = await service.getBillsCalendar("user_123", "2026-10", refDate);
+
+    assert.equal(result.bills.length, 1);
+    const bill = result.bills[0];
+    assert.equal(bill.dueDate, "2026-10-27"); // uses accurate 27th instead of fallback 18th
+    assert.equal(bill.status, "upcoming");
   });
 });
 

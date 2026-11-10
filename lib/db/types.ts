@@ -28,6 +28,7 @@ export interface Account {
   limit_amount: number | null;
   iso_currency_code: string | null;
   color_gradient: string | null; // gradient preset for UI card
+  next_payment_due_date?: string | null;
   created_at: string;
   updated_at: string;
 }

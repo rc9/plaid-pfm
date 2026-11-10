@@ -51,6 +51,16 @@ export interface BillsCalendarData {
  * Computes a deterministic billing due day (1-28) for an account based on its name/id.
  */
 export function deriveAccountDueDay(account: Account): number {
+  if (account.next_payment_due_date) {
+    const parts = account.next_payment_due_date.split("-");
+    if (parts.length === 3) {
+      const day = parseInt(parts[2], 10);
+      if (!isNaN(day) && day >= 1 && day <= 31) {
+        return day;
+      }
+    }
+  }
+
   const nameLower = (account.official_name || account.name || "").toLowerCase();
   if (nameLower.includes("mortgage")) return 1;
   if (nameLower.includes("rent")) return 1;
@@ -355,9 +365,14 @@ export class BillsService {
     const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
 
     for (const acc of liabilityAccounts) {
-      const rawDueDay = deriveAccountDueDay(acc);
-      const clampedDueDay = Math.min(rawDueDay, daysInMonth);
-      const dueDate = `${targetMonth}-${String(clampedDueDay).padStart(2, "0")}`;
+      let dueDate: string;
+      if (acc.next_payment_due_date && acc.next_payment_due_date.startsWith(targetMonth)) {
+        dueDate = acc.next_payment_due_date;
+      } else {
+        const rawDueDay = deriveAccountDueDay(acc);
+        const clampedDueDay = Math.min(rawDueDay, daysInMonth);
+        dueDate = `${targetMonth}-${String(clampedDueDay).padStart(2, "0")}`;
+      }
       const key = `${acc.id}_${dueDate}`;
 
       if (!mergedBillsMap.has(key)) {

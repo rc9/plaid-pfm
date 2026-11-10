@@ -96,6 +96,7 @@ model Account {
   limitAmount      Float?   @map("limit_amount")
   isoCurrencyCode  String?  @default("USD") @map("iso_currency_code")
   colorGradient    String?  @map("color_gradient")
+  nextPaymentDueDate String?  @map("next_payment_due_date")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 

@@ -8,6 +8,9 @@ import {
   PlaidCredentials,
   syncPlaidTransactions,
   fetchPlaidAccounts,
+  fetchPlaidLiabilities,
+  extractNormalizedLiabilities,
+  NormalizedAccountLiability,
   exchangePlaidPublicToken,
   createPlaidLinkToken,
   verifyPlaidCredentials,
@@ -17,6 +20,7 @@ import {
   persistPlaidEnv,
 } from "@/lib/plaid";
 import { benefitsService as defaultBenefitsService, BenefitsService } from "@/domains/benefits/services/BenefitsService";
+import { deriveMinimumPayment } from "@/domains/bills/services/BillsService";
 import { screenCache } from "@/lib/cache/screen-cache";
 
 export interface SyncStatusResult {
@@ -75,6 +79,7 @@ export interface ConfigureCredentialsOptions {
 
 export interface PlaidApiAdapter {
   fetchPlaidAccounts: (accessToken: string, credentials: PlaidCredentials) => Promise<any>;
+  fetchPlaidLiabilities?: (accessToken: string, credentials: PlaidCredentials) => Promise<any>;
   syncPlaidTransactions: (accessToken: string, cursor: string | null, credentials: PlaidCredentials) => Promise<any>;
   exchangePlaidPublicToken: (publicToken: string, credentials: PlaidCredentials) => Promise<{ access_token: string; item_id: string }>;
   createPlaidLinkToken: (userId: string, credentials: PlaidCredentials) => Promise<{ link_token: string; expiration: string }>;
@@ -97,6 +102,7 @@ export class PlaidService {
     this.explicitBenefitsService = benefitsService;
     this.plaidApi = {
       fetchPlaidAccounts,
+      fetchPlaidLiabilities,
       syncPlaidTransactions,
       exchangePlaidPublicToken,
       createPlaidLinkToken,
@@ -183,7 +189,18 @@ export class PlaidService {
         continue;
       }
 
-      // 1. Update balances
+      // 1. Update balances and liabilities
+      let liabilitiesMap = new Map<string, NormalizedAccountLiability>();
+      if (this.plaidApi.fetchPlaidLiabilities) {
+        try {
+          const liabilitiesData = await this.plaidApi.fetchPlaidLiabilities(link.access_token, credentials);
+          liabilitiesMap = extractNormalizedLiabilities(liabilitiesData?.liabilities);
+        } catch (err: any) {
+          // Liabilities product may not be supported by the item or institution (e.g. depository-only banks)
+          console.log(`Liabilities not available for link ${link.id}:`, err?.message);
+        }
+      }
+
       try {
         const accountsData = await this.plaidApi.fetchPlaidAccounts(link.access_token, credentials);
         const existingAccounts = await this.db.getAccounts({ userId, itemId: link.id });
@@ -196,6 +213,9 @@ export class PlaidService {
           const resolvedOfficialName = isCustomName
             ? existing?.official_name || existing?.name || a.official_name || null
             : existing?.official_name || a.official_name || null;
+
+          const liability = liabilitiesMap.get(a.account_id);
+          const nextPaymentDueDate = liability?.nextPaymentDueDate || existing?.next_payment_due_date || null;
 
           return {
             id: a.account_id,
@@ -211,11 +231,57 @@ export class PlaidService {
             limit_amount: a.balances.limit ?? null,
             iso_currency_code: a.balances.iso_currency_code || "USD",
             color_gradient: existing?.color_gradient || null,
+            next_payment_due_date: nextPaymentDueDate,
           };
         });
         await this.db.saveAccounts(updatedAccounts);
+
+        // Sync bills for accounts with accurate due dates from liabilities
+        if (liabilitiesMap.size > 0) {
+          for (const updatedAcc of updatedAccounts) {
+            const liability = liabilitiesMap.get(updatedAcc.id);
+            if (liability && liability.nextPaymentDueDate) {
+              const targetMonth = liability.nextPaymentDueDate.slice(0, 7);
+              const existingBills = await this.db.getBills(userId, targetMonth);
+              const existingBill = existingBills.find(
+                (b) => b.accountId === updatedAcc.id && b.dueDate === liability.nextPaymentDueDate
+              );
+
+              // If bill exists and user explicitly overrode status, respect it
+              if (existingBill?.isPaidOverridden) {
+                continue;
+              }
+
+              const statementAmount =
+                typeof liability.lastStatementBalance === "number"
+                  ? liability.lastStatementBalance
+                  : updatedAcc.current_balance;
+
+              const minimumAmountDue =
+                typeof liability.minimumPaymentAmount === "number"
+                  ? liability.minimumPaymentAmount
+                  : deriveMinimumPayment(updatedAcc.type, statementAmount);
+
+              await this.db.upsertBill({
+                id: existingBill?.id,
+                userId,
+                accountId: updatedAcc.id,
+                name: updatedAcc.official_name || updatedAcc.name,
+                statementAmount,
+                minimumAmountDue,
+                dueDate: liability.nextPaymentDueDate,
+                isPaid: existingBill?.isPaid ?? false,
+                paidDate: existingBill?.paidDate ?? null,
+                isPaidOverridden: false,
+                autoPayEnabled: existingBill?.autoPayEnabled ?? false,
+                category: updatedAcc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
+                notes: existingBill?.notes || null,
+              });
+            }
+          }
+        }
       } catch (err: any) {
-        console.error(`Error updating balances for link ${link.id}:`, err?.message);
+        console.error(`Error updating balances and liabilities for link ${link.id}:`, err?.message);
       }
 
       // 2. Sync transactions
@@ -321,7 +387,17 @@ export class PlaidService {
       user_id: userId,
     });
 
-    // 4. Fetch accounts and map styles
+    // 4. Fetch accounts, liabilities, and map styles
+    let liabilitiesMap = new Map<string, NormalizedAccountLiability>();
+    if (this.plaidApi.fetchPlaidLiabilities) {
+      try {
+        const liabilitiesData = await this.plaidApi.fetchPlaidLiabilities(accessToken, credentials);
+        liabilitiesMap = extractNormalizedLiabilities(liabilitiesData?.liabilities);
+      } catch (err: any) {
+        console.log(`Liabilities not available for new link ${plaidLink.id}:`, err?.message);
+      }
+    }
+
     const accountsData = await this.plaidApi.fetchPlaidAccounts(accessToken, credentials);
     const accountsToSave: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a: any, idx: number) => {
       const type = (a.type || "").toLowerCase();
@@ -348,6 +424,8 @@ export class PlaidService {
         gradient = creditGradients[idx % creditGradients.length];
       }
 
+      const liability = liabilitiesMap.get(a.account_id);
+
       return {
         id: a.account_id,
         user_id: userId,
@@ -362,10 +440,40 @@ export class PlaidService {
         limit_amount: a.balances.limit ?? null,
         iso_currency_code: a.balances.iso_currency_code || "USD",
         color_gradient: gradient,
+        next_payment_due_date: liability?.nextPaymentDueDate || null,
       };
     });
 
     await this.db.saveAccounts(accountsToSave);
+
+    // Initial bill generation for newly linked liabilities
+    if (liabilitiesMap.size > 0) {
+      for (const acc of accountsToSave) {
+        const liability = liabilitiesMap.get(acc.id);
+        if (liability && liability.nextPaymentDueDate) {
+          const statementAmount =
+            typeof liability.lastStatementBalance === "number"
+              ? liability.lastStatementBalance
+              : acc.current_balance;
+
+          const minimumAmountDue =
+            typeof liability.minimumPaymentAmount === "number"
+              ? liability.minimumPaymentAmount
+              : deriveMinimumPayment(acc.type, statementAmount);
+
+          await this.db.upsertBill({
+            userId,
+            accountId: acc.id,
+            name: acc.official_name || acc.name,
+            statementAmount,
+            minimumAmountDue,
+            dueDate: liability.nextPaymentDueDate,
+            isPaid: false,
+            category: acc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
+          });
+        }
+      }
+    }
 
     // 5. Initial transaction sync
     const syncRes = await this.plaidApi.syncPlaidTransactions(accessToken, null, credentials);

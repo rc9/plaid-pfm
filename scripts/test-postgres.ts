@@ -1072,5 +1072,41 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     // Revert account name
     await adapter.updateAccountName("acc_pg_test_bill_cc", testUser.id, "Chase Sapphire Preferred");
   });
+
+  await t.test("Account next_payment_due_date: persists and retrieves liabilities due date", async () => {
+    const accWithDueDate: Omit<Account, "created_at" | "updated_at"> = {
+      id: "acc_pg_test_liabilities_due",
+      user_id: testUser.id,
+      item_id: "item_test_pg_bills",
+      name: "United Quest Card",
+      official_name: "Chase United Quest Card",
+      mask: "4321",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 1450.0,
+      available_balance: 8550.0,
+      limit_amount: 10000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      next_payment_due_date: "2026-11-14",
+    };
+
+    await adapter.saveAccounts([accWithDueDate]);
+    const fetched = await adapter.getAccount("acc_pg_test_liabilities_due", testUser.id);
+    assert.ok(fetched);
+    assert.equal(fetched.next_payment_due_date, "2026-11-14");
+
+    // Updating balances without overriding due date preserves next_payment_due_date
+    await adapter.saveAccounts([
+      {
+        ...accWithDueDate,
+        current_balance: 1550.0,
+        next_payment_due_date: undefined,
+      },
+    ]);
+    const updated = await adapter.getAccount("acc_pg_test_liabilities_due", testUser.id);
+    assert.equal(updated?.current_balance, 1550.0);
+    assert.equal(updated?.next_payment_due_date, "2026-11-14");
+  });
 });
 
