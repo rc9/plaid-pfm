@@ -246,13 +246,14 @@ export function guessBillPayment(
   let windowStartStr: string;
   let windowEndStr: string;
 
+  const effectiveDueDate = bill.dueDateOverride || bill.dueDate;
   if (isLoan) {
     // For loans, a payment made is affiliated with the current month's bill.
     // Unlike credit cards (where a statement indicates the amount due for the next month),
     // loans do not have a statement lag; payments in the month pay that month's bill.
     // We allow payments within the calendar month of the bill, as well as early payments
     // made up to 6 days prior to the 1st (e.g. Sept 25-30 for an Oct 1 mortgage payment).
-    const billMonth = bill.dueDate.slice(0, 7);
+    const billMonth = effectiveDueDate.slice(0, 7);
     const [yStr, mStr] = billMonth.split("-");
     const yNum = parseInt(yStr, 10);
     const mNum = parseInt(mStr, 10);
@@ -265,8 +266,8 @@ export function guessBillPayment(
   } else {
     // For credit cards, a statement indicates the amount due for the next month.
     // Payments occur on or after the statement closing date, up to 30 days later (past due date).
-    windowStartStr = bill.dueDate;
-    windowEndStr = getBillPastDueDate(bill.dueDate);
+    windowStartStr = effectiveDueDate;
+    windowEndStr = getBillPastDueDate(effectiveDueDate);
   }
 
   // Strictly filter transactions belonging to this bill's account within the window
@@ -354,7 +355,8 @@ export class BillsService {
 
     // Put stored bills in first
     for (const sb of storedBills) {
-      const key = sb.accountId ? `${sb.accountId}_${sb.dueDate}` : sb.id;
+      const effectiveDueDate = sb.dueDateOverride || sb.dueDate;
+      const key = sb.accountId ? `${sb.accountId}_${effectiveDueDate}` : sb.id;
       mergedBillsMap.set(key, sb);
       if (sb.accountId) {
         accountsWithBillsInMonth.add(sb.accountId);
@@ -395,10 +397,10 @@ export class BillsService {
           statementAmount,
           minimumAmountDue: minDue,
           dueDate,
+          dueDateOverride: null,
           isPaid: false,
           paidDate: null,
           isPaidOverridden: false,
-          isDueDateOverridden: false,
           autoPayEnabled: false,
           category: acc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
           notes: null,
@@ -461,9 +463,11 @@ export class BillsService {
       }
     }
 
-    // Sort bills by statement date (dueDate) ascending so older statements match payments first
+    // Sort bills by statement/due date ascending so older statements match payments first
     const sortedBills = Array.from(mergedBillsMap.values()).sort((a, b) => {
-      if (a.dueDate !== b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+      const dateA = a.dueDateOverride || a.dueDate;
+      const dateB = b.dueDateOverride || b.dueDate;
+      if (dateA !== dateB) return dateA.localeCompare(dateB);
       return a.name.localeCompare(b.name);
     });
 
@@ -505,10 +509,12 @@ export class BillsService {
       }
 
       // Calculate days until due or late:
-      // For loans: dueDate is the actual due date in the current month.
-      // For credit cards: dueDate is the statement date; bill is not past due until 30 days later.
+      // If dueDateOverride is set, that takes precedence as the due date.
+      // For loans: effectiveDueDate is the actual due date in the current month.
+      // For credit cards: effectiveDueDate is the statement date; bill is not past due until 30 days later.
       const isLoan = isLoanBill(effectiveBill, acc);
-      const pastDueDate = isLoan ? effectiveBill.dueDate : getBillPastDueDate(effectiveBill.dueDate);
+      const effectiveDueDate = effectiveBill.dueDateOverride || effectiveBill.dueDate;
+      const pastDueDate = isLoan ? effectiveDueDate : getBillPastDueDate(effectiveDueDate);
       const pastDueTime = new Date(`${pastDueDate}T23:59:59Z`).getTime();
       const nowTime = new Date(`${todayStr}T00:00:00Z`).getTime();
       const diffMs = pastDueTime - nowTime;
@@ -685,19 +691,21 @@ export class BillsService {
   }
 
   /**
-   * Manually sets or adjusts a bill's due date.
-   * This overrides any default derived or provider-synced due date and takes precedence.
+   * Manually sets or clears a bill's due date override.
+   * If a date string is provided, dueDateOverride is set to that date.
+   * If null is provided, the override is cleared and the bill reverts to its original dueDate.
    */
   async updateBillDueDate(
     userId: string,
     billId: string,
-    newDueDate: string
+    dueDateOverride: string | null
   ): Promise<Bill> {
     let updatedBill: Bill;
 
     if (billId.startsWith("derived_")) {
       const parts = billId.split("_");
-      // Format: derived_{accountId}_{dueDate}
+      // Format: derived_{accountId}_{originalDueDate}
+      const originalDueDate = parts[parts.length - 1];
       const accountId = parts.slice(1, parts.length - 1).join("_");
 
       const account = await this.db.getAccount(accountId, userId);
@@ -710,11 +718,12 @@ export class BillsService {
         name: account?.official_name || account?.name || "Bill",
         statementAmount,
         minimumAmountDue: minDue,
-        dueDate: newDueDate,
+        dueDate: originalDueDate,
+        dueDateOverride,
+        isDueDateOverridden: Boolean(dueDateOverride),
         isPaid: false,
         paidDate: null,
         isPaidOverridden: false,
-        isDueDateOverridden: true,
         paidTransactionIds: [],
         autoPayEnabled: false,
         category: account?.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
@@ -724,7 +733,7 @@ export class BillsService {
       if (!existing) {
         throw new Error("Bill not found");
       }
-      updatedBill = await this.db.updateBillDueDate(billId, userId, newDueDate, true);
+      updatedBill = await this.db.updateBillDueDate(billId, userId, dueDateOverride);
     }
 
     // Invalidate screen cache for bills so next request gets fresh calendar data

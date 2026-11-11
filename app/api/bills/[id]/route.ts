@@ -12,15 +12,16 @@ export async function PATCH(
     const { id } = await props.params;
     const body = await req.json();
 
-    const { dueDate } = body;
-    if (!dueDate || typeof dueDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+    const rawInput = body.dueDateOverride !== undefined ? body.dueDateOverride : body.dueDate;
+
+    if (rawInput !== null && (typeof rawInput !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(rawInput))) {
       return NextResponse.json(
-        { error: "Invalid due date format. Expected YYYY-MM-DD" },
+        { error: "Invalid due date format. Expected YYYY-MM-DD or null" },
         { status: 400 }
       );
     }
 
-    const bill = await billsService.updateBillDueDate(user.id, id, dueDate);
+    const bill = await billsService.updateBillDueDate(user.id, id, rawInput);
 
     return NextResponse.json({ success: true, bill });
   } catch (error: any) {

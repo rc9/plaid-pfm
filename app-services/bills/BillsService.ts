@@ -47,20 +47,21 @@ export class BillsClientService {
     return data;
   }
 
-  async updateDueDate(id: string, dueDate: string, previousDueDate?: string): Promise<Bill> {
+  async updateDueDate(id: string, dueDateOverride: string | null, previousDueDate?: string): Promise<Bill> {
     const res = await fetch(`/api/bills/${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ dueDate }),
+      body: JSON.stringify({ dueDateOverride }),
     });
     if (!res.ok) {
       throw new Error("Failed to update bill due date");
     }
     const data = await res.json();
     if (typeof window !== "undefined" && isDownloadedOnPhone()) {
-      const month = dueDate.slice(0, 7);
-      await pwaStorage.invalidateBill(id, month);
-      if (previousDueDate && previousDueDate.slice(0, 7) !== month) {
+      if (dueDateOverride) {
+        await pwaStorage.invalidateBill(id, dueDateOverride.slice(0, 7));
+      }
+      if (previousDueDate) {
         await pwaStorage.invalidateBill(id, previousDueDate.slice(0, 7));
       }
     }

@@ -1041,15 +1041,17 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.deepEqual(billNullable.paidTransactionIds, []);
     assert.equal(billNullable.paidTransactions?.length, 0);
 
-    // 10. User manually adjusts due date
+    // 10. User manually adjusts due date override
     const updatedDue = await billsService.updateBillDueDate(testUser.id, "pg_test_bill_1", "2026-10-28");
-    assert.equal(updatedDue.dueDate, "2026-10-28");
+    assert.equal(updatedDue.dueDate, "2026-10-15");
+    assert.equal(updatedDue.dueDateOverride, "2026-10-28");
     assert.equal(updatedDue.isDueDateOverridden, true);
 
     const calAfterDueUpdate = await billsService.getBillsCalendar(testUser.id, "2026-10", new Date("2026-10-15T00:00:00Z"));
     const billAfterDueUpdate = calAfterDueUpdate.bills.find((b) => b.id === "pg_test_bill_1");
     assert.ok(billAfterDueUpdate);
-    assert.equal(billAfterDueUpdate.dueDate, "2026-10-28");
+    assert.equal(billAfterDueUpdate.dueDate, "2026-10-15");
+    assert.equal(billAfterDueUpdate.dueDateOverride, "2026-10-28");
     assert.equal(billAfterDueUpdate.isDueDateOverridden, true);
 
     // Cleanup

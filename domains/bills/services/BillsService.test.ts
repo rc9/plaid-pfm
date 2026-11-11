@@ -71,10 +71,11 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
         statementAmount: b.statementAmount,
         minimumAmountDue: b.minimumAmountDue || null,
         dueDate: b.dueDate,
+        dueDateOverride: b.dueDateOverride ?? null,
         isPaid: Boolean(b.isPaid),
         paidDate: b.paidDate || null,
         isPaidOverridden: b.isPaidOverridden ?? (b.isPaid !== undefined),
-        isDueDateOverridden: b.isDueDateOverridden ?? false,
+        isDueDateOverridden: Boolean(b.dueDateOverride),
         paidTransactionIds: b.paidTransactionIds || [],
         autoPayEnabled: Boolean(b.autoPayEnabled),
         category: b.category || "Other",
@@ -91,9 +92,11 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
         statementAmount: 100,
         minimumAmountDue: 25,
         dueDate: "2026-10-15",
+        dueDateOverride: null,
         isPaid,
         paidDate: isPaid ? (paidDate || "2026-10-15") : null,
         isPaidOverridden,
+        isDueDateOverridden: false,
         paidTransactionIds: isPaid ? (paidTransactionIds || []) : [],
         autoPayEnabled: false,
         category: "Credit Cards",
@@ -101,7 +104,7 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       } as Bill),
-    updateBillDueDate: async (id, userId, dueDate, isDueDateOverridden = true) =>
+    updateBillDueDate: async (id, userId, dueDateOverride) =>
       ({
         id,
         userId,
@@ -109,11 +112,12 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
         name: "Test Bill",
         statementAmount: 100,
         minimumAmountDue: 25,
-        dueDate,
+        dueDate: "2026-10-18",
+        dueDateOverride,
         isPaid: false,
         paidDate: null,
         isPaidOverridden: false,
-        isDueDateOverridden,
+        isDueDateOverridden: Boolean(dueDateOverride),
         paidTransactionIds: [],
         autoPayEnabled: false,
         category: "Credit Cards",
@@ -426,7 +430,7 @@ test("BillsService - markBillPaid", async (t) => {
 });
 
 test("BillsService - updateBillDueDate", async (t) => {
-  await t.test("manually sets due date for a derived bill, persisting it with isDueDateOverridden=true", async () => {
+  await t.test("manually sets due date for a derived bill, persisting it with dueDateOverride", async () => {
     let upsertedInput: any = null;
     const mockDb = createMockDb({
       getAccount: async () => mockCreditAccount,
@@ -435,6 +439,7 @@ test("BillsService - updateBillDueDate", async (t) => {
         return {
           ...input,
           id: "persisted_custom_due_bill",
+          isDueDateOverridden: Boolean(input.dueDateOverride),
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         } as any;
@@ -450,10 +455,13 @@ test("BillsService - updateBillDueDate", async (t) => {
 
     assert.ok(upsertedInput);
     assert.equal(upsertedInput.accountId, "acc_sapphire");
-    assert.equal(upsertedInput.dueDate, "2026-10-25");
-    assert.equal(upsertedInput.isDueDateOverridden, true);
+    // Original dueDate must be preserved from derived ID
+    assert.equal(upsertedInput.dueDate, "2026-10-18");
+    // Override date is set
+    assert.equal(upsertedInput.dueDateOverride, "2026-10-25");
     assert.equal(result.id, "persisted_custom_due_bill");
-    assert.equal(result.dueDate, "2026-10-25");
+    assert.equal(result.dueDate, "2026-10-18");
+    assert.equal(result.dueDateOverride, "2026-10-25");
     assert.equal(result.isDueDateOverridden, true);
   });
 
@@ -468,6 +476,7 @@ test("BillsService - updateBillDueDate", async (t) => {
         statementAmount: 1450.75,
         minimumAmountDue: 29.02,
         dueDate: "2026-10-18",
+        dueDateOverride: null,
         isPaid: false,
         paidDate: null,
         isPaidOverridden: false,
@@ -478,8 +487,8 @@ test("BillsService - updateBillDueDate", async (t) => {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       }),
-      updateBillDueDate: async (id, userId, dueDate, isDueDateOverridden) => {
-        updatedDueArgs = { id, userId, dueDate, isDueDateOverridden };
+      updateBillDueDate: async (id, userId, dueDateOverride) => {
+        updatedDueArgs = { id, userId, dueDateOverride };
         return {
           id,
           userId,
@@ -487,11 +496,12 @@ test("BillsService - updateBillDueDate", async (t) => {
           name: "Chase Sapphire",
           statementAmount: 1450.75,
           minimumAmountDue: 29.02,
-          dueDate,
+          dueDate: "2026-10-18",
+          dueDateOverride,
           isPaid: false,
           paidDate: null,
           isPaidOverridden: false,
-          isDueDateOverridden: Boolean(isDueDateOverridden),
+          isDueDateOverridden: Boolean(dueDateOverride),
           autoPayEnabled: false,
           category: "Credit Cards",
           notes: null,
@@ -506,10 +516,67 @@ test("BillsService - updateBillDueDate", async (t) => {
 
     assert.ok(updatedDueArgs);
     assert.equal(updatedDueArgs.id, "bill_existing_1");
-    assert.equal(updatedDueArgs.dueDate, "2026-10-28");
-    assert.equal(updatedDueArgs.isDueDateOverridden, true);
-    assert.equal(result.dueDate, "2026-10-28");
+    assert.equal(updatedDueArgs.dueDateOverride, "2026-10-28");
+    assert.equal(result.dueDate, "2026-10-18");
+    assert.equal(result.dueDateOverride, "2026-10-28");
     assert.equal(result.isDueDateOverridden, true);
+  });
+
+  await t.test("clears manual due date override when passed null", async () => {
+    let updatedDueArgs: any = null;
+    const mockDb = createMockDb({
+      getBill: async (id, userId) => ({
+        id,
+        userId,
+        accountId: "acc_sapphire",
+        name: "Chase Sapphire",
+        statementAmount: 1450.75,
+        minimumAmountDue: 29.02,
+        dueDate: "2026-10-18",
+        dueDateOverride: "2026-10-28",
+        isPaid: false,
+        paidDate: null,
+        isPaidOverridden: false,
+        isDueDateOverridden: true,
+        autoPayEnabled: false,
+        category: "Credit Cards",
+        notes: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }),
+      updateBillDueDate: async (id, userId, dueDateOverride) => {
+        updatedDueArgs = { id, userId, dueDateOverride };
+        return {
+          id,
+          userId,
+          accountId: "acc_sapphire",
+          name: "Chase Sapphire",
+          statementAmount: 1450.75,
+          minimumAmountDue: 29.02,
+          dueDate: "2026-10-18",
+          dueDateOverride,
+          isPaid: false,
+          paidDate: null,
+          isPaidOverridden: false,
+          isDueDateOverridden: Boolean(dueDateOverride),
+          autoPayEnabled: false,
+          category: "Credit Cards",
+          notes: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const result = await service.updateBillDueDate("user_123", "bill_existing_1", null);
+
+    assert.ok(updatedDueArgs);
+    assert.equal(updatedDueArgs.id, "bill_existing_1");
+    assert.equal(updatedDueArgs.dueDateOverride, null);
+    assert.equal(result.dueDate, "2026-10-18");
+    assert.equal(result.dueDateOverride, null);
+    assert.equal(result.isDueDateOverridden, false);
   });
 
   await t.test("in getBillsCalendar, manually adjusted due date takes precedence over default derived date and prevents duplicate", async () => {
@@ -523,7 +590,8 @@ test("BillsService - updateBillDueDate", async (t) => {
           name: "Chase Sapphire Preferred",
           statementAmount: 1450.75,
           minimumAmountDue: 29.02,
-          dueDate: "2026-10-25", // user moved due date to 25th
+          dueDate: "2026-10-18",
+          dueDateOverride: "2026-10-25", // user moved due date to 25th
           isPaid: false,
           paidDate: null,
           isPaidOverridden: false,
@@ -544,7 +612,8 @@ test("BillsService - updateBillDueDate", async (t) => {
     // Should only have 1 bill for the account, with the manually overridden due date
     assert.equal(calendar.bills.length, 1);
     assert.equal(calendar.bills[0].id, "bill_override_1");
-    assert.equal(calendar.bills[0].dueDate, "2026-10-25");
+    assert.equal(calendar.bills[0].dueDate, "2026-10-18");
+    assert.equal(calendar.bills[0].dueDateOverride, "2026-10-25");
     assert.equal(calendar.bills[0].isDueDateOverridden, true);
   });
 });

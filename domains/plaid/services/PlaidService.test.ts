@@ -50,7 +50,7 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
     getBill: async () => null,
     upsertBill: async (b) => b as any,
     markBillPaid: async (id) => ({ id } as any),
-    updateBillDueDate: async (id, userId, dueDate) => ({ id, dueDate } as any),
+    updateBillDueDate: async (id, userId, dueDateOverride) => ({ id, dueDateOverride } as any),
     deleteBill: async () => {},
     getBillNotificationSettings: async () => null,
     upsertBillNotificationSettings: async (s) => s as any,
@@ -516,7 +516,8 @@ test("PlaidService - syncUserData", async (t) => {
           name: "Chase Sapphire",
           statementAmount: 2000.0,
           minimumAmountDue: 40.0,
-          dueDate: "2026-11-28", // User manually set to Nov 28
+          dueDate: "2026-11-20",
+          dueDateOverride: "2026-11-28", // User manually set to Nov 28
           isPaid: false,
           paidDate: null,
           isPaidOverridden: false,
@@ -594,9 +595,9 @@ test("PlaidService - syncUserData", async (t) => {
 
     assert.equal(result.success, true);
     assert.equal(upsertedBills.length, 1);
-    // User manual due date 2026-11-28 must be preserved over Plaid's 2026-11-20
-    assert.equal(upsertedBills[0].dueDate, "2026-11-28");
-    assert.equal(upsertedBills[0].isDueDateOverridden, true);
+    // Plaid updates base dueDate to 2026-11-20 and preserves user's dueDateOverride 2026-11-28
+    assert.equal(upsertedBills[0].dueDate, "2026-11-20");
+    assert.equal(upsertedBills[0].dueDateOverride, "2026-11-28");
     assert.equal(upsertedBills[0].statementAmount, 2400.0);
   });
 

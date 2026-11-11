@@ -274,35 +274,37 @@ export function BillsCalendarView({
     }
   };
 
-  const handleUpdateDueDate = async (bill: EnrichedBillItem, newDueDate: string) => {
+  const handleUpdateDueDate = async (bill: EnrichedBillItem, newDueDate: string | null) => {
     // Break PWA cache for this specific item on write
     if (isDownloadedOnPhone()) {
-      const month = (bill.dueDate || selectedMonth).slice(0, 7);
-      await pwaStorage.invalidateBill(bill.id, month);
-      const newMonth = newDueDate.slice(0, 7);
-      if (newMonth !== month) {
-        await pwaStorage.invalidateBill(bill.id, newMonth);
+      const prevMonth = (bill.dueDateOverride || bill.dueDate || selectedMonth).slice(0, 7);
+      await pwaStorage.invalidateBill(bill.id, prevMonth);
+      if (newDueDate) {
+        const newMonth = newDueDate.slice(0, 7);
+        if (newMonth !== prevMonth) {
+          await pwaStorage.invalidateBill(bill.id, newMonth);
+        }
       }
     }
 
     // Optimistic update
     if (data) {
       const isLoan = isLoanBill(bill, bill.account);
-      const pastDueDate = getBillPastDueDate(newDueDate);
-      const effectiveDueDate = isLoan ? newDueDate : pastDueDate;
-      const isOverdue = todayStr > effectiveDueDate;
+      const effectiveDueDate = newDueDate || bill.dueDate;
+      const pastDueDate = isLoan ? effectiveDueDate : getBillPastDueDate(effectiveDueDate);
+      const isOverdue = todayStr > pastDueDate;
 
       const updatedBills = data.bills.map((b) =>
         b.id === bill.id
           ? {
               ...b,
-              dueDate: newDueDate,
-              isDueDateOverridden: true,
+              dueDateOverride: newDueDate,
+              isDueDateOverridden: Boolean(newDueDate),
               status: b.isPaid
                 ? ("paid" as BillStatus)
                 : isOverdue
                 ? ("overdue" as BillStatus)
-                : todayStr === effectiveDueDate
+                : todayStr === pastDueDate
                 ? ("due_today" as BillStatus)
                 : ("upcoming" as BillStatus),
             }
@@ -313,17 +315,17 @@ export function BillsCalendarView({
       if (selectedBillForPopover && selectedBillForPopover.id === bill.id) {
         setSelectedBillForPopover({
           ...selectedBillForPopover,
-          dueDate: newDueDate,
-          isDueDateOverridden: true,
+          dueDateOverride: newDueDate,
+          isDueDateOverridden: Boolean(newDueDate),
         });
       }
     }
 
     try {
-      const updated = await billsClientService.updateDueDate(bill.id, newDueDate, bill.dueDate);
+      const updated = await billsClientService.updateDueDate(bill.id, newDueDate, bill.dueDateOverride || bill.dueDate);
       if (selectedBillForPopover && selectedBillForPopover.id === bill.id) {
         setSelectedBillForPopover((prev) =>
-          prev ? { ...prev, dueDate: updated.dueDate, isDueDateOverridden: true } : null
+          prev ? { ...prev, dueDateOverride: updated.dueDateOverride ?? null, isDueDateOverridden: Boolean(updated.dueDateOverride) } : null
         );
       }
       fetchCalendar();
@@ -405,9 +407,10 @@ export function BillsCalendarView({
     const map = new Map<string, EnrichedBillItem[]>();
     if (!data?.bills) return map;
     for (const b of data.bills) {
-      const list = map.get(b.dueDate) || [];
+      const billDate = b.dueDateOverride || b.dueDate;
+      const list = map.get(billDate) || [];
       list.push(b);
-      map.set(b.dueDate, list);
+      map.set(billDate, list);
     }
     return map;
   }, [data]);

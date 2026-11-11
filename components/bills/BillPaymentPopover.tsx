@@ -23,7 +23,7 @@ interface BillPaymentPopoverProps {
   bill: EnrichedBillItem | null;
   onToggleUnpaid?: (bill: EnrichedBillItem) => void;
   onOpenMarkPaid?: (bill: EnrichedBillItem) => void;
-  onUpdateDueDate?: (bill: EnrichedBillItem, newDueDate: string) => Promise<void> | void;
+  onUpdateDueDate?: (bill: EnrichedBillItem, newDueDate: string | null) => Promise<void> | void;
 }
 
 export function BillPaymentPopover({
@@ -40,7 +40,7 @@ export function BillPaymentPopover({
 
   useEffect(() => {
     if (bill) {
-      setEditDueDate(bill.dueDate);
+      setEditDueDate(bill.dueDateOverride || bill.dueDate);
       setIsEditingDueDate(false);
     }
   }, [bill]);
@@ -117,18 +117,20 @@ export function BillPaymentPopover({
                   onChange={(e) => setEditDueDate(e.target.value)}
                   className="bg-slate-900 border border-cyan-500/50 rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-400 text-right"
                 />
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-wrap justify-end">
                   <button
                     type="button"
                     disabled={savingDueDate || !editDueDate}
                     onClick={async () => {
-                      if (!editDueDate || editDueDate === bill.dueDate) {
+                      if (!editDueDate || editDueDate === (bill.dueDateOverride || bill.dueDate)) {
                         setIsEditingDueDate(false);
                         return;
                       }
                       try {
                         setSavingDueDate(true);
-                        await onUpdateDueDate?.(bill, editDueDate);
+                        // If user selects the original dueDate, clear the override (pass null)
+                        const val = editDueDate === bill.dueDate ? null : editDueDate;
+                        await onUpdateDueDate?.(bill, val);
                         setIsEditingDueDate(false);
                       } finally {
                         setSavingDueDate(false);
@@ -138,11 +140,30 @@ export function BillPaymentPopover({
                   >
                     {savingDueDate ? "Saving..." : "Save"}
                   </button>
+                  {bill.dueDateOverride && (
+                    <button
+                      type="button"
+                      disabled={savingDueDate}
+                      onClick={async () => {
+                        try {
+                          setSavingDueDate(true);
+                          await onUpdateDueDate?.(bill, null);
+                          setIsEditingDueDate(false);
+                        } finally {
+                          setSavingDueDate(false);
+                        }
+                      }}
+                      className="px-2 py-0.5 rounded-md bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 text-[11px] transition-all cursor-pointer"
+                      title="Revert to original due date"
+                    >
+                      Reset
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={savingDueDate}
                     onClick={() => {
-                      setEditDueDate(bill.dueDate);
+                      setEditDueDate(bill.dueDateOverride || bill.dueDate);
                       setIsEditingDueDate(false);
                     }}
                     className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/15 text-slate-300 text-[11px] transition-all cursor-pointer"
@@ -155,13 +176,16 @@ export function BillPaymentPopover({
               <div className="flex flex-col items-end mt-0.5">
                 <div className="text-sm font-semibold text-slate-200 flex items-center justify-end gap-1">
                   <Calendar className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>{bill.dueDate}</span>
+                  <span>{bill.dueDateOverride || bill.dueDate}</span>
                 </div>
-                {bill.isDueDateOverridden && (
-                  <span className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 border border-purple-500/30 text-purple-300">
-                    <UserCheck className="w-2.5 h-2.5" />
-                    Manually adjusted
-                  </span>
+                {bill.dueDateOverride && (
+                  <div className="flex items-center gap-1.5 mt-1 flex-wrap justify-end">
+                    <span className="text-[10px] text-slate-400">Orig: {bill.dueDate}</span>
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 border border-purple-500/30 text-purple-300">
+                      <UserCheck className="w-2.5 h-2.5" />
+                      Manually adjusted
+                    </span>
+                  </div>
                 )}
               </div>
             )}
