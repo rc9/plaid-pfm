@@ -1,6 +1,7 @@
 import { DatabaseAdapter, Account, PlaidLink } from "@/lib/db/types";
 import { db as defaultDb } from "@/lib/db";
 import { screenCache } from "@/lib/cache/screen-cache";
+import { ValidationError } from "@/lib/errors";
 
 export class AccountsService {
   constructor(private readonly db: DatabaseAdapter = defaultDb) {}
@@ -28,8 +29,18 @@ export class AccountsService {
    * Updates an account's display name in the database and writes through the cache.
    */
   async updateAccountName(userId: string, accountId: string, name: string): Promise<Account> {
-    const updated = await this.db.updateAccountName(accountId, userId, name);
-    this.writeThroughAccountName(userId, accountId, name);
+    if (!userId || typeof userId !== "string" || !userId.trim()) {
+      throw new ValidationError("User ID is required");
+    }
+    if (!accountId || typeof accountId !== "string" || !accountId.trim()) {
+      throw new ValidationError("Account ID is required");
+    }
+    if (!name || typeof name !== "string" || !name.trim()) {
+      throw new ValidationError("Account name is required and cannot be empty");
+    }
+    const cleanName = name.trim();
+    const updated = await this.db.updateAccountName(accountId, userId, cleanName);
+    this.writeThroughAccountName(userId, accountId, cleanName);
     return updated;
   }
 

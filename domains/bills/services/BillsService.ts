@@ -10,6 +10,9 @@ import {
 import { db as defaultDb } from "@/lib/db";
 import { isCreditCardOrLoanPayment } from "@/lib/cashflow";
 import { screenCache } from "@/lib/cache/screen-cache";
+import { ValidationError, NotFoundError } from "@/lib/errors";
+
+export { ValidationError, NotFoundError };
 
 export type BillStatus = "upcoming" | "due_soon" | "due_today" | "overdue" | "paid";
 
@@ -636,6 +639,19 @@ export class BillsService {
     isPaidOverridden: boolean = true,
     paidTransactionIds?: string[]
   ): Promise<Bill> {
+    if (!userId || typeof userId !== "string" || !userId.trim()) {
+      throw new ValidationError("User ID is required");
+    }
+    if (!billId || typeof billId !== "string" || !billId.trim()) {
+      throw new ValidationError("Bill ID is required");
+    }
+    if (typeof isPaid !== "boolean") {
+      throw new ValidationError("isPaid boolean is required");
+    }
+    if (paidDate && (typeof paidDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(paidDate))) {
+      throw new ValidationError("Invalid paid date format. Expected YYYY-MM-DD");
+    }
+
     let updatedBill: Bill;
     // If it's a derived bill, create a persisted record
     if (billId.startsWith("derived_")) {
@@ -700,6 +716,19 @@ export class BillsService {
     billId: string,
     dueDateOverride: string | null
   ): Promise<Bill> {
+    if (!userId || typeof userId !== "string" || !userId.trim()) {
+      throw new ValidationError("User ID is required");
+    }
+    if (!billId || typeof billId !== "string" || !billId.trim()) {
+      throw new ValidationError("Bill ID is required");
+    }
+    if (
+      dueDateOverride !== null &&
+      (typeof dueDateOverride !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dueDateOverride))
+    ) {
+      throw new ValidationError("Invalid due date format. Expected YYYY-MM-DD or null");
+    }
+
     let updatedBill: Bill;
 
     if (billId.startsWith("derived_")) {
@@ -731,7 +760,7 @@ export class BillsService {
     } else {
       const existing = await this.db.getBill(billId, userId);
       if (!existing) {
-        throw new Error("Bill not found");
+        throw new NotFoundError("Bill not found");
       }
       updatedBill = await this.db.updateBillDueDate(billId, userId, dueDateOverride);
     }
@@ -746,6 +775,29 @@ export class BillsService {
    * Creates or updates a bill.
    */
   async upsertBill(userId: string, input: Omit<UpsertBillInput, "userId">): Promise<Bill> {
+    if (!userId || typeof userId !== "string" || !userId.trim()) {
+      throw new ValidationError("User ID is required");
+    }
+    if (!input) {
+      throw new ValidationError("Bill input is required");
+    }
+    if (!input.name || typeof input.name !== "string" || !input.name.trim()) {
+      throw new ValidationError("Bill name is required");
+    }
+    if (!input.dueDate || typeof input.dueDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.dueDate)) {
+      throw new ValidationError("Invalid due date format. Expected YYYY-MM-DD");
+    }
+    if (input.statementAmount === undefined || isNaN(Number(input.statementAmount))) {
+      throw new ValidationError("Statement amount is required");
+    }
+    if (
+      input.dueDateOverride !== undefined &&
+      input.dueDateOverride !== null &&
+      (typeof input.dueDateOverride !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.dueDateOverride))
+    ) {
+      throw new ValidationError("Invalid due date override format. Expected YYYY-MM-DD or null");
+    }
+
     let id = input.id;
     if (id && id.startsWith("derived_")) {
       id = undefined;
@@ -770,6 +822,12 @@ export class BillsService {
    * Deletes a bill.
    */
   async deleteBill(userId: string, billId: string): Promise<void> {
+    if (!userId || typeof userId !== "string" || !userId.trim()) {
+      throw new ValidationError("User ID is required");
+    }
+    if (!billId || typeof billId !== "string" || !billId.trim()) {
+      throw new ValidationError("Bill ID is required");
+    }
     if (billId.startsWith("derived_")) {
       return; // Derived bills aren't in DB
     }

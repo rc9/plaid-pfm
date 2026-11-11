@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AccountsService } from "./AccountsService";
+import { ValidationError } from "@/lib/errors";
 import {
   DatabaseAdapter,
   Account,
@@ -166,6 +167,32 @@ test("AccountsService - updateAccountName and write-through persistence", async 
     const cachedResult = await service.getUserAccountsAndLinks("user_test");
     assert.equal(cachedResult.accounts[0].name, "Primary Checking Account");
     assert.equal(cachedResult.accounts[0].mask, "1111");
+  });
+
+  await t.test("throws ValidationError when account name is empty or whitespace", async () => {
+    const service = new AccountsService(createMockDb());
+
+    await assert.rejects(
+      async () => {
+        await service.updateAccountName("user_test", "acc_1", "");
+      },
+      (err: any) => {
+        assert.ok(err instanceof ValidationError);
+        assert.equal(err.message, "Account name is required and cannot be empty");
+        return true;
+      }
+    );
+
+    await assert.rejects(
+      async () => {
+        await service.updateAccountName("user_test", "acc_1", "   ");
+      },
+      (err: any) => {
+        assert.ok(err instanceof ValidationError);
+        assert.equal(err.message, "Account name is required and cannot be empty");
+        return true;
+      }
+    );
   });
 });
 

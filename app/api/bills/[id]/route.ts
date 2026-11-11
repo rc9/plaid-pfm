@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { billsService } from "@/services";
 import { requireAuth } from "@/lib/auth/session";
 import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
+import { isValidationError, isNotFoundError } from "@/lib/errors";
 
 export async function PATCH(
   req: NextRequest,
@@ -14,18 +15,17 @@ export async function PATCH(
 
     const rawInput = body.dueDateOverride !== undefined ? body.dueDateOverride : body.dueDate;
 
-    if (rawInput !== null && (typeof rawInput !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(rawInput))) {
-      return NextResponse.json(
-        { error: "Invalid due date format. Expected YYYY-MM-DD or null" },
-        { status: 400 }
-      );
-    }
-
     const bill = await billsService.updateBillDueDate(user.id, id, rawInput);
 
     return NextResponse.json({ success: true, bill });
   } catch (error: any) {
     if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
+    if (isValidationError(error)) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    if (isNotFoundError(error)) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
     console.error("Failed to update bill due date:", error);
     return NextResponse.json(
       { error: error.message || "Failed to update bill due date" },
@@ -47,6 +47,12 @@ export async function DELETE(
     return NextResponse.json({ success: true });
   } catch (error: any) {
     if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
+    if (isValidationError(error)) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    if (isNotFoundError(error)) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
     console.error("Failed to delete bill:", error);
     return NextResponse.json(
       { error: error.message || "Failed to delete bill" },

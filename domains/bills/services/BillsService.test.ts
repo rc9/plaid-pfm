@@ -9,6 +9,8 @@ import {
   guessBillPayment,
   isPaymentTransaction,
   isLoanBill,
+  ValidationError,
+  NotFoundError,
 } from "./BillsService";
 import {
   DatabaseAdapter,
@@ -427,6 +429,22 @@ test("BillsService - markBillPaid", async (t) => {
     assert.equal(result.isPaid, true);
     assert.equal(result.paidDate, "2026-10-16");
   });
+
+  await t.test("throws ValidationError when isPaid is not a boolean", async () => {
+    const mockDb = createMockDb();
+    const service = new BillsService(mockDb);
+
+    await assert.rejects(
+      async () => {
+        await (service as any).markBillPaid("user_123", "bill_1", "not_boolean");
+      },
+      (err: any) => {
+        assert.ok(err instanceof ValidationError);
+        assert.equal(err.message, "isPaid boolean is required");
+        return true;
+      }
+    );
+  });
 });
 
 test("BillsService - updateBillDueDate", async (t) => {
@@ -577,6 +595,55 @@ test("BillsService - updateBillDueDate", async (t) => {
     assert.equal(result.dueDate, "2026-10-18");
     assert.equal(result.dueDateOverride, null);
     assert.equal(result.isDueDateOverridden, false);
+  });
+
+  await t.test("throws ValidationError when dueDateOverride format is invalid", async () => {
+    const mockDb = createMockDb();
+    const service = new BillsService(mockDb);
+
+    await assert.rejects(
+      async () => {
+        await service.updateBillDueDate("user_123", "bill_1", "invalid-date");
+      },
+      (err: any) => {
+        assert.ok(err instanceof ValidationError);
+        assert.equal(err.name, "ValidationError");
+        assert.equal(err.statusCode, 400);
+        assert.ok(err.message.includes("Invalid due date format"));
+        return true;
+      }
+    );
+
+    await assert.rejects(
+      async () => {
+        await service.updateBillDueDate("user_123", "", "2026-10-25");
+      },
+      (err: any) => {
+        assert.ok(err instanceof ValidationError);
+        assert.equal(err.message, "Bill ID is required");
+        return true;
+      }
+    );
+  });
+
+  await t.test("throws NotFoundError when existing bill is not found in database", async () => {
+    const mockDb = createMockDb({
+      getBill: async () => null,
+    });
+    const service = new BillsService(mockDb);
+
+    await assert.rejects(
+      async () => {
+        await service.updateBillDueDate("user_123", "bill_non_existent", "2026-10-25");
+      },
+      (err: any) => {
+        assert.ok(err instanceof NotFoundError);
+        assert.equal(err.name, "NotFoundError");
+        assert.equal(err.statusCode, 404);
+        assert.equal(err.message, "Bill not found");
+        return true;
+      }
+    );
   });
 
   await t.test("in getBillsCalendar, manually adjusted due date takes precedence over default derived date and prevents duplicate", async () => {
