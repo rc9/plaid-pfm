@@ -1,71 +1,82 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {
+  parseBillDueDateInfo,
+  getMonthCalendarGridInfo,
+  formatSelectedDueDate,
+  computeNewDueDateOverride,
+} from "@/lib/bill-date-picker";
 
-// Test suite for bill due date day-picker calculations and month locking
-test("BillDatePickerPopover logic", async (t) => {
-  await t.test("calculates correct days in month and starting weekday for various months", () => {
+// Test suite for bill due date business logic functions
+test("BillDatePicker business logic functions", async (t) => {
+  await t.test("parseBillDueDateInfo extracts month, year, and compares original bill date", () => {
+    // Overridden bill: 25th overridden from 18th in same month
+    const info = parseBillDueDateInfo("2026-10-25", "2026-10-18");
+    assert.equal(info.year, 2026);
+    assert.equal(info.month, 10);
+    assert.equal(info.monthName, "October");
+    assert.equal(info.initialDay, 25);
+    assert.equal(info.defaultDay, 18);
+    assert.equal(info.isOrigInSameMonth, true);
+
+    // Cross-month or default bill without override
+    const defaultInfo = parseBillDueDateInfo("2026-11-05", "2026-11-05");
+    assert.equal(defaultInfo.month, 11);
+    assert.equal(defaultInfo.monthName, "November");
+    assert.equal(defaultInfo.initialDay, 5);
+    assert.equal(defaultInfo.defaultDay, 5);
+    assert.equal(defaultInfo.isOrigInSameMonth, true);
+  });
+
+  await t.test("getMonthCalendarGridInfo calculates correct days in month and starting weekday", () => {
     // October 2026: 31 days, starts on Thursday (index 4)
-    const octDays = new Date(2026, 10, 0).getDate();
-    const octFirstDay = new Date(2026, 10 - 1, 1).getDay();
-    assert.equal(octDays, 31);
-    assert.equal(octFirstDay, 4); // Thursday
+    const octGrid = getMonthCalendarGridInfo(2026, 10);
+    assert.equal(octGrid.totalDays, 31);
+    assert.equal(octGrid.firstDayOfWeek, 4); // Thursday
+    assert.equal(octGrid.days.length, 31);
+    assert.equal(octGrid.days[0], 1);
+    assert.equal(octGrid.days[30], 31);
 
     // November 2026: 30 days, starts on Sunday (index 0)
-    const novDays = new Date(2026, 11, 0).getDate();
-    const novFirstDay = new Date(2026, 11 - 1, 1).getDay();
-    assert.equal(novDays, 30);
-    assert.equal(novFirstDay, 0); // Sunday
+    const novGrid = getMonthCalendarGridInfo(2026, 11);
+    assert.equal(novGrid.totalDays, 30);
+    assert.equal(novGrid.firstDayOfWeek, 0); // Sunday
 
     // February 2026 (non-leap year): 28 days
-    const febDays2026 = new Date(2026, 2, 0).getDate();
-    assert.equal(febDays2026, 28);
+    const febGrid2026 = getMonthCalendarGridInfo(2026, 2);
+    assert.equal(febGrid2026.totalDays, 28);
 
     // February 2028 (leap year): 29 days
-    const febDays2028 = new Date(2028, 2, 0).getDate();
-    assert.equal(febDays2028, 29);
+    const febGrid2028 = getMonthCalendarGridInfo(2028, 2);
+    assert.equal(febGrid2028.totalDays, 29);
   });
 
-  await t.test("locks month and year to bill's effective due date and derives target dates", () => {
-    const effectiveDueDate = "2026-10-18";
-    const [yStr, mStr, dStr] = effectiveDueDate.split("-");
-    const year = parseInt(yStr, 10);
-    const month = parseInt(mStr, 10);
-    const initialDay = parseInt(dStr, 10);
+  await t.test("formatSelectedDueDate formats date with weekday and month", () => {
+    const formatted = formatSelectedDueDate(2026, 10, 22);
+    assert.equal(formatted, "Thursday, October 22, 2026");
 
-    assert.equal(year, 2026);
-    assert.equal(month, 10);
-    assert.equal(initialDay, 18);
-
-    // Selecting day 25 produces 2026-10-25
-    const selectedDay = 25;
-    const paddedDay = String(selectedDay).padStart(2, "0");
-    const newDueDateStr = `${yStr}-${mStr}-${paddedDay}`;
-    assert.equal(newDueDateStr, "2026-10-25");
-
-    // Selecting day 5 produces 2026-10-05 with zero padding
-    const singleDigitDay = 5;
-    const singleDigitPadded = String(singleDigitDay).padStart(2, "0");
-    assert.equal(`${yStr}-${mStr}-${singleDigitPadded}`, "2026-10-05");
+    const formattedSunday = formatSelectedDueDate(2026, 11, 1);
+    assert.equal(formattedSunday, "Sunday, November 1, 2026");
   });
 
-  await t.test("clears manual override (returns null) when selected day matches original statement date", () => {
-    const originalDueDate = "2026-10-18";
-    const currentOverride = "2026-10-25";
+  await t.test("computeNewDueDateOverride returns null when matching default and formatted string when overriding", () => {
+    const info = {
+      yearStr: "2026",
+      monthStr: "10",
+      defaultDay: 18,
+      isOrigInSameMonth: true,
+    };
 
-    const [origY, origM, origD] = originalDueDate.split("-").map(Number);
-    const [effY, effM] = currentOverride.split("-").map(Number);
+    // Selecting default day (18) clears override
+    const payloadDefault = computeNewDueDateOverride(18, info);
+    assert.equal(payloadDefault, null);
 
-    const isOrigInSameMonth = origY === effY && origM === effM;
-    assert.equal(isOrigInSameMonth, true);
+    // Selecting different day (25) creates override
+    const payloadNew = computeNewDueDateOverride(25, info);
+    assert.equal(payloadNew, "2026-10-25");
 
-    // If user picks 18, it matches original -> payload should be null
-    const pickDay18 = 18;
-    const payload18 = (isOrigInSameMonth && pickDay18 === origD) ? null : `2026-10-${pickDay18}`;
-    assert.equal(payload18, null);
-
-    // If user picks 22, it does not match original -> payload should be '2026-10-22'
-    const pickDay22 = 22;
-    const payload22 = (isOrigInSameMonth && pickDay22 === origD) ? null : `2026-10-${pickDay22}`;
-    assert.equal(payload22, "2026-10-22");
+    // Zero-padding single digit day (5)
+    const payloadSingleDigit = computeNewDueDateOverride(5, info);
+    assert.equal(payloadSingleDigit, "2026-10-05");
   });
 });

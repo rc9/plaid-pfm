@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React from "react";
 import { X, Calendar, Lock, UserCheck, RotateCcw, Check } from "lucide-react";
 import { EnrichedBillItem } from "@/services/bills.service";
+import { useBillDatePicker } from "@/hooks/useBillDatePicker";
 
 interface BillDatePickerPopoverProps {
   isOpen: boolean;
@@ -11,132 +12,34 @@ interface BillDatePickerPopoverProps {
   onSaveDueDate: (newDueDate: string | null) => Promise<void> | void;
 }
 
-const MONTH_NAMES = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
 export function BillDatePickerPopover({
   isOpen,
   onClose,
   bill,
   onSaveDueDate,
 }: BillDatePickerPopoverProps) {
-  // Parse the base date that this popover was opened with (bill's effective due date)
-  const effectiveDueDate = bill.dueDateOverride || bill.dueDate;
-
-  const { year, month, yearStr, monthStr, defaultDay, isOrigInSameMonth } = useMemo(() => {
-    const [yStr, mStr, dStr] = (effectiveDueDate || "").split("-");
-    const y = parseInt(yStr || "2026", 10);
-    const m = parseInt(mStr || "1", 10);
-    const d = parseInt(dStr || "1", 10);
-
-    const [origYStr, origMStr, origDStr] = (bill.dueDate || "").split("-");
-    const origY = parseInt(origYStr || "2026", 10);
-    const origM = parseInt(origMStr || "1", 10);
-    const origD = parseInt(origDStr || "1", 10);
-
-    return {
-      year: y,
-      month: m,
-      yearStr: yStr,
-      monthStr: mStr,
-      defaultDay: origD,
-      isOrigInSameMonth: origY === y && origM === m,
-      initialDay: d,
-    };
-  }, [effectiveDueDate, bill.dueDate]);
-
-  const [selectedDay, setSelectedDay] = useState<number>(1);
-  const [saving, setSaving] = useState<boolean>(false);
-
-  // Initialize selected day whenever the popover opens or bill changes
-  useEffect(() => {
-    if (isOpen && effectiveDueDate) {
-      const parts = effectiveDueDate.split("-");
-      const d = parseInt(parts[2] || "1", 10);
-      setSelectedDay(d);
-    }
-  }, [isOpen, effectiveDueDate]);
-
-  // Handle escape key to close
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !saving) {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose, saving]);
-
-  // Days in month and starting weekday (0 = Sun, 6 = Sat)
-  const { totalDays, firstDayOfWeek } = useMemo(() => {
-    const days = new Date(year, month, 0).getDate();
-    const firstDay = new Date(year, month - 1, 1).getDay();
-    return { totalDays: days, firstDayOfWeek: firstDay };
-  }, [year, month]);
-
-  const monthName = MONTH_NAMES[month - 1] || "";
-
-  // Formatted date preview
-  const formattedSelectedDate = useMemo(() => {
-    if (!year || !month || !selectedDay) return "";
-    const dateObj = new Date(year, month - 1, selectedDay);
-    const weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][dateObj.getDay()];
-    return `${weekday}, ${monthName} ${selectedDay}, ${year}`;
-  }, [year, month, selectedDay, monthName]);
-
-  const isCurrentSelectionOriginal = isOrigInSameMonth && selectedDay === defaultDay;
-  const hasActiveOverride = Boolean(bill.dueDateOverride);
-
-  const handleSelectDay = (dayNum: number) => {
-    setSelectedDay(dayNum);
-  };
-
-  const handleSave = async () => {
-    try {
-      setSaving(true);
-      // If user selected the original statement due date, clear the override (pass null)
-      if (isOrigInSameMonth && selectedDay === defaultDay) {
-        await onSaveDueDate(null);
-      } else {
-        const paddedDay = String(selectedDay).padStart(2, "0");
-        const newDueDateStr = `${yearStr}-${monthStr}-${paddedDay}`;
-        await onSaveDueDate(newDueDateStr);
-      }
-      onClose();
-    } catch (err) {
-      console.error("Failed to save bill due date:", err);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleResetToDefault = async () => {
-    try {
-      setSaving(true);
-      await onSaveDueDate(null);
-      onClose();
-    } catch (err) {
-      console.error("Failed to reset bill due date:", err);
-    } finally {
-      setSaving(false);
-    }
-  };
+  const {
+    year,
+    monthName,
+    defaultDay,
+    isOrigInSameMonth,
+    weekdayNames,
+    firstDayOfWeek,
+    totalDays,
+    selectedDay,
+    saving,
+    formattedSelectedDate,
+    isCurrentSelectionOriginal,
+    hasActiveOverride,
+    handleSelectDay,
+    handleSave,
+    handleResetToDefault,
+  } = useBillDatePicker({
+    isOpen,
+    bill,
+    onClose,
+    onSaveDueDate,
+  });
 
   if (!isOpen) return null;
 
@@ -198,7 +101,7 @@ export function BillDatePickerPopover({
         <div className="space-y-1.5">
           {/* Weekday headers */}
           <div className="grid grid-cols-7 text-center">
-            {WEEKDAY_NAMES.map((name) => (
+            {weekdayNames.map((name) => (
               <div key={name} className="text-[11px] font-semibold text-slate-400 py-1">
                 {name}
               </div>
