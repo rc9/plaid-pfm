@@ -86,6 +86,120 @@ export function deriveAccountDueDay(account: Account): number {
   return 5 + (hash % 23);
 }
 
+export interface AccountBillDueDateResolution {
+  dueDate: string;
+  dueDateOverride: string | null;
+  isDueDateOverridden: boolean;
+  source: "liability" | "previous_override" | "saved_liability" | "heuristic";
+}
+
+/**
+ * Resolves the billing due date for an account in a target month, ordered by priority:
+ * 1. attempt to use the nextPaymentDueDate from the liability for the target month
+ * 2. check if this account's previous bill has been edited to manually set a due date and use that same date to guestimate for the new month in question. This can set the new bill's due date as a manual override so it can be used the next round too.
+ * 3. use a saved nextPaymentDueDate on account from when a liability saved previously to guestimate the same date for the month in question (does NOT overwrite account's nextPaymentDueDate)
+ * 4. fallback heuristic based on account name keywords or deterministic hash
+ */
+export function resolveAccountBillDueDate(
+  account: Account,
+  targetMonth: string,
+  previousBills: Bill[] = []
+): AccountBillDueDateResolution {
+  const [yearStr, monthStr] = targetMonth.split("-");
+  const yearNum = parseInt(yearStr, 10);
+  const monthNum = parseInt(monthStr, 10);
+  const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
+
+  // 1. attempt to use the nextPaymentDueDate from the liability like is done now
+  if (account.next_payment_due_date && account.next_payment_due_date.startsWith(targetMonth)) {
+    return {
+      dueDate: account.next_payment_due_date,
+      dueDateOverride: null,
+      isDueDateOverridden: false,
+      source: "liability",
+    };
+  }
+
+  // Filter previous bills for this account prior to targetMonth, sorted descending by effective date
+  const prevBills = previousBills
+    .filter((b) => {
+      if (b.accountId !== account.id) return false;
+      const effectiveDate = b.dueDateOverride || b.dueDate;
+      return effectiveDate.slice(0, 7) < targetMonth;
+    })
+    .sort((a, b) => {
+      const dateA = a.dueDateOverride || a.dueDate;
+      const dateB = b.dueDateOverride || b.dueDate;
+      return dateB.localeCompare(dateA);
+    });
+
+  const mostRecentPrevBill = prevBills[0];
+
+  // 2. check if this account's previous bill has been edited to manually set a due date
+  // and use that same date to guestimate for the new month in question.
+  // This can set the new bill's due date as a manual override so it can be used the next round too.
+  if (mostRecentPrevBill && mostRecentPrevBill.dueDateOverride) {
+    const overrideParts = mostRecentPrevBill.dueDateOverride.split("-");
+    const overrideDay = parseInt(overrideParts[2], 10);
+    if (!isNaN(overrideDay) && overrideDay >= 1 && overrideDay <= 31) {
+      const clampedOverrideDay = Math.min(overrideDay, daysInMonth);
+      const guestimatedDueDate = `${targetMonth}-${String(clampedOverrideDay).padStart(2, "0")}`;
+
+      // Compute base/original due date from saved liability or heuristic
+      let baseDay: number;
+      if (account.next_payment_due_date) {
+        const parts = account.next_payment_due_date.split("-");
+        baseDay = parseInt(parts[2], 10);
+        if (isNaN(baseDay) || baseDay < 1 || baseDay > 31) {
+          baseDay = deriveAccountDueDay(account);
+        }
+      } else {
+        baseDay = deriveAccountDueDay(account);
+      }
+      const clampedBaseDay = Math.min(baseDay, daysInMonth);
+      const baseDueDate = `${targetMonth}-${String(clampedBaseDay).padStart(2, "0")}`;
+
+      return {
+        dueDate: baseDueDate,
+        dueDateOverride: guestimatedDueDate,
+        isDueDateOverridden: true,
+        source: "previous_override",
+      };
+    }
+  }
+
+  // 3. use a saved nextPaymentDueDate on account from when a liability saved previously to guestimate the same date for the month in question
+  // (This should NOT overwrite account's nextPaymentDueDate, that should only come from pulled data).
+  if (account.next_payment_due_date) {
+    const parts = account.next_payment_due_date.split("-");
+    const savedDay = parseInt(parts[2], 10);
+    const rawDay = !isNaN(savedDay) && savedDay >= 1 && savedDay <= 31
+      ? savedDay
+      : deriveAccountDueDay(account);
+    const clampedDay = Math.min(rawDay, daysInMonth);
+    const dueDate = `${targetMonth}-${String(clampedDay).padStart(2, "0")}`;
+
+    return {
+      dueDate,
+      dueDateOverride: null,
+      isDueDateOverridden: false,
+      source: "saved_liability",
+    };
+  }
+
+  // 4. Fallback heuristic
+  const rawDueDay = deriveAccountDueDay(account);
+  const clampedDueDay = Math.min(rawDueDay, daysInMonth);
+  const dueDate = `${targetMonth}-${String(clampedDueDay).padStart(2, "0")}`;
+
+  return {
+    dueDate,
+    dueDateOverride: null,
+    isDueDateOverridden: false,
+    source: "heuristic",
+  };
+}
+
 /**
  * Computes minimum payment due for an account balance.
  */
@@ -331,6 +445,9 @@ export class BillsService {
   ): Promise<BillsCalendarData> {
     const todayStr = referenceNow.toISOString().slice(0, 10);
     const targetMonth = month || todayStr.slice(0, 7);
+    const [yearStr, monthStr] = targetMonth.split("-");
+    const yearNum = parseInt(yearStr, 10);
+    const monthNum = parseInt(monthStr, 10);
     const screenKey = `bills:${targetMonth}`;
 
     const cached = screenCache.get<BillsCalendarData>(userId, screenKey);
@@ -340,7 +457,11 @@ export class BillsService {
 
     // 1. Fetch user accounts & stored bills
     const allAccounts = await this.repository.getAccounts({ userId });
-    const storedBills = await this.repository.getBills(userId, targetMonth);
+    const allUserBills = await this.repository.getBills(userId);
+    const storedBills = allUserBills.filter((b) => {
+      const effectiveDueDate = b.dueDateOverride || b.dueDate;
+      return effectiveDueDate.startsWith(targetMonth);
+    });
 
     // 2. Identify liability accounts (credit cards, mortgages, auto, student loans)
     const liabilityAccounts = allAccounts.filter(
@@ -366,50 +487,59 @@ export class BillsService {
       }
     }
 
-    // For any liability account without a bill in this month, generate a default one
-    const [yearStr, monthStr] = targetMonth.split("-");
-    const yearNum = parseInt(yearStr, 10);
-    const monthNum = parseInt(monthStr, 10);
-    // Find last day of target month
-    const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
-
     for (const acc of liabilityAccounts) {
       if (accountsWithBillsInMonth.has(acc.id)) {
         continue;
       }
 
-      let dueDate: string;
-      if (acc.next_payment_due_date && acc.next_payment_due_date.startsWith(targetMonth)) {
-        dueDate = acc.next_payment_due_date;
-      } else {
-        const rawDueDay = deriveAccountDueDay(acc);
-        const clampedDueDay = Math.min(rawDueDay, daysInMonth);
-        dueDate = `${targetMonth}-${String(clampedDueDay).padStart(2, "0")}`;
-      }
-      const key = `${acc.id}_${dueDate}`;
+      const dueInfo = resolveAccountBillDueDate(acc, targetMonth, allUserBills);
+      const effectiveDueDate = dueInfo.dueDateOverride || dueInfo.dueDate;
+      const key = `${acc.id}_${effectiveDueDate}`;
 
       if (!mergedBillsMap.has(key)) {
         const statementAmount = acc.current_balance;
         const minDue = deriveMinimumPayment(acc.type, statementAmount);
 
-        mergedBillsMap.set(key, {
-          id: `derived_${acc.id}_${dueDate}`,
-          userId,
-          accountId: acc.id,
-          name: acc.official_name || acc.name,
-          statementAmount,
-          minimumAmountDue: minDue,
-          dueDate,
-          dueDateOverride: null,
-          isPaid: false,
-          paidDate: null,
-          isPaidOverridden: false,
-          autoPayEnabled: false,
-          category: acc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
-          notes: null,
-          createdAt: referenceNow.toISOString(),
-          updatedAt: referenceNow.toISOString(),
-        });
+        if (dueInfo.source === "previous_override") {
+          const persistedBill = await this.repository.upsertBill({
+            userId,
+            accountId: acc.id,
+            name: acc.official_name || acc.name,
+            statementAmount,
+            minimumAmountDue: minDue,
+            dueDate: dueInfo.dueDate,
+            dueDateOverride: dueInfo.dueDateOverride,
+            isDueDateOverridden: true,
+            isPaid: false,
+            paidDate: null,
+            isPaidOverridden: false,
+            paidTransactionIds: [],
+            autoPayEnabled: false,
+            category: acc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
+            notes: null,
+          });
+          mergedBillsMap.set(key, persistedBill);
+        } else {
+          mergedBillsMap.set(key, {
+            id: `derived_${acc.id}_${dueInfo.dueDate}`,
+            userId,
+            accountId: acc.id,
+            name: acc.official_name || acc.name,
+            statementAmount,
+            minimumAmountDue: minDue,
+            dueDate: dueInfo.dueDate,
+            dueDateOverride: null,
+            isDueDateOverridden: false,
+            isPaid: false,
+            paidDate: null,
+            isPaidOverridden: false,
+            autoPayEnabled: false,
+            category: acc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
+            notes: null,
+            createdAt: referenceNow.toISOString(),
+            updatedAt: referenceNow.toISOString(),
+          });
+        }
       }
     }
 

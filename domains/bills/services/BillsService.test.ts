@@ -6,6 +6,7 @@ import {
   BillsCalendarData,
   deriveAccountDueDay,
   deriveMinimumPayment,
+  resolveAccountBillDueDate,
   guessBillPayment,
   isPaymentTransaction,
   isLoanBill,
@@ -231,6 +232,269 @@ test("deriveMinimumPayment", () => {
   assert.equal(deriveMinimumPayment("credit", 2000), 40); // 2% of 2000 is $40
 });
 
+test("resolveAccountBillDueDate - 4-tier due date resolution", async (t) => {
+  await t.test("Tier 1: uses next_payment_due_date from liability when it matches targetMonth", () => {
+    const account: Account = {
+      ...mockCreditAccount,
+      next_payment_due_date: "2026-10-27",
+    };
+    const res = resolveAccountBillDueDate(account, "2026-10", []);
+    assert.deepEqual(res, {
+      dueDate: "2026-10-27",
+      dueDateOverride: null,
+      isDueDateOverridden: false,
+      source: "liability",
+    });
+  });
+
+  await t.test("Tier 1: live liability takes precedence over previous manual override", () => {
+    const account: Account = {
+      ...mockCreditAccount,
+      next_payment_due_date: "2026-10-27",
+    };
+    const prevBill: Bill = {
+      id: "prev_1",
+      userId: "user_123",
+      accountId: account.id,
+      name: "Chase Sapphire",
+      statementAmount: 500,
+      minimumAmountDue: 25,
+      dueDate: "2026-09-18",
+      dueDateOverride: "2026-09-22",
+      isPaid: false,
+      paidDate: null,
+      isPaidOverridden: false,
+      isDueDateOverridden: true,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-09-01T00:00:00Z",
+      updatedAt: "2026-09-01T00:00:00Z",
+    };
+    const res = resolveAccountBillDueDate(account, "2026-10", [prevBill]);
+    assert.equal(res.source, "liability");
+    assert.equal(res.dueDate, "2026-10-27");
+    assert.equal(res.dueDateOverride, null);
+    assert.equal(res.isDueDateOverridden, false);
+  });
+
+  await t.test("Tier 2: carries over previous manual override when no live liability for targetMonth", () => {
+    const account: Account = {
+      ...mockCreditAccount,
+      next_payment_due_date: null,
+    };
+    const prevBill: Bill = {
+      id: "prev_1",
+      userId: "user_123",
+      accountId: account.id,
+      name: "Chase Sapphire",
+      statementAmount: 500,
+      minimumAmountDue: 25,
+      dueDate: "2026-09-18",
+      dueDateOverride: "2026-09-24",
+      isPaid: false,
+      paidDate: null,
+      isPaidOverridden: false,
+      isDueDateOverridden: true,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-09-01T00:00:00Z",
+      updatedAt: "2026-09-01T00:00:00Z",
+    };
+    const res = resolveAccountBillDueDate(account, "2026-10", [prevBill]);
+    assert.equal(res.source, "previous_override");
+    assert.equal(res.dueDate, "2026-10-18"); // base fallback from deriveAccountDueDay
+    assert.equal(res.dueDateOverride, "2026-10-24");
+    assert.equal(res.isDueDateOverridden, true);
+  });
+
+  await t.test("Tier 2: selects the most recent previous bill prior to targetMonth", () => {
+    const account: Account = {
+      ...mockCreditAccount,
+      next_payment_due_date: null,
+    };
+    const olderBill: Bill = {
+      id: "prev_older",
+      userId: "user_123",
+      accountId: account.id,
+      name: "Chase Sapphire",
+      statementAmount: 500,
+      minimumAmountDue: 25,
+      dueDate: "2026-07-18",
+      dueDateOverride: "2026-07-12",
+      isPaid: false,
+      paidDate: null,
+      isPaidOverridden: false,
+      isDueDateOverridden: true,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-07-01T00:00:00Z",
+      updatedAt: "2026-07-01T00:00:00Z",
+    };
+    const recentBill: Bill = {
+      id: "prev_recent",
+      userId: "user_123",
+      accountId: account.id,
+      name: "Chase Sapphire",
+      statementAmount: 500,
+      minimumAmountDue: 25,
+      dueDate: "2026-08-18",
+      dueDateOverride: "2026-08-25",
+      isPaid: false,
+      paidDate: null,
+      isPaidOverridden: false,
+      isDueDateOverridden: true,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-08-01T00:00:00Z",
+      updatedAt: "2026-08-01T00:00:00Z",
+    };
+    const res = resolveAccountBillDueDate(account, "2026-10", [olderBill, recentBill]);
+    assert.equal(res.source, "previous_override");
+    assert.equal(res.dueDateOverride, "2026-10-25"); // uses the more recent August override
+  });
+
+  await t.test("Tier 2: clamps override day to days in target month (e.g. 31st to 28th/30th)", () => {
+    const account: Account = {
+      ...mockCreditAccount,
+      next_payment_due_date: null,
+    };
+    const prevBill31st: Bill = {
+      id: "prev_31",
+      userId: "user_123",
+      accountId: account.id,
+      name: "Chase Sapphire",
+      statementAmount: 500,
+      minimumAmountDue: 25,
+      dueDate: "2026-01-18",
+      dueDateOverride: "2026-01-31",
+      isPaid: false,
+      paidDate: null,
+      isPaidOverridden: false,
+      isDueDateOverridden: true,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+    };
+    // February 2026 has 28 days
+    const febRes = resolveAccountBillDueDate(account, "2026-02", [prevBill31st]);
+    assert.equal(febRes.dueDateOverride, "2026-02-28");
+
+    // April 2026 has 30 days
+    const aprRes = resolveAccountBillDueDate(account, "2026-04", [prevBill31st]);
+    assert.equal(aprRes.dueDateOverride, "2026-04-30");
+  });
+
+  await t.test("Tier 2: ignores bills belonging to other accounts", () => {
+    const account: Account = {
+      ...mockCreditAccount,
+      id: "my_account",
+      next_payment_due_date: null,
+    };
+    const otherAccountBill: Bill = {
+      id: "other_bill",
+      userId: "user_123",
+      accountId: "other_account",
+      name: "Other Card",
+      statementAmount: 500,
+      minimumAmountDue: 25,
+      dueDate: "2026-09-18",
+      dueDateOverride: "2026-09-22",
+      isPaid: false,
+      paidDate: null,
+      isPaidOverridden: false,
+      isDueDateOverridden: true,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-09-01T00:00:00Z",
+      updatedAt: "2026-09-01T00:00:00Z",
+    };
+    const res = resolveAccountBillDueDate(account, "2026-10", [otherAccountBill]);
+    assert.notEqual(res.source, "previous_override");
+    assert.equal(res.source, "heuristic");
+  });
+
+  await t.test("Tier 2: falls through if immediately preceding bill has no override", () => {
+    const account: Account = {
+      ...mockCreditAccount,
+      next_payment_due_date: null,
+    };
+    const prevBillNoOverride: Bill = {
+      id: "prev_no_override",
+      userId: "user_123",
+      accountId: account.id,
+      name: "Chase Sapphire",
+      statementAmount: 500,
+      minimumAmountDue: 25,
+      dueDate: "2026-09-18",
+      dueDateOverride: null,
+      isPaid: false,
+      paidDate: null,
+      isPaidOverridden: false,
+      isDueDateOverridden: false,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-09-01T00:00:00Z",
+      updatedAt: "2026-09-01T00:00:00Z",
+    };
+    const res = resolveAccountBillDueDate(account, "2026-10", [prevBillNoOverride]);
+    assert.notEqual(res.source, "previous_override");
+    assert.equal(res.source, "heuristic");
+  });
+
+  await t.test("Tier 3: uses saved next_payment_due_date from earlier month when no override", () => {
+    const account: Account = {
+      ...mockCreditAccount,
+      next_payment_due_date: "2026-08-23", // from a previous pull
+    };
+    const res = resolveAccountBillDueDate(account, "2026-10", []);
+    assert.deepEqual(res, {
+      dueDate: "2026-10-23",
+      dueDateOverride: null,
+      isDueDateOverridden: false,
+      source: "saved_liability",
+    });
+  });
+
+  await t.test("Tier 3: clamps saved liability due date to target month days", () => {
+    const account: Account = {
+      ...mockCreditAccount,
+      next_payment_due_date: "2026-01-31",
+    };
+    const res = resolveAccountBillDueDate(account, "2026-02", []);
+    assert.equal(res.source, "saved_liability");
+    assert.equal(res.dueDate, "2026-02-28");
+  });
+
+  await t.test("Tier 4: falls back to deterministic heuristic when no liability and no overrides", () => {
+    const account: Account = {
+      ...mockCreditAccount,
+      next_payment_due_date: null,
+    };
+    const res = resolveAccountBillDueDate(account, "2026-10", []);
+    assert.deepEqual(res, {
+      dueDate: "2026-10-18",
+      dueDateOverride: null,
+      isDueDateOverridden: false,
+      source: "heuristic",
+    });
+  });
+});
+
 test("BillsService - getBillsCalendar", async (t) => {
   await t.test("discovers liability accounts and builds calendar items", async () => {
     const mockDb = createMockDb({
@@ -362,6 +626,134 @@ test("BillsService - getBillsCalendar", async (t) => {
     const bill = result.bills[0];
     assert.equal(bill.dueDate, "2026-10-27"); // uses accurate 27th instead of fallback 18th
     assert.equal(bill.status, "upcoming");
+  });
+
+  await t.test("Tier 2 integration: persists bill with manual override carried over from previous bill", async () => {
+    let upsertedBill: any = null;
+    const prevOverriddenBill: Bill = {
+      id: "bill_sep",
+      userId: "user_123",
+      accountId: mockCreditAccount.id,
+      name: "Chase Sapphire",
+      statementAmount: 500,
+      minimumAmountDue: 25,
+      dueDate: "2026-09-18",
+      dueDateOverride: "2026-09-24",
+      isPaid: true,
+      paidDate: "2026-09-20",
+      isPaidOverridden: true,
+      isDueDateOverridden: true,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-09-01T00:00:00Z",
+      updatedAt: "2026-09-20T00:00:00Z",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [mockCreditAccount],
+      getBills: async () => [prevOverriddenBill],
+      upsertBill: async (input) => {
+        upsertedBill = input;
+        return {
+          ...input,
+          id: "persisted_oct_bill",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        } as Bill;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const refDate = new Date("2026-10-15T12:00:00Z");
+    const result = await service.getBillsCalendar("user_123", "2026-10", refDate);
+
+    assert.equal(result.bills.length, 1);
+    const octBill = result.bills[0];
+    assert.equal(octBill.dueDateOverride, "2026-10-24");
+    assert.equal(octBill.isDueDateOverridden, true);
+    assert.ok(upsertedBill, "upsertBill should have been called to persist override");
+    assert.equal(upsertedBill.dueDateOverride, "2026-10-24");
+    assert.equal(upsertedBill.isDueDateOverridden, true);
+  });
+
+  await t.test("Tier 2 integration: carry-over chains across multiple subsequent months", async () => {
+    const persistedBills: Bill[] = [
+      {
+        id: "bill_sep",
+        userId: "user_123",
+        accountId: mockCreditAccount.id,
+        name: "Chase Sapphire",
+        statementAmount: 500,
+        minimumAmountDue: 25,
+        dueDate: "2026-09-18",
+        dueDateOverride: "2026-09-24",
+        isPaid: false,
+        paidDate: null,
+        isPaidOverridden: false,
+        isDueDateOverridden: true,
+        paidTransactionIds: [],
+        autoPayEnabled: false,
+        category: "Credit Cards",
+        notes: null,
+        createdAt: "2026-09-01T00:00:00Z",
+        updatedAt: "2026-09-01T00:00:00Z",
+      },
+    ];
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [mockCreditAccount],
+      getBills: async () => [...persistedBills],
+      upsertBill: async (input) => {
+        const bill = {
+          ...input,
+          id: `persisted_${persistedBills.length + 1}`,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        } as Bill;
+        persistedBills.push(bill);
+        return bill;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    // 1. First round: October
+    const octResult = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-01T12:00:00Z"));
+    assert.equal(octResult.bills[0].dueDateOverride, "2026-10-24");
+
+    // 2. Second round: November (should carry over from October)
+    screenCache.clear();
+    const novResult = await service.getBillsCalendar("user_123", "2026-11", new Date("2026-11-01T12:00:00Z"));
+    assert.equal(novResult.bills[0].dueDateOverride, "2026-11-24");
+    assert.equal(novResult.bills[0].isDueDateOverridden, true);
+  });
+
+  await t.test("Tier 3 integration: uses saved next_payment_due_date without modifying account", async () => {
+    let savedAccountsCalled = false;
+    const accountWithOldLiability: Account = {
+      ...mockCreditAccount,
+      next_payment_due_date: "2026-08-21", // saved from previous pull
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [accountWithOldLiability],
+      getBills: async () => [],
+      saveAccounts: async () => {
+        savedAccountsCalled = true;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const result = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-01T12:00:00Z"));
+
+    assert.equal(result.bills.length, 1);
+    const bill = result.bills[0];
+    assert.equal(bill.dueDate, "2026-10-21");
+    assert.equal(bill.dueDateOverride, null);
+    assert.equal(bill.isDueDateOverridden, false);
+    assert.equal(accountWithOldLiability.next_payment_due_date, "2026-08-21");
+    assert.equal(savedAccountsCalled, false, "account next_payment_due_date must not be overwritten");
   });
 });
 
