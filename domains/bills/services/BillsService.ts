@@ -1,13 +1,13 @@
-import {
-  DatabaseAdapter,
-  Account,
+import type {
   Bill,
   UpsertBillInput,
   BillNotificationSettings,
   UpsertBillNotificationSettingsInput,
-  Transaction,
-} from "@/lib/db/types";
-import { db as defaultDb } from "@/lib/db";
+} from "../models/Bill";
+import type { Account } from "@/domains/accounts/models/Account";
+import type { Transaction } from "@/domains/transactions/models/Transaction";
+import type { BillRepositoryPort } from "../ports/BillRepositoryPort";
+import { PrismaBillAdapter } from "../adapters/PrismaBillAdapter";
 import { isCreditCardOrLoanPayment } from "@/lib/cashflow";
 import { screenCache } from "@/lib/cache/screen-cache";
 import { ValidationError, NotFoundError } from "@/lib/errors";
@@ -319,7 +319,7 @@ export function guessBillPayment(
 }
 
 export class BillsService {
-  constructor(private readonly db: DatabaseAdapter = defaultDb) {}
+  constructor(private readonly db: BillRepositoryPort = new PrismaBillAdapter()) {}
 
   /**
    * Retrieves all bills, summary statistics, and notification settings for a specific month.

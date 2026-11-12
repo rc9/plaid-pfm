@@ -1,9 +1,9 @@
-import {
-  DatabaseAdapter,
+import type {
   AccountBenefitStateRecord,
   BenefitStatus,
 } from "@/lib/db/types";
-import { db as defaultDb } from "@/lib/db";
+import type { BenefitRepositoryPort } from "../ports/BenefitRepositoryPort";
+import { PrismaBenefitAdapter } from "../adapters/PrismaBenefitAdapter";
 import { matchCardConfig } from "@/lib/benefits/config";
 import {
   calculatePeriodWindow,
@@ -22,7 +22,7 @@ import { getCategoryMeta } from "@/lib/categories";
 import { screenCache } from "@/lib/cache/screen-cache";
 
 export class BenefitsService {
-  constructor(private readonly db: DatabaseAdapter = defaultDb) {}
+  constructor(private readonly db: BenefitRepositoryPort = new PrismaBenefitAdapter()) {}
 
   /**
    * Evaluates credit card benefits for a single account and persists results into DB.

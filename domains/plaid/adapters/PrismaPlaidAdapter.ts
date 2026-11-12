@@ -4,6 +4,7 @@ import type { PlaidRepositoryPort } from "../ports/PlaidRepositoryPort";
 import type { PlaidLink } from "../models/PlaidLink";
 import type { Account } from "@/domains/accounts/models/Account";
 import type { Transaction } from "@/domains/transactions/models/Transaction";
+import type { Bill, UpsertBillInput } from "@/domains/bills/models/Bill";
 
 export class PrismaPlaidAdapter implements PlaidRepositoryPort {
   constructor(private readonly db: DatabaseAdapter = defaultDb) {}
@@ -28,6 +29,10 @@ export class PrismaPlaidAdapter implements PlaidRepositoryPort {
     return this.db.deletePlaidLink(id, userId);
   }
 
+  async getAccounts(filter: { userId: string; itemId?: string }): Promise<Account[]> {
+    return this.db.getAccounts(filter);
+  }
+
   async saveAccounts(accounts: Omit<Account, "created_at" | "updated_at">[]): Promise<void> {
     return this.db.saveAccounts(accounts);
   }
@@ -38,5 +43,13 @@ export class PrismaPlaidAdapter implements PlaidRepositoryPort {
 
   async deleteTransactions(transactionIds: string[]): Promise<void> {
     return this.db.deleteTransactions(transactionIds);
+  }
+
+  async getBills(userId: string, month?: string): Promise<Bill[]> {
+    return this.db.getBills(userId, month);
+  }
+
+  async upsertBill(bill: UpsertBillInput): Promise<Bill> {
+    return this.db.upsertBill(bill);
   }
 }

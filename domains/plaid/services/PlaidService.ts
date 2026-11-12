@@ -1,9 +1,7 @@
-import {
-  DatabaseAdapter,
-  Account,
-  Transaction,
-} from "@/lib/db/types";
-import { db as defaultDb } from "@/lib/db";
+import type { Account } from "@/domains/accounts/models/Account";
+import type { Transaction } from "@/domains/transactions/models/Transaction";
+import type { PlaidRepositoryPort } from "../ports/PlaidRepositoryPort";
+import { PrismaPlaidAdapter } from "../adapters/PrismaPlaidAdapter";
 import {
   PlaidCredentials,
   syncPlaidTransactions,
@@ -95,7 +93,7 @@ export class PlaidService {
   private readonly plaidApi: PlaidApiAdapter;
 
   constructor(
-    private readonly db: DatabaseAdapter = defaultDb,
+    private readonly db: PlaidRepositoryPort = new PrismaPlaidAdapter(),
     benefitsService?: BenefitsService,
     plaidApi?: Partial<PlaidApiAdapter>
   ) {

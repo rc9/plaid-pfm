@@ -1,10 +1,12 @@
-import { DatabaseAdapter, Account, PlaidLink } from "@/lib/db/types";
-import { db as defaultDb } from "@/lib/db";
+import type { Account } from "../models/Account";
+import type { PlaidLink } from "@/domains/plaid/models/PlaidLink";
+import type { AccountRepositoryPort } from "../ports/AccountRepositoryPort";
+import { PrismaAccountAdapter } from "../adapters/PrismaAccountAdapter";
 import { screenCache } from "@/lib/cache/screen-cache";
 import { ValidationError } from "@/lib/errors";
 
 export class AccountsService {
-  constructor(private readonly db: DatabaseAdapter = defaultDb) {}
+  constructor(private readonly db: AccountRepositoryPort = new PrismaAccountAdapter()) {}
 
   /**
    * Fetches all accounts and connected Plaid links for a given user.

@@ -1,17 +1,17 @@
-import {
-  DatabaseAdapter,
+import type {
   TransactionFilters,
   TransactionStatsFilters,
   CashflowBreakdownFilters,
   FinancialStats,
   CashflowBreakdownData,
   Transaction,
-} from "@/lib/db/types";
-import { db as defaultDb } from "@/lib/db";
+} from "../models/Transaction";
+import type { TransactionRepositoryPort } from "../ports/TransactionRepositoryPort";
+import { PrismaTransactionAdapter } from "../adapters/PrismaTransactionAdapter";
 import { screenCache } from "@/lib/cache/screen-cache";
 
 export class TransactionsService {
-  constructor(private readonly db: DatabaseAdapter = defaultDb) {}
+  constructor(private readonly db: TransactionRepositoryPort = new PrismaTransactionAdapter()) {}
 
   /**
    * Retrieves a paginated and filtered list of transactions for a user.
