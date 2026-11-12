@@ -113,11 +113,10 @@ export function BillPaymentPopover({
             >
               <div className="text-sm font-semibold text-slate-200 group-hover:text-cyan-300 flex items-center justify-end gap-1 transition-colors">
                 <Calendar className="w-3.5 h-3.5 text-cyan-400" />
-                <span>{bill.dueDateOverride || bill.dueDate}</span>
+                <span>{bill.dueDate}</span>
               </div>
-              {bill.dueDateOverride && (
+              {bill.isDueDateOverridden && (
                 <div className="flex items-center gap-1.5 mt-1 flex-wrap justify-end">
-                  <span className="text-[10px] text-slate-400">Orig: {bill.dueDate}</span>
                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 border border-purple-500/30 text-purple-300">
                     <UserCheck className="w-2.5 h-2.5" />
                     Manually adjusted

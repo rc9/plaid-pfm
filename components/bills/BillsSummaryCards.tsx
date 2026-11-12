@@ -88,7 +88,7 @@ export function BillsSummaryCards({ data }: BillsSummaryCardsProps) {
             <span>Due Soon</span>
             <span className="font-bold">{data?.summary.dueSoonCount ?? 0}</span>
           </div>
-          <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-xs" title="Unpaid statements becoming late unless paid">
+          <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-xs" title="Unpaid statements becoming late">
             <span>Becoming Late</span>
             <span className="font-bold">{data?.summary.upcomingCount ?? 0}</span>
           </div>

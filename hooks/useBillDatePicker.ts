@@ -23,23 +23,21 @@ export function useBillDatePicker({
   onClose,
   onSaveDueDate,
 }: UseBillDatePickerProps) {
-  const effectiveDueDate = bill.dueDateOverride || bill.dueDate;
-
   const dateInfo = useMemo(() => {
-    return parseBillDueDateInfo(effectiveDueDate, bill.dueDate);
-  }, [effectiveDueDate, bill.dueDate]);
+    return parseBillDueDateInfo(bill.dueDate);
+  }, [bill.dueDate]);
 
   const [selectedDay, setSelectedDay] = useState<number>(dateInfo.initialDay);
   const [saving, setSaving] = useState<boolean>(false);
 
-  // Initialize selected day when popover opens or effective date changes
+  // Initialize selected day when popover opens or bill.dueDate changes
   useEffect(() => {
-    if (isOpen && effectiveDueDate) {
-      const parts = effectiveDueDate.split("-");
+    if (isOpen && bill.dueDate) {
+      const parts = bill.dueDate.split("-");
       const d = parseInt(parts[2] || "1", 10);
       setSelectedDay(d);
     }
-  }, [isOpen, effectiveDueDate]);
+  }, [isOpen, bill.dueDate]);
 
   // Handle escape key to dismiss
   useEffect(() => {
@@ -62,8 +60,8 @@ export function useBillDatePicker({
   }, [dateInfo.year, dateInfo.month, selectedDay]);
 
   const isCurrentSelectionOriginal =
-    dateInfo.isOrigInSameMonth && selectedDay === dateInfo.defaultDay;
-  const hasActiveOverride = Boolean(bill.dueDateOverride);
+    !bill.isDueDateOverridden && selectedDay === dateInfo.initialDay;
+  const hasActiveOverride = Boolean(bill.isDueDateOverridden);
 
   const handleSelectDay = useCallback((dayNum: number) => {
     setSelectedDay(dayNum);

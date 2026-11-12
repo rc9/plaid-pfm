@@ -85,7 +85,7 @@ export function BillsCalendarGrid({
                       </span>
                     )}
                     {hasUpcoming && !hasOverdue && !hasDueSoon && !hasPaid && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-sm shadow-sky-400" title="Statement issued (becoming late unless paid)" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-sm shadow-sky-400" title="Statement issued (becoming late)" />
                     )}
                   </div>
                 )}
@@ -135,7 +135,7 @@ export function BillsCalendarGrid({
                         ? bill.status === "overdue"
                           ? "Past due"
                           : `Due in ${bill.daysRemaining}d`
-                        : `Late in ${bill.daysRemaining}d unless paid`
+                        : `Late in ${bill.daysRemaining}d`
                     }`}
                   >
                     <span className="truncate mr-1 flex items-center gap-1">
