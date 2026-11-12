@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { billsService } from "@/services";
 import { requireAuth } from "@/lib/auth/session";
 import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
+import { isValidationError, isNotFoundError } from "@/lib/errors";
 
 export async function GET(req: NextRequest) {
   try {
@@ -13,6 +14,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(data);
   } catch (error: any) {
     if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
+    if (isValidationError(error)) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     console.error("Failed to fetch bills calendar:", error);
     return NextResponse.json(
       { error: error.message || "Failed to fetch bills calendar" },
@@ -33,6 +37,7 @@ export async function POST(req: NextRequest) {
       statementAmount,
       minimumAmountDue,
       dueDate,
+      dueDateOverride,
       isPaid,
       paidDate,
       isPaidOverridden,
@@ -42,13 +47,6 @@ export async function POST(req: NextRequest) {
       notes,
     } = body;
 
-    if (!name || !dueDate || statementAmount === undefined) {
-      return NextResponse.json(
-        { error: "Name, dueDate, and statementAmount are required" },
-        { status: 400 }
-      );
-    }
-
     const bill = await billsService.upsertBill(user.id, {
       id,
       accountId: accountId || null,
@@ -56,6 +54,7 @@ export async function POST(req: NextRequest) {
       statementAmount: Number(statementAmount),
       minimumAmountDue: minimumAmountDue !== undefined && minimumAmountDue !== null ? Number(minimumAmountDue) : null,
       dueDate,
+      dueDateOverride,
       isPaid: Boolean(isPaid),
       paidDate: paidDate || null,
       isPaidOverridden: isPaidOverridden !== undefined ? Boolean(isPaidOverridden) : (isPaid !== undefined ? true : undefined),
@@ -68,6 +67,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, bill });
   } catch (error: any) {
     if (isUnauthorizedError(error)) return toUnauthorizedResponse(error);
+    if (isValidationError(error)) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    if (isNotFoundError(error)) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
     console.error("Failed to upsert bill:", error);
     return NextResponse.json(
       { error: error.message || "Failed to save bill" },

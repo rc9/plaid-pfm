@@ -1863,6 +1863,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
   }
 
   private mapBill(r: any): Bill {
+    const dueDateOverride = r.dueDateOverride ?? r.due_date_override ?? null;
     return {
       id: r.id,
       userId: r.userId,
@@ -1871,6 +1872,8 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       statementAmount: Number(r.statementAmount),
       minimumAmountDue: r.minimumAmountDue !== null ? Number(r.minimumAmountDue) : null,
       dueDate: r.dueDate,
+      dueDateOverride,
+      isDueDateOverridden: Boolean(dueDateOverride),
       isPaid: Boolean(r.isPaid),
       paidDate: r.paidDate || null,
       isPaidOverridden: Boolean(r.isPaidOverridden),
@@ -1900,7 +1903,10 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     await this.init();
     const where: Prisma.BillWhereInput = { userId };
     if (month) {
-      where.dueDate = { startsWith: month };
+      where.OR = [
+        { dueDateOverride: { startsWith: month } },
+        { dueDateOverride: null, dueDate: { startsWith: month } },
+      ];
     }
     const rows = await this.prisma.bill.findMany({
       where,
@@ -1935,6 +1941,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           statementAmount: bill.statementAmount,
           minimumAmountDue: bill.minimumAmountDue ?? null,
           dueDate: bill.dueDate,
+          dueDateOverride: bill.dueDateOverride ?? null,
           isPaid: bill.isPaid ?? false,
           paidDate: bill.paidDate ?? null,
           isPaidOverridden: isPaidOverridden ?? false,
@@ -1949,6 +1956,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           statementAmount: bill.statementAmount,
           minimumAmountDue: bill.minimumAmountDue !== undefined ? bill.minimumAmountDue : undefined,
           dueDate: bill.dueDate,
+          dueDateOverride: bill.dueDateOverride !== undefined ? bill.dueDateOverride : undefined,
           isPaid: bill.isPaid !== undefined ? bill.isPaid : undefined,
           paidDate: bill.paidDate !== undefined ? bill.paidDate : undefined,
           isPaidOverridden: bill.isPaidOverridden !== undefined ? bill.isPaidOverridden : (bill.isPaid !== undefined ? true : undefined),
@@ -1968,6 +1976,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           statementAmount: bill.statementAmount,
           minimumAmountDue: bill.minimumAmountDue ?? null,
           dueDate: bill.dueDate,
+          dueDateOverride: bill.dueDateOverride ?? null,
           isPaid: bill.isPaid ?? false,
           paidDate: bill.paidDate ?? null,
           isPaidOverridden: isPaidOverridden ?? false,
@@ -1979,6 +1988,21 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       });
       return this.mapBill(row);
     }
+  }
+
+  async updateBillDueDate(
+    id: string,
+    userId: string,
+    dueDateOverride: string | null
+  ): Promise<Bill> {
+    await this.init();
+    const row = await this.prisma.bill.update({
+      where: { id },
+      data: {
+        dueDateOverride,
+      },
+    });
+    return this.mapBill(row);
   }
 
   async markBillPaid(

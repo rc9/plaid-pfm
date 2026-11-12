@@ -6,3 +6,4 @@ export * from "./transactions/services/TransactionsService";
 export * from "./seed/services/SeedService";
 export * from "./users/services/UserService";
 export * from "./container";
+export * from "@/lib/errors";

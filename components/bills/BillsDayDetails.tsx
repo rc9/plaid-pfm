@@ -59,18 +59,24 @@ export function BillsDayDetails({
                     </div>
                     {(() => {
                       const isLoan = isLoanBill(bill, bill.account);
+                      const effectiveDueDate = bill.dueDateOverride || bill.dueDate;
                       return (
                         <div className="text-xs text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
-                          <span>{isLoan ? "Due Date" : "Statement Date"}: {bill.dueDate}</span>
+                          <span>{isLoan ? "Due Date" : "Statement Date"}: {effectiveDueDate}</span>
+                          {bill.dueDateOverride && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-500/15 border border-purple-500/30 text-purple-300">
+                              Manual date
+                            </span>
+                          )}
                           {!bill.isPaid && (
                             <>
                               <span>•</span>
                               {isLoan ? (
                                 <span className={bill.status === "overdue" ? "text-rose-400 font-medium" : "text-amber-300/80"}>
-                                  {bill.status === "overdue" ? "Past due" : `Due on ${bill.dueDate}`}
+                                  {bill.status === "overdue" ? "Past due" : `Due on ${effectiveDueDate}`}
                                 </span>
                               ) : (
-                                <span className="text-amber-300/80">Late on {getBillPastDueDate(bill.dueDate)} unless paid</span>
+                                <span className="text-amber-300/80">Late on {getBillPastDueDate(effectiveDueDate)} unless paid</span>
                               )}
                             </>
                           )}

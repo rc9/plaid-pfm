@@ -1,15 +1,18 @@
-import {
-  DatabaseAdapter,
-  Account,
+import type {
   Bill,
   UpsertBillInput,
   BillNotificationSettings,
   UpsertBillNotificationSettingsInput,
-  Transaction,
-} from "@/lib/db/types";
-import { db as defaultDb } from "@/lib/db";
+} from "../models/Bill";
+import type { Account } from "@/domains/accounts/models/Account";
+import type { Transaction } from "@/domains/transactions/models/Transaction";
+import type { BillRepositoryPort } from "../ports/BillRepositoryPort";
+import { PrismaBillAdapter } from "../adapters/PrismaBillAdapter";
 import { isCreditCardOrLoanPayment } from "@/lib/cashflow";
 import { screenCache } from "@/lib/cache/screen-cache";
+import { ValidationError, NotFoundError } from "@/lib/errors";
+
+export { ValidationError, NotFoundError };
 
 export type BillStatus = "upcoming" | "due_soon" | "due_today" | "overdue" | "paid";
 
@@ -246,13 +249,14 @@ export function guessBillPayment(
   let windowStartStr: string;
   let windowEndStr: string;
 
+  const effectiveDueDate = bill.dueDateOverride || bill.dueDate;
   if (isLoan) {
     // For loans, a payment made is affiliated with the current month's bill.
     // Unlike credit cards (where a statement indicates the amount due for the next month),
     // loans do not have a statement lag; payments in the month pay that month's bill.
     // We allow payments within the calendar month of the bill, as well as early payments
     // made up to 6 days prior to the 1st (e.g. Sept 25-30 for an Oct 1 mortgage payment).
-    const billMonth = bill.dueDate.slice(0, 7);
+    const billMonth = effectiveDueDate.slice(0, 7);
     const [yStr, mStr] = billMonth.split("-");
     const yNum = parseInt(yStr, 10);
     const mNum = parseInt(mStr, 10);
@@ -265,8 +269,8 @@ export function guessBillPayment(
   } else {
     // For credit cards, a statement indicates the amount due for the next month.
     // Payments occur on or after the statement closing date, up to 30 days later (past due date).
-    windowStartStr = bill.dueDate;
-    windowEndStr = getBillPastDueDate(bill.dueDate);
+    windowStartStr = effectiveDueDate;
+    windowEndStr = getBillPastDueDate(effectiveDueDate);
   }
 
   // Strictly filter transactions belonging to this bill's account within the window
@@ -315,7 +319,7 @@ export function guessBillPayment(
 }
 
 export class BillsService {
-  constructor(private readonly db: DatabaseAdapter = defaultDb) {}
+  constructor(private readonly repository: BillRepositoryPort = new PrismaBillAdapter()) {}
 
   /**
    * Retrieves all bills, summary statistics, and notification settings for a specific month.
@@ -335,8 +339,8 @@ export class BillsService {
     }
 
     // 1. Fetch user accounts & stored bills
-    const allAccounts = await this.db.getAccounts({ userId });
-    const storedBills = await this.db.getBills(userId, targetMonth);
+    const allAccounts = await this.repository.getAccounts({ userId });
+    const storedBills = await this.repository.getBills(userId, targetMonth);
 
     // 2. Identify liability accounts (credit cards, mortgages, auto, student loans)
     const liabilityAccounts = allAccounts.filter(
@@ -350,11 +354,16 @@ export class BillsService {
 
     // 3. Merge or generate bills for liability accounts in targetMonth
     const mergedBillsMap = new Map<string, Bill>();
+    const accountsWithBillsInMonth = new Set<string>();
 
     // Put stored bills in first
     for (const sb of storedBills) {
-      const key = sb.accountId ? `${sb.accountId}_${sb.dueDate}` : sb.id;
+      const effectiveDueDate = sb.dueDateOverride || sb.dueDate;
+      const key = sb.accountId ? `${sb.accountId}_${effectiveDueDate}` : sb.id;
       mergedBillsMap.set(key, sb);
+      if (sb.accountId) {
+        accountsWithBillsInMonth.add(sb.accountId);
+      }
     }
 
     // For any liability account without a bill in this month, generate a default one
@@ -365,6 +374,10 @@ export class BillsService {
     const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
 
     for (const acc of liabilityAccounts) {
+      if (accountsWithBillsInMonth.has(acc.id)) {
+        continue;
+      }
+
       let dueDate: string;
       if (acc.next_payment_due_date && acc.next_payment_due_date.startsWith(targetMonth)) {
         dueDate = acc.next_payment_due_date;
@@ -387,6 +400,7 @@ export class BillsService {
           statementAmount,
           minimumAmountDue: minDue,
           dueDate,
+          dueDateOverride: null,
           isPaid: false,
           paidDate: null,
           isPaidOverridden: false,
@@ -421,11 +435,11 @@ export class BillsService {
     const queryEndDate = new Date(queryEndTime).toISOString().slice(0, 10);
 
     const accountTransactionsMap = new Map<string, Transaction[]>();
-    if (this.db.getTransactionsForAccount && accountIdsToFetch.size > 0) {
+    if (this.repository.getTransactionsForAccount && accountIdsToFetch.size > 0) {
       await Promise.all(
         Array.from(accountIdsToFetch).map(async (accId) => {
           try {
-            const txs = await this.db.getTransactionsForAccount(accId, {
+            const txs = await this.repository.getTransactionsForAccount(accId, {
               startDate: queryStartDate,
               endDate: queryEndDate,
               orderByDate: "desc",
@@ -452,9 +466,11 @@ export class BillsService {
       }
     }
 
-    // Sort bills by statement date (dueDate) ascending so older statements match payments first
+    // Sort bills by statement/due date ascending so older statements match payments first
     const sortedBills = Array.from(mergedBillsMap.values()).sort((a, b) => {
-      if (a.dueDate !== b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+      const dateA = a.dueDateOverride || a.dueDate;
+      const dateB = b.dueDateOverride || b.dueDate;
+      if (dateA !== dateB) return dateA.localeCompare(dateB);
       return a.name.localeCompare(b.name);
     });
 
@@ -489,17 +505,19 @@ export class BillsService {
         if (paidTransactions.length < effectivePaidTxIds.length) {
           const missingIds = effectivePaidTxIds.filter((id) => !paidTransactions.some((t) => t.id === id));
           if (missingIds.length > 0) {
-            const extra = await this.db.getTransactions({ userId, transactionIds: missingIds });
+            const extra = await this.repository.getTransactions({ userId, transactionIds: missingIds });
             paidTransactions = [...paidTransactions, ...extra.transactions];
           }
         }
       }
 
       // Calculate days until due or late:
-      // For loans: dueDate is the actual due date in the current month.
-      // For credit cards: dueDate is the statement date; bill is not past due until 30 days later.
+      // If dueDateOverride is set, that takes precedence as the due date.
+      // For loans: effectiveDueDate is the actual due date in the current month.
+      // For credit cards: effectiveDueDate is the statement date; bill is not past due until 30 days later.
       const isLoan = isLoanBill(effectiveBill, acc);
-      const pastDueDate = isLoan ? effectiveBill.dueDate : getBillPastDueDate(effectiveBill.dueDate);
+      const effectiveDueDate = effectiveBill.dueDateOverride || effectiveBill.dueDate;
+      const pastDueDate = isLoan ? effectiveDueDate : getBillPastDueDate(effectiveDueDate);
       const pastDueTime = new Date(`${pastDueDate}T23:59:59Z`).getTime();
       const nowTime = new Date(`${todayStr}T00:00:00Z`).getTime();
       const diffMs = pastDueTime - nowTime;
@@ -575,7 +593,7 @@ export class BillsService {
     }
 
     // 7. Fetch or default notification settings
-    let notifSettings = await this.db.getBillNotificationSettings(userId);
+    let notifSettings = await this.repository.getBillNotificationSettings(userId);
     if (!notifSettings) {
       notifSettings = {
         id: `default_notif_${userId}`,
@@ -621,6 +639,19 @@ export class BillsService {
     isPaidOverridden: boolean = true,
     paidTransactionIds?: string[]
   ): Promise<Bill> {
+    if (!userId || typeof userId !== "string" || !userId.trim()) {
+      throw new ValidationError("User ID is required");
+    }
+    if (!billId || typeof billId !== "string" || !billId.trim()) {
+      throw new ValidationError("Bill ID is required");
+    }
+    if (typeof isPaid !== "boolean") {
+      throw new ValidationError("isPaid boolean is required");
+    }
+    if (paidDate && (typeof paidDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(paidDate))) {
+      throw new ValidationError("Invalid paid date format. Expected YYYY-MM-DD");
+    }
+
     let updatedBill: Bill;
     // If it's a derived bill, create a persisted record
     if (billId.startsWith("derived_")) {
@@ -629,11 +660,11 @@ export class BillsService {
       const dueDate = parts[parts.length - 1];
       const accountId = parts.slice(1, parts.length - 1).join("_");
 
-      const account = await this.db.getAccount(accountId, userId);
+      const account = await this.repository.getAccount(accountId, userId);
       const statementAmount = account?.current_balance ?? 0;
       const minDue = account ? deriveMinimumPayment(account.type, statementAmount) : 0;
 
-      updatedBill = await this.db.upsertBill({
+      updatedBill = await this.repository.upsertBill({
         userId,
         accountId: account?.id || null,
         name: account?.official_name || account?.name || "Credit Bill",
@@ -648,13 +679,13 @@ export class BillsService {
         category: account?.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
       });
     } else {
-      updatedBill = await this.db.markBillPaid(billId, userId, isPaid, paidDate, isPaidOverridden, paidTransactionIds);
+      updatedBill = await this.repository.markBillPaid(billId, userId, isPaid, paidDate, isPaidOverridden, paidTransactionIds);
     }
 
     let loadedTransactions: Transaction[] = [];
-    if (isPaid && paidTransactionIds && paidTransactionIds.length > 0 && updatedBill.accountId && this.db.getTransactionsForAccount) {
+    if (isPaid && paidTransactionIds && paidTransactionIds.length > 0 && updatedBill.accountId && this.repository.getTransactionsForAccount) {
       try {
-        const txs = await this.db.getTransactionsForAccount(updatedBill.accountId);
+        const txs = await this.repository.getTransactionsForAccount(updatedBill.accountId);
         loadedTransactions = txs.filter((t) => paidTransactionIds.includes(t.id));
       } catch {
         loadedTransactions = [];
@@ -676,9 +707,97 @@ export class BillsService {
   }
 
   /**
+   * Manually sets or clears a bill's due date override.
+   * If a date string is provided, dueDateOverride is set to that date.
+   * If null is provided, the override is cleared and the bill reverts to its original dueDate.
+   */
+  async updateBillDueDate(
+    userId: string,
+    billId: string,
+    dueDateOverride: string | null
+  ): Promise<Bill> {
+    if (!userId || typeof userId !== "string" || !userId.trim()) {
+      throw new ValidationError("User ID is required");
+    }
+    if (!billId || typeof billId !== "string" || !billId.trim()) {
+      throw new ValidationError("Bill ID is required");
+    }
+    if (
+      dueDateOverride !== null &&
+      (typeof dueDateOverride !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dueDateOverride))
+    ) {
+      throw new ValidationError("Invalid due date format. Expected YYYY-MM-DD or null");
+    }
+
+    let updatedBill: Bill;
+
+    if (billId.startsWith("derived_")) {
+      const parts = billId.split("_");
+      // Format: derived_{accountId}_{originalDueDate}
+      const originalDueDate = parts[parts.length - 1];
+      const accountId = parts.slice(1, parts.length - 1).join("_");
+
+      const account = await this.repository.getAccount(accountId, userId);
+      const statementAmount = account?.current_balance ?? 0;
+      const minDue = account ? deriveMinimumPayment(account.type, statementAmount) : 0;
+
+      updatedBill = await this.repository.upsertBill({
+        userId,
+        accountId: account?.id || null,
+        name: account?.official_name || account?.name || "Bill",
+        statementAmount,
+        minimumAmountDue: minDue,
+        dueDate: originalDueDate,
+        dueDateOverride,
+        isDueDateOverridden: Boolean(dueDateOverride),
+        isPaid: false,
+        paidDate: null,
+        isPaidOverridden: false,
+        paidTransactionIds: [],
+        autoPayEnabled: false,
+        category: account?.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
+      });
+    } else {
+      const existing = await this.repository.getBill(billId, userId);
+      if (!existing) {
+        throw new NotFoundError("Bill not found");
+      }
+      updatedBill = await this.repository.updateBillDueDate(billId, userId, dueDateOverride);
+    }
+
+    // Invalidate screen cache for bills so next request gets fresh calendar data
+    screenCache.invalidateScreenPrefix(userId, "bills:");
+
+    return updatedBill;
+  }
+
+  /**
    * Creates or updates a bill.
    */
   async upsertBill(userId: string, input: Omit<UpsertBillInput, "userId">): Promise<Bill> {
+    if (!userId || typeof userId !== "string" || !userId.trim()) {
+      throw new ValidationError("User ID is required");
+    }
+    if (!input) {
+      throw new ValidationError("Bill input is required");
+    }
+    if (!input.name || typeof input.name !== "string" || !input.name.trim()) {
+      throw new ValidationError("Bill name is required");
+    }
+    if (!input.dueDate || typeof input.dueDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.dueDate)) {
+      throw new ValidationError("Invalid due date format. Expected YYYY-MM-DD");
+    }
+    if (input.statementAmount === undefined || isNaN(Number(input.statementAmount))) {
+      throw new ValidationError("Statement amount is required");
+    }
+    if (
+      input.dueDateOverride !== undefined &&
+      input.dueDateOverride !== null &&
+      (typeof input.dueDateOverride !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.dueDateOverride))
+    ) {
+      throw new ValidationError("Invalid due date override format. Expected YYYY-MM-DD or null");
+    }
+
     let id = input.id;
     if (id && id.startsWith("derived_")) {
       id = undefined;
@@ -688,7 +807,7 @@ export class BillsService {
         ? input.isPaidOverridden
         : input.isPaid !== undefined;
 
-    const bill = await this.db.upsertBill({
+    const bill = await this.repository.upsertBill({
       ...input,
       id,
       userId,
@@ -703,10 +822,16 @@ export class BillsService {
    * Deletes a bill.
    */
   async deleteBill(userId: string, billId: string): Promise<void> {
+    if (!userId || typeof userId !== "string" || !userId.trim()) {
+      throw new ValidationError("User ID is required");
+    }
+    if (!billId || typeof billId !== "string" || !billId.trim()) {
+      throw new ValidationError("Bill ID is required");
+    }
     if (billId.startsWith("derived_")) {
       return; // Derived bills aren't in DB
     }
-    await this.db.deleteBill(billId, userId);
+    await this.repository.deleteBill(billId, userId);
     screenCache.invalidateScreenPrefix(userId, "bills:");
   }
 
@@ -714,7 +839,7 @@ export class BillsService {
    * Retrieves notification settings for a user.
    */
   async getNotificationSettings(userId: string): Promise<BillNotificationSettings> {
-    const settings = await this.db.getBillNotificationSettings(userId);
+    const settings = await this.repository.getBillNotificationSettings(userId);
     if (settings) return settings;
 
     return {
@@ -736,7 +861,7 @@ export class BillsService {
     userId: string,
     settings: Omit<UpsertBillNotificationSettingsInput, "userId">
   ): Promise<BillNotificationSettings> {
-    return this.db.upsertBillNotificationSettings({
+    return this.repository.upsertBillNotificationSettings({
       ...settings,
       userId,
     });

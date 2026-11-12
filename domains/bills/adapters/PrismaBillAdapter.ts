@@ -8,12 +8,17 @@ import type {
   UpsertBillNotificationSettingsInput,
 } from "../models/Bill";
 import type { Account } from "@/domains/accounts/models/Account";
+import type { Transaction, TransactionFilters } from "@/domains/transactions/models/Transaction";
 
 export class PrismaBillAdapter implements BillRepositoryPort {
   constructor(private readonly db: DatabaseAdapter = defaultDb) {}
 
   async getAccounts(filter: { userId: string; itemId?: string }): Promise<Account[]> {
     return this.db.getAccounts(filter);
+  }
+
+  async getAccount(id: string, userId: string): Promise<Account | null> {
+    return this.db.getAccount(id, userId);
   }
 
   async getBills(userId: string, month?: string): Promise<Bill[]> {
@@ -28,8 +33,12 @@ export class PrismaBillAdapter implements BillRepositoryPort {
     return this.db.upsertBill(bill);
   }
 
-  async markBillPaid(id: string, userId: string, isPaid: boolean, paidDate?: string, isPaidOverridden?: boolean): Promise<Bill> {
-    return this.db.markBillPaid(id, userId, isPaid, paidDate, isPaidOverridden);
+  async markBillPaid(id: string, userId: string, isPaid: boolean, paidDate?: string, isPaidOverridden?: boolean, paidTransactionIds?: string[]): Promise<Bill> {
+    return this.db.markBillPaid(id, userId, isPaid, paidDate, isPaidOverridden, paidTransactionIds);
+  }
+
+  async updateBillDueDate(id: string, userId: string, dueDateOverride: string | null): Promise<Bill> {
+    return this.db.updateBillDueDate(id, userId, dueDateOverride);
   }
 
   async deleteBill(id: string, userId: string): Promise<void> {
@@ -44,7 +53,11 @@ export class PrismaBillAdapter implements BillRepositoryPort {
     return this.db.upsertBillNotificationSettings(settings);
   }
 
-  async getTransactionsForAccount(accountId: string, options?: { startDate?: string; endDate?: string; orderByDate?: "asc" | "desc" }) {
+  async getTransactionsForAccount(accountId: string, options?: { startDate?: string; endDate?: string; orderByDate?: "asc" | "desc" }): Promise<Transaction[]> {
     return this.db.getTransactionsForAccount(accountId, options);
+  }
+
+  async getTransactions(filters: TransactionFilters): Promise<{ transactions: Transaction[]; total: number }> {
+    return this.db.getTransactions(filters);
   }
 }

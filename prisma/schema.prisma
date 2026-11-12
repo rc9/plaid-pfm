@@ -168,6 +168,7 @@ model Bill {
   statementAmount  Float    @map("statement_amount")
   minimumAmountDue Float?   @map("minimum_amount_due")
   dueDate          String   @map("due_date") // "YYYY-MM-DD"
+  dueDateOverride  String?  @map("due_date_override") // "YYYY-MM-DD"
   isPaid           Boolean  @default(false) @map("is_paid")
   paidDate         String?  @map("paid_date")
   isPaidOverridden Boolean  @default(false) @map("is_paid_overridden")
@@ -183,6 +184,7 @@ model Bill {
 
   @@index([userId])
   @@index([dueDate])
+  @@index([dueDateOverride])
   @@map("bills")
 }
 

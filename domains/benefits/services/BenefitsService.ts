@@ -1,9 +1,9 @@
-import {
-  DatabaseAdapter,
+import type {
   AccountBenefitStateRecord,
   BenefitStatus,
 } from "@/lib/db/types";
-import { db as defaultDb } from "@/lib/db";
+import type { BenefitRepositoryPort } from "../ports/BenefitRepositoryPort";
+import { PrismaBenefitAdapter } from "../adapters/PrismaBenefitAdapter";
 import { matchCardConfig } from "@/lib/benefits/config";
 import {
   calculatePeriodWindow,
@@ -22,7 +22,7 @@ import { getCategoryMeta } from "@/lib/categories";
 import { screenCache } from "@/lib/cache/screen-cache";
 
 export class BenefitsService {
-  constructor(private readonly db: DatabaseAdapter = defaultDb) {}
+  constructor(private readonly repository: BenefitRepositoryPort = new PrismaBenefitAdapter()) {}
 
   /**
    * Evaluates credit card benefits for a single account and persists results into DB.
@@ -47,7 +47,7 @@ export class BenefitsService {
     for (const rule of cardConfig.benefits) {
       let effectiveCreatedAt = accountCreatedAt;
       if (rule.period === "one_time") {
-        const earliestTx = await this.db.getEarliestTransactionForAccount(account.id);
+        const earliestTx = await this.repository.getEarliestTransactionForAccount(account.id);
         if (earliestTx?.date) {
           const txDate = new Date(`${earliestTx.date}T00:00:00Z`);
           if (txDate.getTime() < effectiveCreatedAt.getTime()) {
@@ -59,7 +59,7 @@ export class BenefitsService {
       const currentWindow = calculatePeriodWindow(rule, effectiveCreatedAt, now);
 
       // Fetch existing state from DB
-      const existingState = await this.db.getAccountBenefitState(account.id, rule.id);
+      const existingState = await this.repository.getAccountBenefitState(account.id, rule.id);
 
       let periodStart = currentWindow.periodStart;
       let periodEnd = currentWindow.periodEnd;
@@ -88,7 +88,7 @@ export class BenefitsService {
       const endIsoDate = periodEnd.toISOString().split("T")[0];
 
       // Query candidate transactions within the active period
-      const periodTxs = await this.db.getTransactionsForAccount(account.id, {
+      const periodTxs = await this.repository.getTransactionsForAccount(account.id, {
         startDate: startIsoDate,
         endDate: endIsoDate,
         orderByDate: "asc",
@@ -129,7 +129,7 @@ export class BenefitsService {
         : "active";
 
       // Persist state to DB
-      await this.db.upsertAccountBenefitState({
+      await this.repository.upsertAccountBenefitState({
         account_id: account.id,
         benefit_id: rule.id,
         period_start: periodStart,
@@ -145,7 +145,7 @@ export class BenefitsService {
    * Evaluates benefits for all credit card accounts belonging to a user.
    */
   async evaluateAllUserBenefits(userId: string, now: Date = new Date()): Promise<void> {
-    const allAccounts = await this.db.getAccounts({ userId });
+    const allAccounts = await this.repository.getAccounts({ userId });
     const creditAccounts = allAccounts.filter((a) => {
       const type = (a.type || "").toLowerCase();
       const subtype = (a.subtype || "").toLowerCase();
@@ -178,7 +178,7 @@ export class BenefitsService {
     shouldReload: boolean;
     accountsToReload: Array<{ id: string; name: string }>;
   }> {
-    const allAccounts = await this.db.getAccounts({ userId });
+    const allAccounts = await this.repository.getAccounts({ userId });
     const creditAccounts = allAccounts.filter((a) => {
       const type = (a.type || "").toLowerCase();
       const subtype = (a.subtype || "").toLowerCase();
@@ -191,8 +191,8 @@ export class BenefitsService {
       const cardConfig = matchCardConfig(acc.name, acc.official_name);
       if (!cardConfig) continue;
 
-      const states = await this.db.getAccountBenefitStates(acc.id);
-      const latestTx = await this.db.getLatestTransactionForAccount(acc.id);
+      const states = await this.repository.getAccountBenefitStates(acc.id);
+      const latestTx = await this.repository.getLatestTransactionForAccount(acc.id);
 
       const benefitStateTimestamps: BenefitStateTimestamp[] = states.map((s) => ({
         updatedAt: s.updated_at,
@@ -264,7 +264,7 @@ export class BenefitsService {
       return cached;
     }
 
-    const allAccounts = await this.db.getAccounts({ userId });
+    const allAccounts = await this.repository.getAccounts({ userId });
     const creditAccounts = allAccounts
       .filter((a) => {
         const type = (a.type || "").toLowerCase();
@@ -273,7 +273,7 @@ export class BenefitsService {
       })
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    const allBenefitStates = await this.db.getAccountBenefitStatesByUser(userId);
+    const allBenefitStates = await this.repository.getAccountBenefitStatesByUser(userId);
     const statesByAccount = new Map<string, AccountBenefitStateRecord[]>();
     for (const state of allBenefitStates) {
       const list = statesByAccount.get(state.account_id) || [];
@@ -302,7 +302,7 @@ export class BenefitsService {
       const stateMap = new Map(cardStates.map((s) => [s.benefit_id, s]));
 
       // Load transactions for this account for evaluating historical previous periods
-      const accountTxs = await this.db.getTransactionsForAccount(acc.id, {
+      const accountTxs = await this.repository.getTransactionsForAccount(acc.id, {
         orderByDate: "asc",
       });
 

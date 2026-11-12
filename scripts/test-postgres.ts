@@ -10,6 +10,7 @@ import {
   transactionMatchesCriteria,
 } from "../lib/benefits/evaluator";
 import { BenefitsService, BillsService } from "../services";
+import { screenCache } from "../lib/cache/screen-cache";
 
 const TEST_DATABASE_URL =
   process.env.POSTGRES_URL ||
@@ -905,13 +906,26 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
 
   await t.test("Bills Lifecycle: payment guessing heuristic and user overrides (PostgreSQL)", async () => {
     const billsService = new BillsService(adapter);
+    screenCache.invalidateScreenPrefix(testUser.id, "bills:");
+
+    await adapter.savePlaidLink({
+      id: "link_test_pg_bills",
+      item_id: "item_test_pg_bills",
+      access_token: "tok_test_pg_bills",
+      institution_id: "ins_test_pg",
+      institution_name: "Test Bank",
+      sync_cursor: null,
+      status: "good",
+      user_id: testUser.id,
+      client_id: "test_client",
+    });
 
     // 1. Setup a test credit card account for testUser
     await adapter.saveAccounts([
       {
         id: "acc_pg_test_bill_cc",
         user_id: testUser.id,
-        item_id: null,
+        item_id: "link_test_pg_bills",
         name: "Test Rewards Card",
         official_name: "Test Titanium Rewards Credit Card",
         mask: "8888",
@@ -937,7 +951,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       name: "Test Titanium Rewards",
       statementAmount: 750.0,
       minimumAmountDue: 25.0,
-      dueDate: "2026-10-22",
+      dueDate: "2026-10-15",
       isPaid: false,
       isPaidOverridden: false,
     });
@@ -971,6 +985,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     ]);
 
     // 5. getBillsCalendar should now automatically guess that the bill was paid
+    screenCache.invalidateScreenPrefix(testUser.id, "bills:");
     const calAfter = await billsService.getBillsCalendar(testUser.id, "2026-10", new Date("2026-10-15T00:00:00Z"));
     const billAfter = calAfter.bills.find((b) => b.id === "pg_test_bill_1");
     assert.ok(billAfter);
@@ -1026,6 +1041,19 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.deepEqual(billNullable.paidTransactionIds, []);
     assert.equal(billNullable.paidTransactions?.length, 0);
 
+    // 10. User manually adjusts due date override
+    const updatedDue = await billsService.updateBillDueDate(testUser.id, "pg_test_bill_1", "2026-10-28");
+    assert.equal(updatedDue.dueDate, "2026-10-15");
+    assert.equal(updatedDue.dueDateOverride, "2026-10-28");
+    assert.equal(updatedDue.isDueDateOverridden, true);
+
+    const calAfterDueUpdate = await billsService.getBillsCalendar(testUser.id, "2026-10", new Date("2026-10-15T00:00:00Z"));
+    const billAfterDueUpdate = calAfterDueUpdate.bills.find((b) => b.id === "pg_test_bill_1");
+    assert.ok(billAfterDueUpdate);
+    assert.equal(billAfterDueUpdate.dueDate, "2026-10-15");
+    assert.equal(billAfterDueUpdate.dueDateOverride, "2026-10-28");
+    assert.equal(billAfterDueUpdate.isDueDateOverridden, true);
+
     // Cleanup
     await adapter.deleteBill("pg_test_bill_1", testUser.id);
     await adapter.deleteTransactions(["tx_pg_bill_payment_1"]);
@@ -1047,7 +1075,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     const refreshedPlaidAccount: Omit<Account, "created_at" | "updated_at"> = {
       id: "acc_pg_test_bill_cc",
       user_id: testUser.id,
-      item_id: "item_test_pg_bills",
+      item_id: "link_test_pg_bills",
       name: "Chase Sapphire Preferred", // Raw Plaid name
       official_name: "Chase Sapphire Preferred Credit Card", // Raw Plaid official name
       mask: "9988",
@@ -1077,7 +1105,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     const accWithDueDate: Omit<Account, "created_at" | "updated_at"> = {
       id: "acc_pg_test_liabilities_due",
       user_id: testUser.id,
-      item_id: "item_test_pg_bills",
+      item_id: "link_test_pg_bills",
       name: "United Quest Card",
       official_name: "Chase United Quest Card",
       mask: "4321",

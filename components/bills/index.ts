@@ -7,3 +7,4 @@ export * from "./BillsAgendaView";
 export * from "./BillsNotificationModal";
 export * from "./MarkBillPaidModal";
 export * from "./BillPaymentPopover";
+export * from "./BillDatePickerPopover";

@@ -1,9 +1,7 @@
-import {
-  DatabaseAdapter,
-  Account,
-  Transaction,
-} from "@/lib/db/types";
-import { db as defaultDb } from "@/lib/db";
+import type { Account } from "@/domains/accounts/models/Account";
+import type { Transaction } from "@/domains/transactions/models/Transaction";
+import type { PlaidRepositoryPort } from "../ports/PlaidRepositoryPort";
+import { PrismaPlaidAdapter } from "../adapters/PrismaPlaidAdapter";
 import {
   PlaidCredentials,
   syncPlaidTransactions,
@@ -95,7 +93,7 @@ export class PlaidService {
   private readonly plaidApi: PlaidApiAdapter;
 
   constructor(
-    private readonly db: DatabaseAdapter = defaultDb,
+    private readonly repository: PlaidRepositoryPort = new PrismaPlaidAdapter(),
     benefitsService?: BenefitsService,
     plaidApi?: Partial<PlaidApiAdapter>
   ) {
@@ -123,8 +121,8 @@ export class PlaidService {
    * Retrieves the current sync and health status across connected Plaid links for a user.
    */
   async getSyncStatus(userId: string): Promise<SyncStatusResult> {
-    const links = await this.db.getPlaidLinks(userId);
-    const accounts = await this.db.getAccounts({ userId });
+    const links = await this.repository.getPlaidLinks(userId);
+    const accounts = await this.repository.getAccounts({ userId });
 
     let latestTimestamp: string | null = null;
     let anyLinkError = false;
@@ -158,7 +156,7 @@ export class PlaidService {
    * Synchronizes balances and incremental transactions for all connected links of a user.
    */
   async syncUserData(userId: string, credentials: PlaidCredentials): Promise<SyncUserDataResult> {
-    const allLinks = await this.db.getPlaidLinks(userId);
+    const allLinks = await this.repository.getPlaidLinks(userId);
     const links = allLinks.filter(
       (link) => !link.client_id || link.client_id === credentials.clientId
     );
@@ -203,7 +201,7 @@ export class PlaidService {
 
       try {
         const accountsData = await this.plaidApi.fetchPlaidAccounts(link.access_token, credentials);
-        const existingAccounts = await this.db.getAccounts({ userId, itemId: link.id });
+        const existingAccounts = await this.repository.getAccounts({ userId, itemId: link.id });
         const existingMap = new Map(existingAccounts.map((ea) => [ea.id, ea]));
 
         const updatedAccounts: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a: any) => {
@@ -234,7 +232,7 @@ export class PlaidService {
             next_payment_due_date: nextPaymentDueDate,
           };
         });
-        await this.db.saveAccounts(updatedAccounts);
+        await this.repository.saveAccounts(updatedAccounts);
 
         // Sync bills for accounts with accurate due dates from liabilities
         if (liabilitiesMap.size > 0) {
@@ -242,15 +240,18 @@ export class PlaidService {
             const liability = liabilitiesMap.get(updatedAcc.id);
             if (liability && liability.nextPaymentDueDate) {
               const targetMonth = liability.nextPaymentDueDate.slice(0, 7);
-              const existingBills = await this.db.getBills(userId, targetMonth);
+              const existingBills = await this.repository.getBills(userId, targetMonth);
               const existingBill = existingBills.find(
-                (b) => b.accountId === updatedAcc.id && b.dueDate === liability.nextPaymentDueDate
+                (b) => b.accountId === updatedAcc.id && (b.dueDate === liability.nextPaymentDueDate || b.dueDateOverride)
               );
 
               // If bill exists and user explicitly overrode status, respect it
               if (existingBill?.isPaidOverridden) {
                 continue;
               }
+
+              // Preserve manual due date override if set
+              const dueDateOverride = existingBill?.dueDateOverride ?? null;
 
               const statementAmount =
                 typeof liability.lastStatementBalance === "number"
@@ -262,7 +263,7 @@ export class PlaidService {
                   ? liability.minimumPaymentAmount
                   : deriveMinimumPayment(updatedAcc.type, statementAmount);
 
-              await this.db.upsertBill({
+              await this.repository.upsertBill({
                 id: existingBill?.id,
                 userId,
                 accountId: updatedAcc.id,
@@ -270,6 +271,7 @@ export class PlaidService {
                 statementAmount,
                 minimumAmountDue,
                 dueDate: liability.nextPaymentDueDate,
+                dueDateOverride,
                 isPaid: existingBill?.isPaid ?? false,
                 paidDate: existingBill?.paidDate ?? null,
                 isPaidOverridden: false,
@@ -305,15 +307,15 @@ export class PlaidService {
             iso_currency_code: tx.iso_currency_code || "USD",
             notes: null,
           }));
-          await this.db.upsertTransactions(transactionsToSave);
+          await this.repository.upsertTransactions(transactionsToSave);
         }
 
         if (syncResult.removed.length > 0) {
-          await this.db.deleteTransactions(syncResult.removed.map((r: any) => r.transaction_id));
+          await this.repository.deleteTransactions(syncResult.removed.map((r: any) => r.transaction_id));
         }
 
         if (syncResult.nextCursor) {
-          await this.db.updatePlaidLinkCursor(link.id, syncResult.nextCursor);
+          await this.repository.updatePlaidLinkCursor(link.id, syncResult.nextCursor);
         }
 
         totalAdded += syncResult.added.length;
@@ -361,7 +363,7 @@ export class PlaidService {
     const itemId = exchangeData.item_id;
 
     // 2. Remove duplicate link if reconnecting same institution
-    const existingLinks = await this.db.getPlaidLinks(userId);
+    const existingLinks = await this.repository.getPlaidLinks(userId);
     const duplicateLink = existingLinks.find(
       (link) =>
         link.id !== "item_demo_1" &&
@@ -371,11 +373,11 @@ export class PlaidService {
 
     if (duplicateLink) {
       console.log(`[Plaid Link] Reconnecting existing institution: ${institution?.name || duplicateLink.id}. Overriding previous connection.`);
-      await this.db.deletePlaidLink(duplicateLink.id, userId);
+      await this.repository.deletePlaidLink(duplicateLink.id, userId);
     }
 
     // 3. Save Plaid Link to DB
-    const plaidLink = await this.db.savePlaidLink({
+    const plaidLink = await this.repository.savePlaidLink({
       id: `item_${itemId}`,
       item_id: itemId,
       access_token: accessToken,
@@ -444,13 +446,19 @@ export class PlaidService {
       };
     });
 
-    await this.db.saveAccounts(accountsToSave);
+    await this.repository.saveAccounts(accountsToSave);
 
     // Initial bill generation for newly linked liabilities
     if (liabilitiesMap.size > 0) {
       for (const acc of accountsToSave) {
         const liability = liabilitiesMap.get(acc.id);
         if (liability && liability.nextPaymentDueDate) {
+          const existingBills = await this.repository.getBills(userId, liability.nextPaymentDueDate.slice(0, 7));
+          const existingBill = existingBills.find((b) => b.accountId === acc.id);
+          if (existingBill?.dueDateOverride) {
+            continue;
+          }
+
           const statementAmount =
             typeof liability.lastStatementBalance === "number"
               ? liability.lastStatementBalance
@@ -461,14 +469,16 @@ export class PlaidService {
               ? liability.minimumPaymentAmount
               : deriveMinimumPayment(acc.type, statementAmount);
 
-          await this.db.upsertBill({
+          await this.repository.upsertBill({
+            id: existingBill?.id,
             userId,
             accountId: acc.id,
             name: acc.official_name || acc.name,
             statementAmount,
             minimumAmountDue,
             dueDate: liability.nextPaymentDueDate,
-            isPaid: false,
+            dueDateOverride: null,
+            isPaid: existingBill?.isPaid ?? false,
             category: acc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
           });
         }
@@ -496,11 +506,11 @@ export class PlaidService {
         notes: null,
       }));
 
-      await this.db.upsertTransactions(transactionsToSave);
+      await this.repository.upsertTransactions(transactionsToSave);
     }
 
     if (syncRes.nextCursor) {
-      await this.db.updatePlaidLinkCursor(plaidLink.id, syncRes.nextCursor);
+      await this.repository.updatePlaidLinkCursor(plaidLink.id, syncRes.nextCursor);
     }
 
     screenCache.invalidateUser(userId);

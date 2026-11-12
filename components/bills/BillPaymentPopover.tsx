@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import {
   X,
   Check,
@@ -11,10 +11,12 @@ import {
   UserCheck,
   Clock,
   ExternalLink,
+  Pencil,
 } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
 import { EnrichedBillItem } from "@/services/bills.service";
 import { BillStatusBadge } from "./BillStatusBadge";
+import { BillDatePickerPopover } from "./BillDatePickerPopover";
 
 interface BillPaymentPopoverProps {
   isOpen: boolean;
@@ -22,6 +24,7 @@ interface BillPaymentPopoverProps {
   bill: EnrichedBillItem | null;
   onToggleUnpaid?: (bill: EnrichedBillItem) => void;
   onOpenMarkPaid?: (bill: EnrichedBillItem) => void;
+  onUpdateDueDate?: (bill: EnrichedBillItem, newDueDate: string | null) => Promise<void> | void;
 }
 
 export function BillPaymentPopover({
@@ -30,7 +33,16 @@ export function BillPaymentPopover({
   bill,
   onToggleUnpaid,
   onOpenMarkPaid,
+  onUpdateDueDate,
 }: BillPaymentPopoverProps) {
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (bill) {
+      setIsDatePickerOpen(false);
+    }
+  }, [bill]);
+
   if (!isOpen || !bill) return null;
 
   const paidTransactions = bill.paidTransactions || [];
@@ -80,11 +92,39 @@ export function BillPaymentPopover({
             </div>
           </div>
           <div className="text-right">
-            <span className="text-[11px] text-slate-400">Due Date</span>
-            <div className="text-sm font-semibold text-slate-200 flex items-center justify-end gap-1 mt-0.5">
-              <Calendar className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{bill.dueDate}</span>
+            <div className="flex items-center justify-end gap-1.5">
+              <span className="text-[11px] text-slate-400">Due Date</span>
+              <button
+                type="button"
+                onClick={() => setIsDatePickerOpen(true)}
+                className="text-[11px] text-cyan-400 hover:text-cyan-300 underline cursor-pointer inline-flex items-center gap-0.5"
+                title="Adjust due date"
+              >
+                <Pencil className="w-2.5 h-2.5" />
+                <span>Edit</span>
+              </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setIsDatePickerOpen(true)}
+              className="flex flex-col items-end mt-0.5 cursor-pointer text-right group focus:outline-none w-full"
+              title="Click to adjust due date"
+            >
+              <div className="text-sm font-semibold text-slate-200 group-hover:text-cyan-300 flex items-center justify-end gap-1 transition-colors">
+                <Calendar className="w-3.5 h-3.5 text-cyan-400" />
+                <span>{bill.dueDateOverride || bill.dueDate}</span>
+              </div>
+              {bill.dueDateOverride && (
+                <div className="flex items-center gap-1.5 mt-1 flex-wrap justify-end">
+                  <span className="text-[10px] text-slate-400">Orig: {bill.dueDate}</span>
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 border border-purple-500/30 text-purple-300">
+                    <UserCheck className="w-2.5 h-2.5" />
+                    Manually adjusted
+                  </span>
+                </div>
+              )}
+            </button>
           </div>
           {bill.minimumAmountDue && bill.minimumAmountDue < bill.statementAmount && (
             <div className="col-span-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs">
@@ -260,6 +300,15 @@ export function BillPaymentPopover({
           </button>
         </div>
       </div>
+
+      <BillDatePickerPopover
+        isOpen={isDatePickerOpen}
+        onClose={() => setIsDatePickerOpen(false)}
+        bill={bill}
+        onSaveDueDate={async (newDueDate) => {
+          await onUpdateDueDate?.(bill, newDueDate);
+        }}
+      />
     </div>
   );
 }

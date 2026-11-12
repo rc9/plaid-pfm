@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { TabHeader } from "./TabHeader";
 import { EnrichedBillItem, BillsCalendarData, BillStatus, getBillPastDueDate, isLoanBill } from "@/services/bills.service";
+import { billsClientService } from "@/app-services/bills/BillsService";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
 import {
@@ -273,6 +274,67 @@ export function BillsCalendarView({
     }
   };
 
+  const handleUpdateDueDate = async (bill: EnrichedBillItem, newDueDate: string | null) => {
+    // Break PWA cache for this specific item on write
+    if (isDownloadedOnPhone()) {
+      const prevMonth = (bill.dueDateOverride || bill.dueDate || selectedMonth).slice(0, 7);
+      await pwaStorage.invalidateBill(bill.id, prevMonth);
+      if (newDueDate) {
+        const newMonth = newDueDate.slice(0, 7);
+        if (newMonth !== prevMonth) {
+          await pwaStorage.invalidateBill(bill.id, newMonth);
+        }
+      }
+    }
+
+    // Optimistic update
+    if (data) {
+      const isLoan = isLoanBill(bill, bill.account);
+      const effectiveDueDate = newDueDate || bill.dueDate;
+      const pastDueDate = isLoan ? effectiveDueDate : getBillPastDueDate(effectiveDueDate);
+      const isOverdue = todayStr > pastDueDate;
+
+      const updatedBills = data.bills.map((b) =>
+        b.id === bill.id
+          ? {
+              ...b,
+              dueDateOverride: newDueDate,
+              isDueDateOverridden: Boolean(newDueDate),
+              status: b.isPaid
+                ? ("paid" as BillStatus)
+                : isOverdue
+                ? ("overdue" as BillStatus)
+                : todayStr === pastDueDate
+                ? ("due_today" as BillStatus)
+                : ("upcoming" as BillStatus),
+            }
+          : b
+      );
+      setData({ ...data, bills: updatedBills });
+
+      if (selectedBillForPopover && selectedBillForPopover.id === bill.id) {
+        setSelectedBillForPopover({
+          ...selectedBillForPopover,
+          dueDateOverride: newDueDate,
+          isDueDateOverridden: Boolean(newDueDate),
+        });
+      }
+    }
+
+    try {
+      const updated = await billsClientService.updateDueDate(bill.id, newDueDate, bill.dueDateOverride || bill.dueDate);
+      if (selectedBillForPopover && selectedBillForPopover.id === bill.id) {
+        setSelectedBillForPopover((prev) =>
+          prev ? { ...prev, dueDateOverride: updated.dueDateOverride ?? null, isDueDateOverridden: Boolean(updated.dueDateOverride) } : null
+        );
+      }
+      fetchCalendar();
+    } catch (err: any) {
+      console.error("Error updating bill due date:", err);
+      fetchCalendar();
+    }
+  };
+
   // Save notification settings
   const handleSaveNotifications = async () => {
     try {
@@ -345,9 +407,10 @@ export function BillsCalendarView({
     const map = new Map<string, EnrichedBillItem[]>();
     if (!data?.bills) return map;
     for (const b of data.bills) {
-      const list = map.get(b.dueDate) || [];
+      const billDate = b.dueDateOverride || b.dueDate;
+      const list = map.get(billDate) || [];
       list.push(b);
-      map.set(b.dueDate, list);
+      map.set(billDate, list);
     }
     return map;
   }, [data]);
@@ -535,6 +598,7 @@ export function BillsCalendarView({
           setSelectedBillForPopover(null);
           setBillToMarkPaid(b);
         }}
+        onUpdateDueDate={handleUpdateDueDate}
       />
 
       {/* Mark Bill Paid Modal with Transaction Selector */}

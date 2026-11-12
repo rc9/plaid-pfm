@@ -50,6 +50,7 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
     getBill: async () => null,
     upsertBill: async (b) => b as any,
     markBillPaid: async (id) => ({ id } as any),
+    updateBillDueDate: async (id, userId, dueDateOverride) => ({ id, dueDateOverride } as any),
     deleteBill: async () => {},
     getBillNotificationSettings: async () => null,
     upsertBillNotificationSettings: async (s) => s as any,
@@ -484,6 +485,120 @@ test("PlaidService - syncUserData", async (t) => {
     assert.equal(upsertedBills[0].statementAmount, 2400.0);
     assert.equal(upsertedBills[0].minimumAmountDue, 45.0);
     assert.equal(upsertedBills[0].category, "Credit Cards");
+  });
+
+  await t.test("preserves manual due date when syncing liabilities if isDueDateOverridden=true", async () => {
+    const upsertedBills: any[] = [];
+
+    const mockDb = createMockDb({
+      getPlaidLinks: async () => [
+        {
+          id: "link_cc_1",
+          item_id: "itm_cc_1",
+          access_token: "tok_cc_1",
+          institution_id: "ins_chase",
+          institution_name: "Chase",
+          sync_cursor: null,
+          status: "good",
+          client_id: "my_client",
+          user_id: "user_1",
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-02T10:00:00.000Z",
+        },
+      ],
+      getAccounts: async () => [],
+      saveAccounts: async () => {},
+      getBills: async () => [
+        {
+          id: "bill_override_1",
+          userId: "user_1",
+          accountId: "acc_sapphire_1",
+          name: "Chase Sapphire",
+          statementAmount: 2000.0,
+          minimumAmountDue: 40.0,
+          dueDate: "2026-11-20",
+          dueDateOverride: "2026-11-28", // User manually set to Nov 28
+          isPaid: false,
+          paidDate: null,
+          isPaidOverridden: false,
+          isDueDateOverridden: true,
+          autoPayEnabled: false,
+          category: "Credit Cards",
+          notes: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      ],
+      upsertBill: async (b) => {
+        upsertedBills.push(b);
+        return b as any;
+      },
+      upsertTransactions: async () => {},
+      updatePlaidLinkCursor: async () => {},
+    });
+
+    const mockApi = createMockPlaidApi({
+      fetchPlaidAccounts: async () => ({
+        accounts: [
+          {
+            account_id: "acc_sapphire_1",
+            name: "Chase Sapphire",
+            official_name: "Chase Sapphire Reserve",
+            mask: "1234",
+            type: "credit",
+            subtype: "credit card",
+            balances: {
+              current: 2450.75,
+              available: 7549.25,
+              limit: 10000,
+              iso_currency_code: "USD",
+            },
+          },
+        ],
+      }),
+      fetchPlaidLiabilities: async () => ({
+        liabilities: {
+          credit: [
+            {
+              account_id: "acc_sapphire_1",
+              next_payment_due_date: "2026-11-20", // Plaid reports Nov 20
+              minimum_payment_amount: 45.0,
+              last_statement_balance: 2400.0,
+              last_statement_issue_date: "2026-10-25",
+              is_overdue: false,
+            },
+          ],
+        },
+      }),
+      syncPlaidTransactions: async () => ({
+        added: [],
+        modified: [],
+        removed: [],
+        nextCursor: null,
+      }),
+    });
+
+    const mockBenefits = {
+      checkAndReloadUserBenefits: async () => ({
+        checked: false,
+        reloaded: false,
+        reloadedAccountIds: [],
+      }),
+    } as unknown as BenefitsService;
+
+    const service = new PlaidService(mockDb, mockBenefits, mockApi);
+    const result = await service.syncUserData("user_1", {
+      clientId: "my_client",
+      secret: "sec",
+      env: "sandbox",
+    });
+
+    assert.equal(result.success, true);
+    assert.equal(upsertedBills.length, 1);
+    // Plaid updates base dueDate to 2026-11-20 and preserves user's dueDateOverride 2026-11-28
+    assert.equal(upsertedBills[0].dueDate, "2026-11-20");
+    assert.equal(upsertedBills[0].dueDateOverride, "2026-11-28");
+    assert.equal(upsertedBills[0].statementAmount, 2400.0);
   });
 
   await t.test("gracefully falls back when fetchPlaidLiabilities fails", async () => {
