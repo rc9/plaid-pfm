@@ -98,7 +98,7 @@ export function BillsAgendaView({
                                   {bill.status === "overdue" ? "Past due" : `Due on ${bill.dueDate}`}
                                 </span>
                               ) : (
-                                <span className="text-amber-300/80">Late on {getBillPastDueDate(bill.dueDate)} unless paid</span>
+                                <span className="text-amber-300/80">Late on {getBillPastDueDate(bill.dueDate)}</span>
                               )}
                             </>
                           )}
