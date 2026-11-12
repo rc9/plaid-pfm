@@ -13,7 +13,7 @@ export async function PATCH(
     const { id } = await props.params;
     const body = await req.json();
 
-    const rawInput = body.dueDateOverride !== undefined ? body.dueDateOverride : body.dueDate;
+    const rawInput = body.dueDate !== undefined ? body.dueDate : body.dueDateOverride;
 
     const bill = await billsService.updateBillDueDate(user.id, id, rawInput);
 

@@ -666,8 +666,12 @@ export class BillsService {
         status = "upcoming";
       }
 
+      const cleanBill = { ...effectiveBill };
+      delete cleanBill.dueDateOverride;
       enrichedBills.push({
-        ...effectiveBill,
+        ...cleanBill,
+        dueDate: effectiveDueDate,
+        isDueDateOverridden: Boolean(effectiveBill.dueDateOverride),
         paidTransactionIds: effectivePaidTxIds,
         paidTransactions,
         status,
@@ -758,6 +762,21 @@ export class BillsService {
   }
 
   /**
+   * Sanitizes a bill for client/FE consumption, ensuring a single resolved due date
+   * without exposing internal database override fields.
+   */
+  private formatBillResponse(bill: Bill): Bill {
+    const effectiveDueDate = bill.dueDateOverride || bill.dueDate;
+    const cleanBill = { ...bill };
+    delete cleanBill.dueDateOverride;
+    return {
+      ...cleanBill,
+      dueDate: effectiveDueDate,
+      isDueDateOverridden: Boolean(bill.dueDateOverride),
+    };
+  }
+
+  /**
    * Toggles the paid status of a bill, persisting derived bills if needed.
    * By default, marks the paid status as explicitly overridden by the user.
    */
@@ -822,6 +841,8 @@ export class BillsService {
       }
     }
 
+    const resultBill = this.formatBillResponse(updatedBill);
+
     this.writeThroughBillStatus(
       userId,
       billId,
@@ -829,11 +850,11 @@ export class BillsService {
       paidDate || null,
       isPaidOverridden,
       paidTransactionIds,
-      updatedBill,
+      resultBill,
       loadedTransactions
     );
 
-    return updatedBill;
+    return resultBill;
   }
 
   /**
@@ -898,7 +919,7 @@ export class BillsService {
     // Invalidate screen cache for bills so next request gets fresh calendar data
     screenCache.invalidateScreenPrefix(userId, "bills:");
 
-    return updatedBill;
+    return this.formatBillResponse(updatedBill);
   }
 
   /**
@@ -945,7 +966,7 @@ export class BillsService {
       paidTransactionIds: input.isPaid ? (input.paidTransactionIds || []) : [],
     });
     screenCache.invalidateScreenPrefix(userId, "bills:");
-    return bill;
+    return this.formatBillResponse(bill);
   }
 
   /**

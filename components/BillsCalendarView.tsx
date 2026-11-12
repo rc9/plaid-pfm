@@ -277,7 +277,7 @@ export function BillsCalendarView({
   const handleUpdateDueDate = async (bill: EnrichedBillItem, newDueDate: string | null) => {
     // Break PWA cache for this specific item on write
     if (isDownloadedOnPhone()) {
-      const prevMonth = (bill.dueDateOverride || bill.dueDate || selectedMonth).slice(0, 7);
+      const prevMonth = (bill.dueDate || selectedMonth).slice(0, 7);
       await pwaStorage.invalidateBill(bill.id, prevMonth);
       if (newDueDate) {
         const newMonth = newDueDate.slice(0, 7);
@@ -298,7 +298,7 @@ export function BillsCalendarView({
         b.id === bill.id
           ? {
               ...b,
-              dueDateOverride: newDueDate,
+              dueDate: effectiveDueDate,
               isDueDateOverridden: Boolean(newDueDate),
               status: b.isPaid
                 ? ("paid" as BillStatus)
@@ -315,17 +315,17 @@ export function BillsCalendarView({
       if (selectedBillForPopover && selectedBillForPopover.id === bill.id) {
         setSelectedBillForPopover({
           ...selectedBillForPopover,
-          dueDateOverride: newDueDate,
+          dueDate: effectiveDueDate,
           isDueDateOverridden: Boolean(newDueDate),
         });
       }
     }
 
     try {
-      const updated = await billsClientService.updateDueDate(bill.id, newDueDate, bill.dueDateOverride || bill.dueDate);
+      const updated = await billsClientService.updateDueDate(bill.id, newDueDate, bill.dueDate);
       if (selectedBillForPopover && selectedBillForPopover.id === bill.id) {
         setSelectedBillForPopover((prev) =>
-          prev ? { ...prev, dueDateOverride: updated.dueDateOverride ?? null, isDueDateOverridden: Boolean(updated.dueDateOverride) } : null
+          prev ? { ...prev, dueDate: updated.dueDate, isDueDateOverridden: updated.isDueDateOverridden } : null
         );
       }
       fetchCalendar();
@@ -407,7 +407,7 @@ export function BillsCalendarView({
     const map = new Map<string, EnrichedBillItem[]>();
     if (!data?.bills) return map;
     for (const b of data.bills) {
-      const billDate = b.dueDateOverride || b.dueDate;
+      const billDate = b.dueDate;
       const list = map.get(billDate) || [];
       list.push(b);
       map.set(billDate, list);

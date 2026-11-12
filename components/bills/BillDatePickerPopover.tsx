@@ -21,15 +21,12 @@ export function BillDatePickerPopover({
   const {
     year,
     monthName,
-    defaultDay,
-    isOrigInSameMonth,
     weekdayNames,
     firstDayOfWeek,
     totalDays,
     selectedDay,
     saving,
     formattedSelectedDate,
-    isCurrentSelectionOriginal,
     hasActiveOverride,
     handleSelectDay,
     handleSave,
@@ -90,11 +87,6 @@ export function BillDatePickerPopover({
               Month locked
             </span>
           </div>
-          {isOrigInSameMonth && (
-            <span className="text-[11px] text-slate-400">
-              Default: <strong className="text-slate-300">{defaultDay}th</strong>
-            </span>
-          )}
         </div>
 
         {/* Calendar Grid */}
@@ -118,7 +110,6 @@ export function BillDatePickerPopover({
             {/* Month Day Buttons */}
             {Array.from({ length: totalDays }, (_, i) => i + 1).map((dayNum) => {
               const isSelected = selectedDay === dayNum;
-              const isOrig = isOrigInSameMonth && dayNum === defaultDay;
 
               return (
                 <button
@@ -128,21 +119,12 @@ export function BillDatePickerPopover({
                   className={`h-9 w-9 sm:h-10 sm:w-10 mx-auto rounded-xl flex flex-col items-center justify-center text-xs font-semibold transition-all relative cursor-pointer ${
                     isSelected
                       ? "bg-cyan-500 text-white shadow-lg shadow-cyan-500/30 ring-2 ring-cyan-300"
-                      : isOrig
-                      ? "bg-purple-500/15 text-purple-200 border border-purple-500/35 hover:bg-purple-500/25"
                       : "text-slate-300 hover:text-white hover:bg-white/10"
                   }`}
                   aria-label={`${monthName} ${dayNum}, ${year}`}
                   aria-pressed={isSelected}
                 >
                   <span>{dayNum}</span>
-                  {/* Subtle marker for the original statement due date if not selected */}
-                  {isOrig && !isSelected && (
-                    <span
-                      className="w-1 h-1 rounded-full bg-purple-400 absolute bottom-1"
-                      title="Default statement due date"
-                    />
-                  )}
                 </button>
               );
             })}
@@ -153,13 +135,13 @@ export function BillDatePickerPopover({
         <div className="p-3 rounded-xl bg-white/[0.03] border border-white/5 space-y-1">
           <div className="flex items-center justify-between text-xs">
             <span className="text-slate-400">Target Due Date</span>
-            {isCurrentSelectionOriginal ? (
-              <span className="text-[11px] text-slate-400">Default statement date</span>
-            ) : (
+            {hasActiveOverride ? (
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-300 bg-purple-500/15 border border-purple-500/30 px-2 py-0.5 rounded-full">
                 <UserCheck className="w-2.5 h-2.5" />
                 Manual override
               </span>
+            ) : (
+              <span className="text-[11px] text-slate-400">Default statement date</span>
             )}
           </div>
           <div className="text-sm font-bold text-white flex items-center gap-1.5">
@@ -170,8 +152,8 @@ export function BillDatePickerPopover({
 
         {/* Action Buttons */}
         <div className="flex items-center gap-2 pt-1">
-          {/* Reset button if an override is active or a different day is selected */}
-          {(hasActiveOverride || !isCurrentSelectionOriginal) && (
+          {/* Reset button if an override is active */}
+          {hasActiveOverride && (
             <button
               type="button"
               disabled={saving}

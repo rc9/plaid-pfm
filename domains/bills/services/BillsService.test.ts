@@ -671,7 +671,8 @@ test("BillsService - getBillsCalendar", async (t) => {
 
     assert.equal(result.bills.length, 1);
     const octBill = result.bills[0];
-    assert.equal(octBill.dueDateOverride, "2026-10-24");
+    assert.equal(octBill.dueDate, "2026-10-24");
+    assert.equal(octBill.dueDateOverride, undefined);
     assert.equal(octBill.isDueDateOverridden, true);
     assert.ok(upsertedBill, "upsertBill should have been called to persist override");
     assert.equal(upsertedBill.dueDateOverride, "2026-10-24");
@@ -720,12 +721,14 @@ test("BillsService - getBillsCalendar", async (t) => {
     const service = new BillsService(mockDb);
     // 1. First round: October
     const octResult = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-01T12:00:00Z"));
-    assert.equal(octResult.bills[0].dueDateOverride, "2026-10-24");
+    assert.equal(octResult.bills[0].dueDate, "2026-10-24");
+    assert.equal(octResult.bills[0].dueDateOverride, undefined);
 
     // 2. Second round: November (should carry over from October)
     screenCache.clear();
     const novResult = await service.getBillsCalendar("user_123", "2026-11", new Date("2026-11-01T12:00:00Z"));
-    assert.equal(novResult.bills[0].dueDateOverride, "2026-11-24");
+    assert.equal(novResult.bills[0].dueDate, "2026-11-24");
+    assert.equal(novResult.bills[0].dueDateOverride, undefined);
     assert.equal(novResult.bills[0].isDueDateOverridden, true);
   });
 
@@ -750,7 +753,7 @@ test("BillsService - getBillsCalendar", async (t) => {
     assert.equal(result.bills.length, 1);
     const bill = result.bills[0];
     assert.equal(bill.dueDate, "2026-10-21");
-    assert.equal(bill.dueDateOverride, null);
+    assert.equal(bill.dueDateOverride, undefined);
     assert.equal(bill.isDueDateOverridden, false);
     assert.equal(accountWithOldLiability.next_payment_due_date, "2026-08-21");
     assert.equal(savedAccountsCalled, false, "account next_payment_due_date must not be overwritten");
@@ -870,8 +873,8 @@ test("BillsService - updateBillDueDate", async (t) => {
     // Override date is set
     assert.equal(upsertedInput.dueDateOverride, "2026-10-25");
     assert.equal(result.id, "persisted_custom_due_bill");
-    assert.equal(result.dueDate, "2026-10-18");
-    assert.equal(result.dueDateOverride, "2026-10-25");
+    assert.equal(result.dueDate, "2026-10-25");
+    assert.equal(result.dueDateOverride, undefined);
     assert.equal(result.isDueDateOverridden, true);
   });
 
@@ -927,8 +930,8 @@ test("BillsService - updateBillDueDate", async (t) => {
     assert.ok(updatedDueArgs);
     assert.equal(updatedDueArgs.id, "bill_existing_1");
     assert.equal(updatedDueArgs.dueDateOverride, "2026-10-28");
-    assert.equal(result.dueDate, "2026-10-18");
-    assert.equal(result.dueDateOverride, "2026-10-28");
+    assert.equal(result.dueDate, "2026-10-28");
+    assert.equal(result.dueDateOverride, undefined);
     assert.equal(result.isDueDateOverridden, true);
   });
 
@@ -985,7 +988,7 @@ test("BillsService - updateBillDueDate", async (t) => {
     assert.equal(updatedDueArgs.id, "bill_existing_1");
     assert.equal(updatedDueArgs.dueDateOverride, null);
     assert.equal(result.dueDate, "2026-10-18");
-    assert.equal(result.dueDateOverride, null);
+    assert.equal(result.dueDateOverride, undefined);
     assert.equal(result.isDueDateOverridden, false);
   });
 
@@ -1071,8 +1074,8 @@ test("BillsService - updateBillDueDate", async (t) => {
     // Should only have 1 bill for the account, with the manually overridden due date
     assert.equal(calendar.bills.length, 1);
     assert.equal(calendar.bills[0].id, "bill_override_1");
-    assert.equal(calendar.bills[0].dueDate, "2026-10-18");
-    assert.equal(calendar.bills[0].dueDateOverride, "2026-10-25");
+    assert.equal(calendar.bills[0].dueDate, "2026-10-25");
+    assert.equal(calendar.bills[0].dueDateOverride, undefined);
     assert.equal(calendar.bills[0].isDueDateOverridden, true);
   });
 });

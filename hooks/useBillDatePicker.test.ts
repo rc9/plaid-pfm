@@ -53,11 +53,11 @@ function renderHookHarness(props: {
 }
 
 test("useBillDatePicker hook", async (t) => {
-  await t.test("derives month, year, and grid layout locked to bill's effective due date", () => {
+  await t.test("derives month, year, and grid layout locked to bill's due date", () => {
     // Bill with override in October 2026
     const bill = createMockBill({
-      dueDate: "2026-10-18",
-      dueDateOverride: "2026-10-25",
+      dueDate: "2026-10-25",
+      isDueDateOverridden: true,
     });
 
     const hook = renderHookHarness({ isOpen: true, bill });
@@ -66,21 +66,18 @@ test("useBillDatePicker hook", async (t) => {
     assert.equal(hook.month, 10);
     assert.equal(hook.monthName, "October");
     assert.equal(hook.selectedDay, 25);
-    assert.equal(hook.defaultDay, 18);
-    assert.equal(hook.isOrigInSameMonth, true);
     assert.equal(hook.hasActiveOverride, true);
-    assert.equal(hook.isCurrentSelectionOriginal, false);
     assert.equal(hook.totalDays, 31);
     assert.equal(hook.firstDayOfWeek, 4); // Thursday
     assert.equal(hook.formattedSelectedDate, "Sunday, October 25, 2026");
     assert.equal(hook.weekdayNames.length, 7);
   });
 
-  await t.test("initializes with default statement date when no override exists", () => {
+  await t.test("initializes with due date when no override exists", () => {
     // November 2026 bill without override
     const bill = createMockBill({
       dueDate: "2026-11-05",
-      dueDateOverride: null,
+      isDueDateOverridden: false,
     });
 
     const hook = renderHookHarness({ isOpen: true, bill });
@@ -89,22 +86,19 @@ test("useBillDatePicker hook", async (t) => {
     assert.equal(hook.month, 11);
     assert.equal(hook.monthName, "November");
     assert.equal(hook.selectedDay, 5);
-    assert.equal(hook.defaultDay, 5);
-    assert.equal(hook.isOrigInSameMonth, true);
     assert.equal(hook.hasActiveOverride, false);
-    assert.equal(hook.isCurrentSelectionOriginal, true);
     assert.equal(hook.totalDays, 30);
     assert.equal(hook.firstDayOfWeek, 0); // Sunday
     assert.equal(hook.formattedSelectedDate, "Thursday, November 5, 2026");
   });
 
-  await t.test("handleSave passes formatted YYYY-MM-DD when override day differs from default", async () => {
+  await t.test("handleSave passes formatted YYYY-MM-DD", async () => {
     let savedDueDate: string | null | undefined = undefined;
     let closed = false;
 
     const bill = createMockBill({
-      dueDate: "2026-10-18",
-      dueDateOverride: "2026-10-25",
+      dueDate: "2026-10-25",
+      isDueDateOverridden: true,
     });
 
     const hook = renderHookHarness({
@@ -120,38 +114,13 @@ test("useBillDatePicker hook", async (t) => {
     assert.equal(closed, true);
   });
 
-  await t.test("handleSave clears override (sends null) when selected day matches original statement date", async () => {
-    let savedDueDate: string | null | undefined = undefined;
-    let closed = false;
-
-    const bill = createMockBill({
-      dueDate: "2026-10-18",
-      dueDateOverride: null, // effective date is 18
-    });
-
-    const hook = renderHookHarness({
-      isOpen: true,
-      bill,
-      onClose: () => { closed = true; },
-      onSaveDueDate: (d) => { savedDueDate = d; },
-    });
-
-    // 18th is the original date
-    assert.equal(hook.isCurrentSelectionOriginal, true);
-
-    await hook.handleSave();
-
-    assert.equal(savedDueDate, null);
-    assert.equal(closed, true);
-  });
-
   await t.test("handleResetToDefault sends null and closes popover", async () => {
     let savedDueDate: string | null | undefined = undefined;
     let closed = false;
 
     const bill = createMockBill({
-      dueDate: "2026-10-18",
-      dueDateOverride: "2026-10-28",
+      dueDate: "2026-10-28",
+      isDueDateOverridden: true,
     });
 
     const hook = renderHookHarness({

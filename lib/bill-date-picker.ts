@@ -31,23 +31,27 @@ export interface BillDueDateInfo {
 }
 
 /**
- * Extracts month, year, and day values from effective and original bill due dates.
+ * Extracts month, year, and day values from bill due dates.
  */
 export function parseBillDueDateInfo(
-  effectiveDueDate: string | undefined | null,
-  originalDueDate: string | undefined | null
+  dueDate: string | undefined | null,
+  originalDueDate?: string | null
 ): BillDueDateInfo {
-  const [yStr, mStr, dStr] = (effectiveDueDate || "").split("-");
+  const [yStr, mStr, dStr] = (dueDate || "").split("-");
   const year = parseInt(yStr || "2026", 10);
   const month = parseInt(mStr || "1", 10);
   const initialDay = parseInt(dStr || "1", 10);
 
-  const [origYStr, origMStr, origDStr] = (originalDueDate || "").split("-");
-  const origYear = parseInt(origYStr || "2026", 10);
-  const origMonth = parseInt(origMStr || "1", 10);
-  const defaultDay = parseInt(origDStr || "1", 10);
+  let defaultDay = initialDay;
+  let isOrigInSameMonth = false;
+  if (originalDueDate) {
+    const [origYStr, origMStr, origDStr] = originalDueDate.split("-");
+    const origYear = parseInt(origYStr || "2026", 10);
+    const origMonth = parseInt(origMStr || "1", 10);
+    defaultDay = parseInt(origDStr || "1", 10);
+    isOrigInSameMonth = origYear === year && origMonth === month;
+  }
 
-  const isOrigInSameMonth = origYear === year && origMonth === month;
   const monthName = MONTH_NAMES[month - 1] || "";
 
   return {
