@@ -6,7 +6,7 @@ import { screenCache } from "@/lib/cache/screen-cache";
 import { ValidationError } from "@/lib/errors";
 
 export class AccountsService {
-  constructor(private readonly db: AccountRepositoryPort = new PrismaAccountAdapter()) {}
+  constructor(private readonly repository: AccountRepositoryPort = new PrismaAccountAdapter()) {}
 
   /**
    * Fetches all accounts and connected Plaid links for a given user.
@@ -20,8 +20,8 @@ export class AccountsService {
       return cached;
     }
 
-    const accounts = await this.db.getAccounts({ userId });
-    const links = await this.db.getPlaidLinks(userId);
+    const accounts = await this.repository.getAccounts({ userId });
+    const links = await this.repository.getPlaidLinks(userId);
     const result = { accounts, links };
     screenCache.set(userId, "accounts", result);
     return result;
@@ -41,7 +41,7 @@ export class AccountsService {
       throw new ValidationError("Account name is required and cannot be empty");
     }
     const cleanName = name.trim();
-    const updated = await this.db.updateAccountName(accountId, userId, cleanName);
+    const updated = await this.repository.updateAccountName(accountId, userId, cleanName);
     this.writeThroughAccountName(userId, accountId, cleanName);
     return updated;
   }

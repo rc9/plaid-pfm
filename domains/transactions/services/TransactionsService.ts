@@ -11,7 +11,7 @@ import { PrismaTransactionAdapter } from "../adapters/PrismaTransactionAdapter";
 import { screenCache } from "@/lib/cache/screen-cache";
 
 export class TransactionsService {
-  constructor(private readonly db: TransactionRepositoryPort = new PrismaTransactionAdapter()) {}
+  constructor(private readonly repository: TransactionRepositoryPort = new PrismaTransactionAdapter()) {}
 
   /**
    * Retrieves a paginated and filtered list of transactions for a user.
@@ -20,7 +20,7 @@ export class TransactionsService {
     transactions: Transaction[];
     total: number;
   }> {
-    return this.db.getTransactions(filters);
+    return this.repository.getTransactions(filters);
   }
 
   /**
@@ -43,7 +43,7 @@ export class TransactionsService {
       }
     }
 
-    const stats = await this.db.getTransactionStats(filters);
+    const stats = await this.repository.getTransactionStats(filters);
 
     if (isOverall) {
       screenCache.set(filters.userId, "stats", stats);
@@ -72,7 +72,7 @@ export class TransactionsService {
       }
     }
 
-    const breakdown = await this.db.getCashflowBreakdown(filters);
+    const breakdown = await this.repository.getCashflowBreakdown(filters);
 
     if (isOverall) {
       screenCache.set(filters.userId, screenKey, breakdown);

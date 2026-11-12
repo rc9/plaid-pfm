@@ -319,7 +319,7 @@ export function guessBillPayment(
 }
 
 export class BillsService {
-  constructor(private readonly db: BillRepositoryPort = new PrismaBillAdapter()) {}
+  constructor(private readonly repository: BillRepositoryPort = new PrismaBillAdapter()) {}
 
   /**
    * Retrieves all bills, summary statistics, and notification settings for a specific month.
@@ -339,8 +339,8 @@ export class BillsService {
     }
 
     // 1. Fetch user accounts & stored bills
-    const allAccounts = await this.db.getAccounts({ userId });
-    const storedBills = await this.db.getBills(userId, targetMonth);
+    const allAccounts = await this.repository.getAccounts({ userId });
+    const storedBills = await this.repository.getBills(userId, targetMonth);
 
     // 2. Identify liability accounts (credit cards, mortgages, auto, student loans)
     const liabilityAccounts = allAccounts.filter(
@@ -435,11 +435,11 @@ export class BillsService {
     const queryEndDate = new Date(queryEndTime).toISOString().slice(0, 10);
 
     const accountTransactionsMap = new Map<string, Transaction[]>();
-    if (this.db.getTransactionsForAccount && accountIdsToFetch.size > 0) {
+    if (this.repository.getTransactionsForAccount && accountIdsToFetch.size > 0) {
       await Promise.all(
         Array.from(accountIdsToFetch).map(async (accId) => {
           try {
-            const txs = await this.db.getTransactionsForAccount(accId, {
+            const txs = await this.repository.getTransactionsForAccount(accId, {
               startDate: queryStartDate,
               endDate: queryEndDate,
               orderByDate: "desc",
@@ -505,7 +505,7 @@ export class BillsService {
         if (paidTransactions.length < effectivePaidTxIds.length) {
           const missingIds = effectivePaidTxIds.filter((id) => !paidTransactions.some((t) => t.id === id));
           if (missingIds.length > 0) {
-            const extra = await this.db.getTransactions({ userId, transactionIds: missingIds });
+            const extra = await this.repository.getTransactions({ userId, transactionIds: missingIds });
             paidTransactions = [...paidTransactions, ...extra.transactions];
           }
         }
@@ -593,7 +593,7 @@ export class BillsService {
     }
 
     // 7. Fetch or default notification settings
-    let notifSettings = await this.db.getBillNotificationSettings(userId);
+    let notifSettings = await this.repository.getBillNotificationSettings(userId);
     if (!notifSettings) {
       notifSettings = {
         id: `default_notif_${userId}`,
@@ -660,11 +660,11 @@ export class BillsService {
       const dueDate = parts[parts.length - 1];
       const accountId = parts.slice(1, parts.length - 1).join("_");
 
-      const account = await this.db.getAccount(accountId, userId);
+      const account = await this.repository.getAccount(accountId, userId);
       const statementAmount = account?.current_balance ?? 0;
       const minDue = account ? deriveMinimumPayment(account.type, statementAmount) : 0;
 
-      updatedBill = await this.db.upsertBill({
+      updatedBill = await this.repository.upsertBill({
         userId,
         accountId: account?.id || null,
         name: account?.official_name || account?.name || "Credit Bill",
@@ -679,13 +679,13 @@ export class BillsService {
         category: account?.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
       });
     } else {
-      updatedBill = await this.db.markBillPaid(billId, userId, isPaid, paidDate, isPaidOverridden, paidTransactionIds);
+      updatedBill = await this.repository.markBillPaid(billId, userId, isPaid, paidDate, isPaidOverridden, paidTransactionIds);
     }
 
     let loadedTransactions: Transaction[] = [];
-    if (isPaid && paidTransactionIds && paidTransactionIds.length > 0 && updatedBill.accountId && this.db.getTransactionsForAccount) {
+    if (isPaid && paidTransactionIds && paidTransactionIds.length > 0 && updatedBill.accountId && this.repository.getTransactionsForAccount) {
       try {
-        const txs = await this.db.getTransactionsForAccount(updatedBill.accountId);
+        const txs = await this.repository.getTransactionsForAccount(updatedBill.accountId);
         loadedTransactions = txs.filter((t) => paidTransactionIds.includes(t.id));
       } catch {
         loadedTransactions = [];
@@ -737,11 +737,11 @@ export class BillsService {
       const originalDueDate = parts[parts.length - 1];
       const accountId = parts.slice(1, parts.length - 1).join("_");
 
-      const account = await this.db.getAccount(accountId, userId);
+      const account = await this.repository.getAccount(accountId, userId);
       const statementAmount = account?.current_balance ?? 0;
       const minDue = account ? deriveMinimumPayment(account.type, statementAmount) : 0;
 
-      updatedBill = await this.db.upsertBill({
+      updatedBill = await this.repository.upsertBill({
         userId,
         accountId: account?.id || null,
         name: account?.official_name || account?.name || "Bill",
@@ -758,11 +758,11 @@ export class BillsService {
         category: account?.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
       });
     } else {
-      const existing = await this.db.getBill(billId, userId);
+      const existing = await this.repository.getBill(billId, userId);
       if (!existing) {
         throw new NotFoundError("Bill not found");
       }
-      updatedBill = await this.db.updateBillDueDate(billId, userId, dueDateOverride);
+      updatedBill = await this.repository.updateBillDueDate(billId, userId, dueDateOverride);
     }
 
     // Invalidate screen cache for bills so next request gets fresh calendar data
@@ -807,7 +807,7 @@ export class BillsService {
         ? input.isPaidOverridden
         : input.isPaid !== undefined;
 
-    const bill = await this.db.upsertBill({
+    const bill = await this.repository.upsertBill({
       ...input,
       id,
       userId,
@@ -831,7 +831,7 @@ export class BillsService {
     if (billId.startsWith("derived_")) {
       return; // Derived bills aren't in DB
     }
-    await this.db.deleteBill(billId, userId);
+    await this.repository.deleteBill(billId, userId);
     screenCache.invalidateScreenPrefix(userId, "bills:");
   }
 
@@ -839,7 +839,7 @@ export class BillsService {
    * Retrieves notification settings for a user.
    */
   async getNotificationSettings(userId: string): Promise<BillNotificationSettings> {
-    const settings = await this.db.getBillNotificationSettings(userId);
+    const settings = await this.repository.getBillNotificationSettings(userId);
     if (settings) return settings;
 
     return {
@@ -861,7 +861,7 @@ export class BillsService {
     userId: string,
     settings: Omit<UpsertBillNotificationSettingsInput, "userId">
   ): Promise<BillNotificationSettings> {
-    return this.db.upsertBillNotificationSettings({
+    return this.repository.upsertBillNotificationSettings({
       ...settings,
       userId,
     });
