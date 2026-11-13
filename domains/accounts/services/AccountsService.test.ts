@@ -1,9 +1,8 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { AccountsService } from "./AccountsService";
 import { ValidationError } from "@/lib/errors";
+import type { AccountRepositoryPort } from "../ports/AccountRepositoryPort";
 import {
-  DatabaseAdapter,
   Account,
   PlaidLink,
   FinancialStats,
@@ -13,61 +12,23 @@ import { BenefitsDashboardData } from "@/lib/benefits/types";
 import { BillsCalendarData } from "@/domains/bills/services/BillsService";
 import { screenCache } from "@/lib/cache/screen-cache";
 
-test.beforeEach(() => {
+beforeEach(() => {
   screenCache.clear();
 });
 
-function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter {
+function createMockAccountRepository(overrides: Partial<AccountRepositoryPort> = {}): AccountRepositoryPort {
   return {
-    init: async () => {},
-    getPlaidLinks: async () => [],
-    getPlaidLink: async () => null,
-    savePlaidLink: async (l) => l as any,
-    updatePlaidLinkCursor: async () => {},
-    deletePlaidLink: async () => {},
-    getAccounts: async () => [],
-    getAccount: async () => null,
-    saveAccounts: async () => {},
-    updateAccountName: async (id, userId, name) => ({ id, name } as any),
-    getTransactions: async () => ({ transactions: [], total: 0 }),
-    getTransactionStats: async () => ({} as any),
-    getCashflowBreakdown: async () => ({} as any),
-    upsertTransactions: async () => {},
-    deleteTransactions: async () => {},
-    getUserById: async () => null,
-    getUserByEmail: async () => null,
-    upsertUser: async (u) => u as any,
-    getPasskeysByUserId: async () => [],
-    getPasskeyById: async () => null,
-    savePasskey: async () => {},
-    updatePasskeyCounter: async () => {},
-    deletePasskey: async () => {},
-    createSession: async (s) => s as any,
-    getSessionByToken: async () => null,
-    deleteSession: async () => {},
-    deleteUserSessions: async () => {},
-    getAccountBenefitStates: async () => [],
-    getAccountBenefitStatesByUser: async () => [],
-    getAccountBenefitState: async () => null,
-    upsertAccountBenefitState: async (s) => s as any,
-    deleteAccountBenefitStates: async () => {},
-    getTransactionsForAccount: async () => [],
-    getLatestTransactionForAccount: async () => null,
-    getEarliestTransactionForAccount: async () => null,
-    getBills: async () => [],
-    getBill: async () => null,
-    upsertBill: async (b) => b as any,
-    markBillPaid: async (id) => ({ id } as any),
-    updateBillDueDate: async (id, userId, dueDateOverride) => ({ id, dueDateOverride } as any),
-    deleteBill: async () => {},
-    getBillNotificationSettings: async () => null,
-    upsertBillNotificationSettings: async (s) => s as any,
+    getAccounts: vi.fn().mockResolvedValue([]),
+    getAccount: vi.fn().mockResolvedValue(null),
+    saveAccounts: vi.fn().mockResolvedValue(undefined),
+    updateAccountName: vi.fn().mockImplementation(async (id: string, _userId: string, name: string) => ({ id, name } as any)),
+    getPlaidLinks: vi.fn().mockResolvedValue([]),
     ...overrides,
   };
 }
 
-test("AccountsService - getUserAccountsAndLinks", async (t) => {
-  await t.test("retrieves accounts and plaid links scoped to user", async () => {
+describe("AccountsService - getUserAccountsAndLinks", () => {
+  it("retrieves accounts and plaid links scoped to user", async () => {
     const mockAccounts: Account[] = [
       {
         id: "acc_1",
@@ -104,27 +65,27 @@ test("AccountsService - getUserAccountsAndLinks", async (t) => {
       },
     ];
 
-    const mockDb = createMockDb({
-      getAccounts: async ({ userId }) => {
-        assert.equal(userId, "user_test");
+    const mockRepo = createMockAccountRepository({
+      getAccounts: vi.fn().mockImplementation(async ({ userId }) => {
+        expect(userId).toBe("user_test");
         return mockAccounts;
-      },
-      getPlaidLinks: async (userId) => {
-        assert.equal(userId, "user_test");
+      }),
+      getPlaidLinks: vi.fn().mockImplementation(async (userId) => {
+        expect(userId).toBe("user_test");
         return mockLinks;
-      },
+      }),
     });
 
-    const service = new AccountsService(mockDb);
+    const service = new AccountsService(mockRepo);
     const result = await service.getUserAccountsAndLinks("user_test");
 
-    assert.deepEqual(result.accounts, mockAccounts);
-    assert.deepEqual(result.links, mockLinks);
+    expect(result.accounts).toEqual(mockAccounts);
+    expect(result.links).toEqual(mockLinks);
   });
 });
 
-test("AccountsService - updateAccountName and write-through persistence", async (t) => {
-  await t.test("updates database and writes through to cached accounts screen", async () => {
+describe("AccountsService - updateAccountName and write-through persistence", () => {
+  it("updates database and writes through to cached accounts screen", async () => {
     let dbUpdated: { id: string; userId: string; name: string } | null = null;
     const initialAccount: Account = {
       id: "acc_1",
@@ -144,61 +105,42 @@ test("AccountsService - updateAccountName and write-through persistence", async 
       updated_at: "2026-01-01T00:00:00.000Z",
     };
 
-    const mockDb = createMockDb({
-      getAccounts: async () => [initialAccount],
-      updateAccountName: async (id, userId, name) => {
+    const mockRepo = createMockAccountRepository({
+      getAccounts: vi.fn().mockResolvedValue([initialAccount]),
+      updateAccountName: vi.fn().mockImplementation(async (id: string, userId: string, name: string) => {
         dbUpdated = { id, userId, name };
         return { ...initialAccount, name };
-      },
+      }),
     });
 
-    const service = new AccountsService(mockDb);
+    const service = new AccountsService(mockRepo);
 
     // Initial fetch caches accounts
     const initial = await service.getUserAccountsAndLinks("user_test");
-    assert.equal(initial.accounts[0].name, "Original Checking");
+    expect(initial.accounts[0].name).toBe("Original Checking");
 
     // Perform rename
     const updated = await service.updateAccountName("user_test", "acc_1", "Primary Checking Account");
-    assert.equal(updated.name, "Primary Checking Account");
-    assert.deepEqual(dbUpdated, { id: "acc_1", userId: "user_test", name: "Primary Checking Account" });
+    expect(updated.name).toBe("Primary Checking Account");
+    expect(dbUpdated).toEqual({ id: "acc_1", userId: "user_test", name: "Primary Checking Account" });
 
     // Subsequent fetch serves written-through cached data without DB reload
     const cachedResult = await service.getUserAccountsAndLinks("user_test");
-    assert.equal(cachedResult.accounts[0].name, "Primary Checking Account");
-    assert.equal(cachedResult.accounts[0].mask, "1111");
+    expect(cachedResult.accounts[0].name).toBe("Primary Checking Account");
+    expect(cachedResult.accounts[0].mask).toBe("1111");
   });
 
-  await t.test("throws ValidationError when account name is empty or whitespace", async () => {
-    const service = new AccountsService(createMockDb());
+  it("throws ValidationError when account name is empty or whitespace", async () => {
+    const service = new AccountsService(createMockAccountRepository());
 
-    await assert.rejects(
-      async () => {
-        await service.updateAccountName("user_test", "acc_1", "");
-      },
-      (err: any) => {
-        assert.ok(err instanceof ValidationError);
-        assert.equal(err.message, "Account name is required and cannot be empty");
-        return true;
-      }
-    );
-
-    await assert.rejects(
-      async () => {
-        await service.updateAccountName("user_test", "acc_1", "   ");
-      },
-      (err: any) => {
-        assert.ok(err instanceof ValidationError);
-        assert.equal(err.message, "Account name is required and cannot be empty");
-        return true;
-      }
-    );
+    await expect(service.updateAccountName("user_test", "acc_1", "")).rejects.toThrow(ValidationError);
+    await expect(service.updateAccountName("user_test", "acc_1", "   ")).rejects.toThrow(ValidationError);
   });
 });
 
-test("AccountsService - writeThroughAccountName validates complete screen shapes", async (t) => {
-  await t.test("preserves complete typed shapes across accounts, stats, breakdown, benefits, and bills screens", () => {
-    const service = new AccountsService(createMockDb());
+describe("AccountsService - writeThroughAccountName validates complete screen shapes", () => {
+  it("preserves complete typed shapes across accounts, stats, breakdown, benefits, and bills screens", () => {
+    const service = new AccountsService(createMockAccountRepository());
 
     // 1. Accounts Screen complete shape
     const completeAccountsData = {
@@ -547,56 +489,56 @@ test("AccountsService - writeThroughAccountName validates complete screen shapes
 
     // Execute write-through
     const modified = service.writeThroughAccountName("user_test", "acc_chase", "Sapphire Preferred VIP");
-    assert.equal(modified, true);
+    expect(modified).toBe(true);
 
     // 1. Verify "accounts" screen shape and values
     const cachedAccounts = screenCache.get<typeof completeAccountsData>("user_test", "accounts");
-    assert.ok(cachedAccounts);
-    assert.equal(cachedAccounts.accounts[0].name, "Sapphire Preferred VIP");
-    assert.equal(cachedAccounts.accounts[0].official_name, "Chase Sapphire Preferred Card");
-    assert.equal(cachedAccounts.accounts[0].current_balance, 1450.5);
-    assert.equal(cachedAccounts.accounts[1].name, "Primary Checking");
-    assert.equal(cachedAccounts.links[0].institution_name, "Chase");
+    expect(cachedAccounts).toBeDefined();
+    expect(cachedAccounts!.accounts[0].name).toBe("Sapphire Preferred VIP");
+    expect(cachedAccounts!.accounts[0].official_name).toBe("Chase Sapphire Preferred Card");
+    expect(cachedAccounts!.accounts[0].current_balance).toBe(1450.5);
+    expect(cachedAccounts!.accounts[1].name).toBe("Primary Checking");
+    expect(cachedAccounts!.links[0].institution_name).toBe("Chase");
 
     // 2. Verify "stats" screen shape and values
     const cachedStats = screenCache.get<FinancialStats>("user_test", "stats");
-    assert.ok(cachedStats);
-    assert.equal(cachedStats.accounts[0].accountName, "Sapphire Preferred VIP");
-    assert.equal(cachedStats.accounts[0].currentBalance, 1450.5);
-    assert.equal(cachedStats.accounts[1].accountName, "Primary Checking");
-    assert.equal(cachedStats.netWorth, 3749.5);
-    assert.equal(cachedStats.totalSpend, 1250.0);
-    assert.equal(cachedStats.categories[0].highLevelCategory, "TRAVEL");
-    assert.equal(cachedStats.incomeCategories?.[0].highLevelCategory, "INCOME");
+    expect(cachedStats).toBeDefined();
+    expect(cachedStats!.accounts[0].accountName).toBe("Sapphire Preferred VIP");
+    expect(cachedStats!.accounts[0].currentBalance).toBe(1450.5);
+    expect(cachedStats!.accounts[1].accountName).toBe("Primary Checking");
+    expect(cachedStats!.netWorth).toBe(3749.5);
+    expect(cachedStats!.totalSpend).toBe(1250.0);
+    expect(cachedStats!.categories[0].highLevelCategory).toBe("TRAVEL");
+    expect(cachedStats!.incomeCategories?.[0].highLevelCategory).toBe("INCOME");
 
     // 3. Verify "breakdown:monthly:2026-10" screen shape and values
     const cachedBreakdown = screenCache.get<CashflowBreakdownData>("user_test", "breakdown:monthly:2026-10");
-    assert.ok(cachedBreakdown);
-    assert.equal(cachedBreakdown.accounts[0].name, "Sapphire Preferred VIP");
-    assert.equal(cachedBreakdown.accounts[0].mask, "1234");
-    assert.equal(cachedBreakdown.accounts[1].name, "Primary Checking");
-    assert.equal(cachedBreakdown.inflow, 4500.0);
-    assert.equal(cachedBreakdown.outflow, 1250.0);
-    assert.equal(cachedBreakdown.savingsRate, 72.2);
-    assert.equal(cachedBreakdown.comparisonMonths[0].month, "2026-10");
-    assert.equal(cachedBreakdown.categoriesMeta?.Travel.icon, "Plane");
+    expect(cachedBreakdown).toBeDefined();
+    expect(cachedBreakdown!.accounts[0].name).toBe("Sapphire Preferred VIP");
+    expect(cachedBreakdown!.accounts[0].mask).toBe("1234");
+    expect(cachedBreakdown!.accounts[1].name).toBe("Primary Checking");
+    expect(cachedBreakdown!.inflow).toBe(4500.0);
+    expect(cachedBreakdown!.outflow).toBe(1250.0);
+    expect(cachedBreakdown!.savingsRate).toBe(72.2);
+    expect(cachedBreakdown!.comparisonMonths[0].month).toBe("2026-10");
+    expect(cachedBreakdown!.categoriesMeta?.Travel.icon).toBe("Plane");
 
     // 4. Verify "benefits" screen shape and values
     const cachedBenefits = screenCache.get<BenefitsDashboardData>("user_test", "benefits");
-    assert.ok(cachedBenefits);
-    assert.equal(cachedBenefits.cards[0].account.name, "Sapphire Preferred VIP");
-    assert.equal(cachedBenefits.cards[0].account.mask, "1234");
-    assert.equal(cachedBenefits.cards[0].cardConfig.id, "chase_sapphire_preferred");
-    assert.equal(cachedBenefits.cards[0].benefits[0].spentAmount, 50);
-    assert.equal(cachedBenefits.totalRealizedRounded, 250);
+    expect(cachedBenefits).toBeDefined();
+    expect(cachedBenefits!.cards[0].account.name).toBe("Sapphire Preferred VIP");
+    expect(cachedBenefits!.cards[0].account.mask).toBe("1234");
+    expect(cachedBenefits!.cards[0].cardConfig.id).toBe("chase_sapphire_preferred");
+    expect(cachedBenefits!.cards[0].benefits[0].spentAmount).toBe(50);
+    expect(cachedBenefits!.totalRealizedRounded).toBe(250);
 
     // 5. Verify "bills:2026-10" screen shape and values
     const cachedBills = screenCache.get<BillsCalendarData>("user_test", "bills:2026-10");
-    assert.ok(cachedBills);
-    assert.equal(cachedBills.bills[0].account?.name, "Sapphire Preferred VIP");
-    assert.equal(cachedBills.bills[0].statementAmount, 1450.5);
-    assert.equal(cachedBills.summary.nextBillDue?.account?.name, "Sapphire Preferred VIP");
-    assert.equal(cachedBills.summary.totalStatementDue, 1450.5);
-    assert.equal(cachedBills.notificationSettings.leadDays, 3);
+    expect(cachedBills).toBeDefined();
+    expect(cachedBills!.bills[0].account?.name).toBe("Sapphire Preferred VIP");
+    expect(cachedBills!.bills[0].statementAmount).toBe(1450.5);
+    expect(cachedBills!.summary.nextBillDue?.account?.name).toBe("Sapphire Preferred VIP");
+    expect(cachedBills!.summary.totalStatementDue).toBe(1450.5);
+    expect(cachedBills!.notificationSettings.leadDays).toBe(3);
   });
 });

@@ -1,59 +1,52 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { UserClientService } from "./UserService";
 
-test("UserClientService", async (t) => {
-  const service = new UserClientService();
+describe("UserClientService", () => {
+  let service: UserClientService;
 
-  await t.test("getSession returns user on successful fetch", async () => {
-    const originalFetch = global.fetch;
-    global.fetch = async () =>
-      ({
+  beforeEach(() => {
+    service = new UserClientService();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("getSession returns user on successful fetch", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
         ok: true,
         json: async () => ({ user: { id: "u1", email: "test@example.com" } }),
-      } as any);
+      })
+    );
 
-    try {
-      const res = await service.getSession();
-      assert.equal(res.user?.id, "u1");
-      assert.equal(res.user?.email, "test@example.com");
-    } finally {
-      global.fetch = originalFetch;
-    }
+    const res = await service.getSession();
+    expect(res.user?.id).toBe("u1");
+    expect(res.user?.email).toBe("test@example.com");
   });
 
-  await t.test("getSession returns user: null when fetch response is not ok", async () => {
-    const originalFetch = global.fetch;
-    global.fetch = async () =>
-      ({
+  it("getSession returns user: null when fetch response is not ok", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
         ok: false,
-      } as any);
+      })
+    );
 
-    try {
-      const res = await service.getSession();
-      assert.equal(res.user, null);
-    } finally {
-      global.fetch = originalFetch;
-    }
+    const res = await service.getSession();
+    expect(res.user).toBeNull();
   });
 
-  await t.test("logout calls /api/auth/logout with POST", async () => {
-    let calledUrl = "";
-    let calledMethod = "";
-    const originalFetch = global.fetch;
-    global.fetch = async (url: any, init: any) => {
-      calledUrl = String(url);
-      calledMethod = init?.method;
-      return { ok: true } as any;
-    };
+  it("logout calls /api/auth/logout with POST", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
 
-    try {
-      const success = await service.logout();
-      assert.equal(success, true);
-      assert.equal(calledUrl, "/api/auth/logout");
-      assert.equal(calledMethod, "POST");
-    } finally {
-      global.fetch = originalFetch;
-    }
+    const success = await service.logout();
+    expect(success).toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", {
+      method: "POST",
+    });
   });
 });

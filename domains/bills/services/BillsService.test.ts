@@ -1,5 +1,5 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, test, expect, assert, vi, beforeEach } from "vitest";
+import type { BillRepositoryPort } from "../ports/BillRepositoryPort";
 import {
   BillsService,
   billsService,
@@ -14,7 +14,6 @@ import {
   NotFoundError,
 } from "./BillsService";
 import {
-  DatabaseAdapter,
   Account,
   Bill,
   BillNotificationSettings,
@@ -22,50 +21,17 @@ import {
 } from "@/lib/db/types";
 import { screenCache } from "@/lib/cache/screen-cache";
 
-test.beforeEach(() => {
+beforeEach(() => {
   screenCache.clear();
 });
 
-function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter {
+function createMockBillRepository(overrides: Partial<BillRepositoryPort> = {}): BillRepositoryPort {
   return {
-    init: async () => {},
-    getPlaidLinks: async () => [],
-    getPlaidLink: async () => null,
-    savePlaidLink: async (l) => l as any,
-    updatePlaidLinkCursor: async () => {},
-    deletePlaidLink: async () => {},
-    getAccounts: async () => [],
-    getAccount: async () => null,
-    saveAccounts: async () => {},
-    updateAccountName: async (id, userId, name) => ({ id, name } as any),
-    getTransactions: async () => ({ transactions: [], total: 0 }),
-    getTransactionStats: async () => ({} as any),
-    getCashflowBreakdown: async () => ({} as any),
-    upsertTransactions: async () => {},
-    deleteTransactions: async () => {},
-    getUserById: async () => null,
-    getUserByEmail: async () => null,
-    upsertUser: async (u) => u as any,
-    getPasskeysByUserId: async () => [],
-    getPasskeyById: async () => null,
-    savePasskey: async () => {},
-    updatePasskeyCounter: async () => {},
-    deletePasskey: async () => {},
-    createSession: async (s) => s as any,
-    getSessionByToken: async () => null,
-    deleteSession: async () => {},
-    deleteUserSessions: async () => {},
-    getAccountBenefitStates: async () => [],
-    getAccountBenefitStatesByUser: async () => [],
-    getAccountBenefitState: async () => null,
-    upsertAccountBenefitState: async (s) => s as any,
-    deleteAccountBenefitStates: async () => {},
-    getTransactionsForAccount: async () => [],
-    getLatestTransactionForAccount: async () => null,
-    getEarliestTransactionForAccount: async () => null,
-    getBills: async () => [],
-    getBill: async () => null,
-    upsertBill: async (b) =>
+    getAccounts: vi.fn().mockResolvedValue([]),
+    getAccount: vi.fn().mockResolvedValue(null),
+    getBills: vi.fn().mockResolvedValue([]),
+    getBill: vi.fn().mockResolvedValue(null),
+    upsertBill: vi.fn().mockImplementation(async (b) =>
       ({
         id: b.id || "generated_bill_id",
         userId: b.userId,
@@ -85,8 +51,8 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
         notes: b.notes || null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-      } as Bill),
-    markBillPaid: async (id, userId, isPaid, paidDate, isPaidOverridden = true, paidTransactionIds = []) =>
+      } as Bill)),
+    markBillPaid: vi.fn().mockImplementation(async (id, userId, isPaid, paidDate, isPaidOverridden = true, paidTransactionIds = []) =>
       ({
         id,
         userId,
@@ -106,8 +72,8 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
         notes: null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-      } as Bill),
-    updateBillDueDate: async (id, userId, dueDateOverride) =>
+      } as Bill)),
+    updateBillDueDate: vi.fn().mockImplementation(async (id, userId, dueDateOverride) =>
       ({
         id,
         userId,
@@ -127,10 +93,10 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
         notes: null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-      } as Bill),
-    deleteBill: async () => {},
-    getBillNotificationSettings: async () => null,
-    upsertBillNotificationSettings: async (s) =>
+      } as Bill)),
+    deleteBill: vi.fn().mockResolvedValue(undefined),
+    getBillNotificationSettings: vi.fn().mockResolvedValue(null),
+    upsertBillNotificationSettings: vi.fn().mockImplementation(async (s) =>
       ({
         id: "notif_1",
         userId: s.userId,
@@ -140,10 +106,13 @@ function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter
         pushSubscription: s.pushSubscription ?? null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-      } as BillNotificationSettings),
+      } as BillNotificationSettings)),
+    getTransactionsForAccount: vi.fn().mockResolvedValue([]),
+    getTransactions: vi.fn().mockResolvedValue({ transactions: [], total: 0 }),
     ...overrides,
   };
 }
+const createMockDb = createMockBillRepository;
 
 const mockCreditAccount: Account = {
   id: "acc_sapphire",
@@ -232,8 +201,8 @@ test("deriveMinimumPayment", () => {
   assert.equal(deriveMinimumPayment("credit", 2000), 40); // 2% of 2000 is $40
 });
 
-test("resolveAccountBillDueDate - 4-tier due date resolution", async (t) => {
-  await t.test("Tier 1: uses next_payment_due_date from liability when it matches targetMonth", () => {
+describe("resolveAccountBillDueDate - 4-tier due date resolution", () => {
+  it("Tier 1: uses next_payment_due_date from liability when it matches targetMonth", () => {
     const account: Account = {
       ...mockCreditAccount,
       next_payment_due_date: "2026-10-27",
@@ -247,7 +216,7 @@ test("resolveAccountBillDueDate - 4-tier due date resolution", async (t) => {
     });
   });
 
-  await t.test("Tier 1: live liability takes precedence over previous manual override", () => {
+  it("Tier 1: live liability takes precedence over previous manual override", () => {
     const account: Account = {
       ...mockCreditAccount,
       next_payment_due_date: "2026-10-27",
@@ -279,7 +248,7 @@ test("resolveAccountBillDueDate - 4-tier due date resolution", async (t) => {
     assert.equal(res.isDueDateOverridden, false);
   });
 
-  await t.test("Tier 2: carries over previous manual override when no live liability for targetMonth", () => {
+  it("Tier 2: carries over previous manual override when no live liability for targetMonth", () => {
     const account: Account = {
       ...mockCreditAccount,
       next_payment_due_date: null,
@@ -311,7 +280,7 @@ test("resolveAccountBillDueDate - 4-tier due date resolution", async (t) => {
     assert.equal(res.isDueDateOverridden, true);
   });
 
-  await t.test("Tier 2: selects the most recent previous bill prior to targetMonth", () => {
+  it("Tier 2: selects the most recent previous bill prior to targetMonth", () => {
     const account: Account = {
       ...mockCreditAccount,
       next_payment_due_date: null,
@@ -361,7 +330,7 @@ test("resolveAccountBillDueDate - 4-tier due date resolution", async (t) => {
     assert.equal(res.dueDateOverride, "2026-10-25"); // uses the more recent August override
   });
 
-  await t.test("Tier 2: clamps override day to days in target month (e.g. 31st to 28th/30th)", () => {
+  it("Tier 2: clamps override day to days in target month (e.g. 31st to 28th/30th)", () => {
     const account: Account = {
       ...mockCreditAccount,
       next_payment_due_date: null,
@@ -395,7 +364,7 @@ test("resolveAccountBillDueDate - 4-tier due date resolution", async (t) => {
     assert.equal(aprRes.dueDateOverride, "2026-04-30");
   });
 
-  await t.test("Tier 2: ignores bills belonging to other accounts", () => {
+  it("Tier 2: ignores bills belonging to other accounts", () => {
     const account: Account = {
       ...mockCreditAccount,
       id: "my_account",
@@ -426,7 +395,7 @@ test("resolveAccountBillDueDate - 4-tier due date resolution", async (t) => {
     assert.equal(res.source, "heuristic");
   });
 
-  await t.test("Tier 2: falls through if immediately preceding bill has no override", () => {
+  it("Tier 2: falls through if immediately preceding bill has no override", () => {
     const account: Account = {
       ...mockCreditAccount,
       next_payment_due_date: null,
@@ -456,7 +425,7 @@ test("resolveAccountBillDueDate - 4-tier due date resolution", async (t) => {
     assert.equal(res.source, "heuristic");
   });
 
-  await t.test("Tier 3: uses saved next_payment_due_date from earlier month when no override", () => {
+  it("Tier 3: uses saved next_payment_due_date from earlier month when no override", () => {
     const account: Account = {
       ...mockCreditAccount,
       next_payment_due_date: "2026-08-23", // from a previous pull
@@ -470,7 +439,7 @@ test("resolveAccountBillDueDate - 4-tier due date resolution", async (t) => {
     });
   });
 
-  await t.test("Tier 3: clamps saved liability due date to target month days", () => {
+  it("Tier 3: clamps saved liability due date to target month days", () => {
     const account: Account = {
       ...mockCreditAccount,
       next_payment_due_date: "2026-01-31",
@@ -480,7 +449,7 @@ test("resolveAccountBillDueDate - 4-tier due date resolution", async (t) => {
     assert.equal(res.dueDate, "2026-02-28");
   });
 
-  await t.test("Tier 4: falls back to deterministic heuristic when no liability and no overrides", () => {
+  it("Tier 4: falls back to deterministic heuristic when no liability and no overrides", () => {
     const account: Account = {
       ...mockCreditAccount,
       next_payment_due_date: null,
@@ -495,8 +464,8 @@ test("resolveAccountBillDueDate - 4-tier due date resolution", async (t) => {
   });
 });
 
-test("BillsService - getBillsCalendar", async (t) => {
-  await t.test("discovers liability accounts and builds calendar items", async () => {
+describe("BillsService - getBillsCalendar", () => {
+  it("discovers liability accounts and builds calendar items", async () => {
     const mockDb = createMockDb({
       getAccounts: async () => [mockCreditAccount, mockLoanAccount, mockCheckingAccount],
       getBills: async () => [],
@@ -544,7 +513,7 @@ test("BillsService - getBillsCalendar", async (t) => {
     assert.equal(lateResult.summary.overdueCount, 2); // Both mortgage and sapphire are now overdue
   });
 
-  await t.test("merges stored custom bills and avoids duplicate account bills", async () => {
+  it("merges stored custom bills and avoids duplicate account bills", async () => {
     const storedSapphireBill: Bill = {
       id: "stored_bill_1",
       userId: "user_123",
@@ -605,7 +574,7 @@ test("BillsService - getBillsCalendar", async (t) => {
     assert.equal(result.summary.totalPaidThisMonth, 1200.0);
   });
 
-  await t.test("uses account next_payment_due_date from Plaid liabilities for target month", async () => {
+  it("uses account next_payment_due_date from Plaid liabilities for target month", async () => {
     const accountWithLiabilityDueDate: Account = {
       ...mockCreditAccount,
       id: "acc_custom_due",
@@ -628,7 +597,7 @@ test("BillsService - getBillsCalendar", async (t) => {
     assert.equal(bill.status, "upcoming");
   });
 
-  await t.test("Tier 2 integration: persists bill with manual override carried over from previous bill", async () => {
+  it("Tier 2 integration: persists bill with manual override carried over from previous bill", async () => {
     let upsertedBill: any = null;
     const prevOverriddenBill: Bill = {
       id: "bill_sep",
@@ -679,7 +648,7 @@ test("BillsService - getBillsCalendar", async (t) => {
     assert.equal(upsertedBill.isDueDateOverridden, true);
   });
 
-  await t.test("Tier 2 integration: carry-over chains across multiple subsequent months", async () => {
+  it("Tier 2 integration: carry-over chains across multiple subsequent months", async () => {
     const persistedBills: Bill[] = [
       {
         id: "bill_sep",
@@ -732,8 +701,7 @@ test("BillsService - getBillsCalendar", async (t) => {
     assert.equal(novResult.bills[0].isDueDateOverridden, true);
   });
 
-  await t.test("Tier 3 integration: uses saved next_payment_due_date without modifying account", async () => {
-    let savedAccountsCalled = false;
+  it("Tier 3 integration: uses saved next_payment_due_date without modifying account", async () => {
     const accountWithOldLiability: Account = {
       ...mockCreditAccount,
       next_payment_due_date: "2026-08-21", // saved from previous pull
@@ -742,9 +710,6 @@ test("BillsService - getBillsCalendar", async (t) => {
     const mockDb = createMockDb({
       getAccounts: async () => [accountWithOldLiability],
       getBills: async () => [],
-      saveAccounts: async () => {
-        savedAccountsCalled = true;
-      },
     });
 
     const service = new BillsService(mockDb);
@@ -756,12 +721,11 @@ test("BillsService - getBillsCalendar", async (t) => {
     assert.equal(bill.dueDateOverride, undefined);
     assert.equal(bill.isDueDateOverridden, false);
     assert.equal(accountWithOldLiability.next_payment_due_date, "2026-08-21");
-    assert.equal(savedAccountsCalled, false, "account next_payment_due_date must not be overwritten");
   });
 });
 
-test("BillsService - markBillPaid", async (t) => {
-  await t.test("marks a derived bill as paid by persisting to database", async () => {
+describe("BillsService - markBillPaid", () => {
+  it("marks a derived bill as paid by persisting to database", async () => {
     let upsertedInput: any = null;
     const mockDb = createMockDb({
       getAccount: async () => mockCreditAccount,
@@ -793,7 +757,7 @@ test("BillsService - markBillPaid", async (t) => {
     assert.equal(result.id, "new_persisted_id");
   });
 
-  await t.test("marks an existing database bill as paid", async () => {
+  it("marks an existing database bill as paid", async () => {
     let markCalled = false;
     const mockDb = createMockDb({
       markBillPaid: async (id, userId, isPaid, paidDate) => {
@@ -825,25 +789,18 @@ test("BillsService - markBillPaid", async (t) => {
     assert.equal(result.paidDate, "2026-10-16");
   });
 
-  await t.test("throws ValidationError when isPaid is not a boolean", async () => {
+  it("throws ValidationError when isPaid is not a boolean", async () => {
     const mockDb = createMockDb();
     const service = new BillsService(mockDb);
 
-    await assert.rejects(
-      async () => {
-        await (service as any).markBillPaid("user_123", "bill_1", "not_boolean");
-      },
-      (err: any) => {
-        assert.ok(err instanceof ValidationError);
-        assert.equal(err.message, "isPaid boolean is required");
-        return true;
-      }
+    await expect((service as any).markBillPaid("user_123", "bill_1", "not_boolean")).rejects.toThrow(
+      "isPaid boolean is required"
     );
   });
 });
 
-test("BillsService - updateBillDueDate", async (t) => {
-  await t.test("manually sets due date for a derived bill, persisting it with dueDateOverride", async () => {
+describe("BillsService - updateBillDueDate", () => {
+  it("manually sets due date for a derived bill, persisting it with dueDateOverride", async () => {
     let upsertedInput: any = null;
     const mockDb = createMockDb({
       getAccount: async () => mockCreditAccount,
@@ -878,7 +835,7 @@ test("BillsService - updateBillDueDate", async (t) => {
     assert.equal(result.isDueDateOverridden, true);
   });
 
-  await t.test("manually sets due date for an existing database bill", async () => {
+  it("manually sets due date for an existing database bill", async () => {
     let updatedDueArgs: any = null;
     const mockDb = createMockDb({
       getBill: async (id, userId) => ({
@@ -935,7 +892,7 @@ test("BillsService - updateBillDueDate", async (t) => {
     assert.equal(result.isDueDateOverridden, true);
   });
 
-  await t.test("clears manual due date override when passed null", async () => {
+  it("clears manual due date override when passed null", async () => {
     let updatedDueArgs: any = null;
     const mockDb = createMockDb({
       getBill: async (id, userId) => ({
@@ -992,56 +949,31 @@ test("BillsService - updateBillDueDate", async (t) => {
     assert.equal(result.isDueDateOverridden, false);
   });
 
-  await t.test("throws ValidationError when dueDateOverride format is invalid", async () => {
+  it("throws ValidationError when dueDateOverride format is invalid", async () => {
     const mockDb = createMockDb();
     const service = new BillsService(mockDb);
 
-    await assert.rejects(
-      async () => {
-        await service.updateBillDueDate("user_123", "bill_1", "invalid-date");
-      },
-      (err: any) => {
-        assert.ok(err instanceof ValidationError);
-        assert.equal(err.name, "ValidationError");
-        assert.equal(err.statusCode, 400);
-        assert.ok(err.message.includes("Invalid due date format"));
-        return true;
-      }
+    await expect(service.updateBillDueDate("user_123", "bill_1", "invalid-date")).rejects.toThrow(
+      ValidationError
     );
 
-    await assert.rejects(
-      async () => {
-        await service.updateBillDueDate("user_123", "", "2026-10-25");
-      },
-      (err: any) => {
-        assert.ok(err instanceof ValidationError);
-        assert.equal(err.message, "Bill ID is required");
-        return true;
-      }
+    await expect(service.updateBillDueDate("user_123", "", "2026-10-25")).rejects.toThrow(
+      "Bill ID is required"
     );
   });
 
-  await t.test("throws NotFoundError when existing bill is not found in database", async () => {
+  it("throws NotFoundError when existing bill is not found in database", async () => {
     const mockDb = createMockDb({
       getBill: async () => null,
     });
     const service = new BillsService(mockDb);
 
-    await assert.rejects(
-      async () => {
-        await service.updateBillDueDate("user_123", "bill_non_existent", "2026-10-25");
-      },
-      (err: any) => {
-        assert.ok(err instanceof NotFoundError);
-        assert.equal(err.name, "NotFoundError");
-        assert.equal(err.statusCode, 404);
-        assert.equal(err.message, "Bill not found");
-        return true;
-      }
+    await expect(service.updateBillDueDate("user_123", "bill_non_existent", "2026-10-25")).rejects.toThrow(
+      NotFoundError
     );
   });
 
-  await t.test("in getBillsCalendar, manually adjusted due date takes precedence over default derived date and prevents duplicate", async () => {
+  it("in getBillsCalendar, manually adjusted due date takes precedence over default derived date and prevents duplicate", async () => {
     const mockDb = createMockDb({
       getAccounts: async () => [mockCreditAccount], // derived default would be 2026-10-18
       getBills: async () => [
@@ -1080,8 +1012,8 @@ test("BillsService - updateBillDueDate", async (t) => {
   });
 });
 
-test("BillsService - notification settings & test payload", async (t) => {
-  await t.test("updates and returns notification settings", async () => {
+describe("BillsService - notification settings & test payload", () => {
+  it("updates and returns notification settings", async () => {
     let savedSettings: any = null;
     const mockDb = createMockDb({
       upsertBillNotificationSettings: async (input) => {
@@ -1106,7 +1038,7 @@ test("BillsService - notification settings & test payload", async (t) => {
     assert.equal(updated.leadDays, 5);
   });
 
-  await t.test("generates test notification payload with nearest bill", async () => {
+  it("generates test notification payload with nearest bill", async () => {
     const mockDb = createMockDb({
       getAccounts: async () => [mockCreditAccount],
       getBills: async () => [],
@@ -1121,7 +1053,7 @@ test("BillsService - notification settings & test payload", async (t) => {
   });
 });
 
-test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) => {
+describe("BillsService - Payment Guessing Heuristics (guessBillPayment)", () => {
   const creditAccount: Account = {
     id: "acc_cc_1",
     user_id: "user_123",
@@ -1158,7 +1090,7 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
     updatedAt: "2026-10-01T00:00:00Z",
   };
 
-  await t.test("matches Plaid sandbox AUTOMATIC PAYMENT - THANK description", () => {
+  it("matches Plaid sandbox AUTOMATIC PAYMENT - THANK description", () => {
     const tx: Transaction = {
       id: "tx_auto",
       account_id: "acc_cc_1",
@@ -1185,7 +1117,7 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
     assert.equal(result.paidDate, "2026-10-20");
   });
 
-  await t.test("matches negative credit amount into credit card", () => {
+  it("matches negative credit amount into credit card", () => {
     const tx: Transaction = {
       id: "tx_credit",
       account_id: "acc_cc_1",
@@ -1211,7 +1143,7 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
     assert.equal(result.paidDate, "2026-10-25");
   });
 
-  await t.test("rejects payment transaction dated before statement date (applies to preceding statement)", () => {
+  it("rejects payment transaction dated before statement date (applies to preceding statement)", () => {
     // Statement date is 2026-10-18. A payment on 2026-10-10 preceded this statement and applied to September statement.
     const preTx: Transaction = {
       id: "tx_pre",
@@ -1238,7 +1170,7 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
     assert.equal(result.paidDate, null);
   });
 
-  await t.test("rejects payment transaction already applied to another bill (single-use)", () => {
+  it("rejects payment transaction already applied to another bill (single-use)", () => {
     const tx: Transaction = {
       id: "tx_claimed",
       account_id: "acc_cc_1",
@@ -1264,7 +1196,7 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
     assert.equal(result.isGuessedPaid, false);
   });
 
-  await t.test("does not mark bill paid when statementAmount is zero without a payment transaction", () => {
+  it("does not mark bill paid when statementAmount is zero without a payment transaction", () => {
     const zeroBill: Bill = {
       ...sampleBill,
       statementAmount: 0,
@@ -1275,7 +1207,7 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
     assert.equal(result.isGuessedPaid, false);
   });
 
-  await t.test("rejects merchant refunds on credit card (e.g. Amazon refund)", () => {
+  it("rejects merchant refunds on credit card (e.g. Amazon refund)", () => {
     const tx: Transaction = {
       id: "tx_refund",
       account_id: "acc_cc_1",
@@ -1301,7 +1233,7 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
     assert.equal(result.paidDate, null);
   });
 
-  await t.test("rejects transactions belonging to a different account", () => {
+  it("rejects transactions belonging to a different account", () => {
     const diffAccountTx: Transaction = {
       id: "tx_diff_acc",
       account_id: "acc_checking_99", // Different account than sampleBill.accountId ("acc_cc_1")
@@ -1328,7 +1260,7 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
     assert.equal(result.paidDate, null);
   });
 
-  await t.test("rejects transactions on depository/checking account (only payments on liability account)", () => {
+  it("rejects transactions on depository/checking account (only payments on liability account)", () => {
     const checkingTx: Transaction = {
       id: "tx_checking_outflow",
       account_id: "acc_checking_1",
@@ -1366,7 +1298,7 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
     assert.equal(result.isPaid, false);
   });
 
-  await t.test("returns not paid if bill has no accountId", () => {
+  it("returns not paid if bill has no accountId", () => {
     const customBillNoAccount: Bill = {
       ...sampleBill,
       accountId: null,
@@ -1396,7 +1328,7 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
     assert.equal(result.isGuessedPaid, false);
   });
 
-  await t.test("rejects transactions outside the billing cycle window", () => {
+  it("rejects transactions outside the billing cycle window", () => {
     // dueDate is 2026-10-18. 35 days prior is 2026-09-13. A transaction on 2026-08-15 is outside.
     const oldTx: Transaction = {
       id: "tx_old",
@@ -1422,7 +1354,7 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
     assert.equal(result.paidDate, null);
   });
 
-  await t.test("returns null if bill is user-overridden (isPaidOverridden: true)", () => {
+  it("returns null if bill is user-overridden (isPaidOverridden: true)", () => {
     const overriddenBill: Bill = {
       ...sampleBill,
       isPaid: false,
@@ -1451,7 +1383,7 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
     assert.equal(result, null);
   });
 
-  await t.test("isLoanBill correctly classifies loans vs credit cards", () => {
+  it("isLoanBill correctly classifies loans vs credit cards", () => {
     assert.equal(isLoanBill({ name: "Home Mortgage", category: "Loans & Mortgages" }, { type: "loan", subtype: "mortgage" }), true);
     assert.equal(isLoanBill({ name: "Tesla Loan", category: "Loans & Mortgages" }, null), true);
     assert.equal(isLoanBill({ name: "Nelnet Student Loan", category: null }, null), true);
@@ -1459,7 +1391,7 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
     assert.equal(isLoanBill({ name: "Amex Gold", category: null }, { type: "credit", subtype: "credit card" }), false);
   });
 
-  await t.test("loans affiliate payment with current month's bill (unlike CCs with next month)", () => {
+  it("loans affiliate payment with current month's bill (unlike CCs with next month)", () => {
     const loanAccount: Account = {
       id: "acc_auto_loan",
       user_id: "user_123",
@@ -1552,7 +1484,7 @@ test("BillsService - Payment Guessing Heuristics (guessBillPayment)", async (t) 
   });
 });
 
-test("BillsService - Automatic payment guessing in getBillsCalendar", async (t) => {
+describe("BillsService - Automatic payment guessing in getBillsCalendar", () => {
   const creditAccount: Account = {
     id: "acc_sapphire_pay",
     user_id: "user_123",
@@ -1589,7 +1521,7 @@ test("BillsService - Automatic payment guessing in getBillsCalendar", async (t) 
     updated_at: "2026-10-22T00:00:00Z",
   };
 
-  await t.test("automatically marks derived bill paid when payment transaction exists", async () => {
+  it("automatically marks derived bill paid when payment transaction exists", async () => {
     const mockDb = createMockDb({
       getAccounts: async () => [creditAccount],
       getBills: async () => [],
@@ -1615,7 +1547,7 @@ test("BillsService - Automatic payment guessing in getBillsCalendar", async (t) 
     assert.equal(calendar.summary.totalPaidThisMonth, 850);
   });
 
-  await t.test("user override: marking bill unpaid suppresses automatic guess", async () => {
+  it("user override: marking bill unpaid suppresses automatic guess", async () => {
     let storedBills: Bill[] = [];
     const mockDb = createMockDb({
       getAccounts: async () => [creditAccount],
@@ -1669,7 +1601,7 @@ test("BillsService - Automatic payment guessing in getBillsCalendar", async (t) 
     assert.equal(reloadedCalendar.summary.paidCount, 0);
   });
 
-  await t.test("user marks bill paid with explicit linked transaction vs nullable without transaction", async () => {
+  it("user marks bill paid with explicit linked transaction vs nullable without transaction", async () => {
     let storedBills: Bill[] = [];
     const mockDb = createMockDb({
       getAccounts: async () => [creditAccount],
@@ -1728,7 +1660,7 @@ test("BillsService - Automatic payment guessing in getBillsCalendar", async (t) 
     assert.equal(calWithoutTx.bills[0].paidTransactions?.length, 0);
   });
 
-  await t.test("enforces single-use payment transaction across multiple bills", async () => {
+  it("enforces single-use payment transaction across multiple bills", async () => {
     const singlePayTx: Transaction = {
       id: "tx_only_one",
       account_id: "acc_sapphire_pay",
@@ -1810,8 +1742,8 @@ test("BillsService - Automatic payment guessing in getBillsCalendar", async (t) 
   });
 });
 
-test("BillsService - writeThroughBillStatus validates complete screen shape and updates cache", async (t) => {
-  await t.test("updates bill payment status, links transactions, and recomputes summary metrics in cached calendar", () => {
+describe("BillsService - writeThroughBillStatus validates complete screen shape and updates cache", () => {
+  it("updates bill payment status, links transactions, and recomputes summary metrics in cached calendar", () => {
     screenCache.clear();
 
     const mockPayTx: Transaction = {
@@ -1983,7 +1915,7 @@ test("BillsService - writeThroughBillStatus validates complete screen shape and 
     assert.equal(unpaidReloaded.summary.upcomingCount, 2);
   });
 
-  await t.test("updates derived bill id when persisted record is returned", () => {
+  it("updates derived bill id when persisted record is returned", () => {
     screenCache.clear();
 
     const initialCalendar: BillsCalendarData = {

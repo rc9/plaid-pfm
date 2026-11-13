@@ -1,5 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect } from "vitest";
 import { filterCardBenefits, computeBenefitStatusCounts } from "./filters";
 import { EvaluatedCardBenefits, EvaluatedBenefit } from "./types";
 
@@ -129,12 +128,12 @@ function createMockCard(id: string, name: string): EvaluatedCardBenefits {
   };
 }
 
-test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts", async (t) => {
+describe("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts", () => {
   const cardA = createMockCard("card_a", "Amex Gold");
   const cardB = createMockCard("card_b", "Chase Sapphire Reserve");
   const cards = [cardA, cardB];
 
-  await t.test("default filters: returns all current cycle benefits across all cards", () => {
+  it("default filters: returns all current cycle benefits across all cards", () => {
     const results = filterCardBenefits({
       cards,
       selectedCardId: "all",
@@ -142,12 +141,12 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
       benefitStatusFilter: "all",
     });
 
-    assert.equal(results.length, 2);
-    assert.equal(results[0].benefits.length, 3);
-    assert.equal(results[1].benefits.length, 3);
+    expect(results.length).toBe(2);
+    expect(results[0].benefits.length).toBe(3);
+    expect(results[1].benefits.length).toBe(3);
   });
 
-  await t.test("statusFilter = 'completed' (Maxed): returns only 100% maxed benefits", () => {
+  it("statusFilter = 'completed' (Maxed): returns only 100% maxed benefits", () => {
     const results = filterCardBenefits({
       cards,
       selectedCardId: "all",
@@ -155,16 +154,16 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
       benefitStatusFilter: "completed",
     });
 
-    assert.equal(results.length, 2);
-    assert.equal(results[0].benefits.length, 1);
-    assert.equal(results[0].benefits[0].status, "completed");
-    assert.equal(results[0].benefits[0].rule.name, "Dining Credit");
+    expect(results.length).toBe(2);
+    expect(results[0].benefits.length).toBe(1);
+    expect(results[0].benefits[0].status).toBe("completed");
+    expect(results[0].benefits[0].rule.name).toBe("Dining Credit");
 
-    assert.equal(results[1].benefits.length, 1);
-    assert.equal(results[1].benefits[0].status, "completed");
+    expect(results[1].benefits.length).toBe(1);
+    expect(results[1].benefits[0].status).toBe("completed");
   });
 
-  await t.test("statusFilter = 'active' (In Progress): returns only in-progress benefits", () => {
+  it("statusFilter = 'active' (In Progress): returns only in-progress benefits", () => {
     const results = filterCardBenefits({
       cards,
       selectedCardId: "all",
@@ -172,12 +171,12 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
       benefitStatusFilter: "active",
     });
 
-    assert.equal(results.length, 2);
-    assert.equal(results[0].benefits.length, 2);
-    assert.ok(results[0].benefits.every((b) => b.status === "active"));
+    expect(results.length).toBe(2);
+    expect(results[0].benefits.length).toBe(2);
+    expect(results[0].benefits.every((b) => b.status === "active")).toBe(true);
   });
 
-  await t.test("statusFilter = 'expiring': returns only active benefits expiring soon (daysRemaining <= 30)", () => {
+  it("statusFilter = 'expiring': returns only active benefits expiring soon (daysRemaining <= 30)", () => {
     const results = filterCardBenefits({
       cards,
       selectedCardId: "all",
@@ -185,20 +184,19 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
       benefitStatusFilter: "expiring",
     });
 
-    // 2 cards, each with 1 expiring benefit (Rideshare Credit with 21d left; spend milestone with 75d left is excluded)
-    assert.equal(results.length, 2);
-    assert.equal(results[0].benefits.length, 1);
-    assert.equal(results[0].benefits[0].rule.name, "Rideshare Credit");
-    assert.equal(results[0].benefits[0].status, "active");
-    assert.ok(results[0].benefits[0].daysRemaining <= 30);
+    expect(results.length).toBe(2);
+    expect(results[0].benefits.length).toBe(1);
+    expect(results[0].benefits[0].rule.name).toBe("Rideshare Credit");
+    expect(results[0].benefits[0].status).toBe("active");
+    expect(results[0].benefits[0].daysRemaining).toBeLessThanOrEqual(30);
 
-    assert.equal(results[1].benefits.length, 1);
-    assert.equal(results[1].benefits[0].rule.name, "Rideshare Credit");
-    assert.equal(results[1].benefits[0].status, "active");
-    assert.ok(results[1].benefits[0].daysRemaining <= 30);
+    expect(results[1].benefits.length).toBe(1);
+    expect(results[1].benefits[0].rule.name).toBe("Rideshare Credit");
+    expect(results[1].benefits[0].status).toBe("active");
+    expect(results[1].benefits[0].daysRemaining).toBeLessThanOrEqual(30);
   });
 
-  await t.test("statusFilter = 'completed' with benefitTypeFilter = 'previous': returns completed past perks", () => {
+  it("statusFilter = 'completed' with benefitTypeFilter = 'previous': returns completed past perks", () => {
     const results = filterCardBenefits({
       cards,
       selectedCardId: "all",
@@ -206,13 +204,13 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
       benefitStatusFilter: "completed",
     });
 
-    assert.equal(results.length, 2);
-    assert.equal(results[0].benefits.length, 1);
-    assert.equal(results[0].benefits[0].status, "completed");
-    assert.equal(results[0].benefits[0].rule.name, "Dining Credit (Past Month)");
+    expect(results.length).toBe(2);
+    expect(results[0].benefits.length).toBe(1);
+    expect(results[0].benefits[0].status).toBe("completed");
+    expect(results[0].benefits[0].rule.name).toBe("Dining Credit (Past Month)");
   });
 
-  await t.test("selectedCardId filters down to the specified card", () => {
+  it("selectedCardId filters down to the specified card", () => {
     const results = filterCardBenefits({
       cards,
       selectedCardId: "card_a",
@@ -220,13 +218,12 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
       benefitStatusFilter: "completed",
     });
 
-    assert.equal(results.length, 1);
-    assert.equal(results[0].card.account.id, "card_a");
-    assert.equal(results[0].benefits.length, 1);
+    expect(results.length).toBe(1);
+    expect(results[0].card.account.id).toBe("card_a");
+    expect(results[0].benefits.length).toBe(1);
   });
 
-  await t.test("benefitTypeFilter combined with benefitStatusFilter", () => {
-    // Looking for spend threshold that is completed: should be 0 because spend threshold is active
+  it("benefitTypeFilter combined with benefitStatusFilter", () => {
     const results = filterCardBenefits({
       cards,
       selectedCardId: "all",
@@ -234,9 +231,8 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
       benefitStatusFilter: "completed",
     });
 
-    assert.equal(results.length, 0);
+    expect(results.length).toBe(0);
 
-    // Looking for spend threshold that is active: should be 1 per card
     const activeResults = filterCardBenefits({
       cards,
       selectedCardId: "all",
@@ -244,59 +240,53 @@ test("Benefits Filter Engine - filterCardBenefits and computeBenefitStatusCounts
       benefitStatusFilter: "active",
     });
 
-    assert.equal(activeResults.length, 2);
-    assert.equal(activeResults[0].benefits[0].rule.type, "spend_threshold");
+    expect(activeResults.length).toBe(2);
+    expect(activeResults[0].benefits[0].rule.type).toBe("spend_threshold");
   });
 
-  await t.test("computeBenefitStatusCounts computes counts correctly", () => {
-    // Across all cards and all types:
-    // Per card: 2 active (rideshare, spend_threshold), 1 completed (dining)
-    // 2 cards total: active = 4, completed = 2, expiring = 2, all = 6
+  it("computeBenefitStatusCounts computes counts correctly", () => {
     const counts = computeBenefitStatusCounts({
       cards,
       selectedCardId: "all",
       benefitTypeFilter: "all",
     });
 
-    assert.equal(counts.active, 4);
-    assert.equal(counts.completed, 2);
-    assert.equal(counts.expiring, 2); // 1 per card (rideshare with 21d remaining)
-    assert.equal(counts.all, 6);
+    expect(counts.active).toBe(4);
+    expect(counts.completed).toBe(2);
+    expect(counts.expiring).toBe(2);
+    expect(counts.all).toBe(6);
 
-    // Filtered by specific card:
     const cardCounts = computeBenefitStatusCounts({
       cards,
       selectedCardId: "card_a",
       benefitTypeFilter: "all",
     });
 
-    assert.equal(cardCounts.active, 2);
-    assert.equal(cardCounts.completed, 1);
-    assert.equal(cardCounts.expiring, 1);
-    assert.equal(cardCounts.all, 3);
+    expect(cardCounts.active).toBe(2);
+    expect(cardCounts.completed).toBe(1);
+    expect(cardCounts.expiring).toBe(1);
+    expect(cardCounts.all).toBe(3);
 
-    // Filtered by credits only:
     const creditCounts = computeBenefitStatusCounts({
       cards,
       selectedCardId: "all",
       benefitTypeFilter: "credit",
     });
 
-    assert.equal(creditCounts.active, 2); // 1 per card (rideshare)
-    assert.equal(creditCounts.completed, 2); // 1 per card (dining)
-    assert.equal(creditCounts.expiring, 2); // 1 per card (rideshare)
-    assert.equal(creditCounts.all, 4);
+    expect(creditCounts.active).toBe(2);
+    expect(creditCounts.completed).toBe(2);
+    expect(creditCounts.expiring).toBe(2);
+    expect(creditCounts.all).toBe(4);
 
-    // Filtered by previous benefits:
     const prevCounts = computeBenefitStatusCounts({
       cards,
       selectedCardId: "all",
       benefitTypeFilter: "previous",
     });
 
-    assert.equal(prevCounts.active, 0);
-    assert.equal(prevCounts.completed, 2); // 1 per card (dining past month)
-    assert.equal(prevCounts.expiring, 0);
-    assert.equal(prevCounts.all, 4); // 2 per card (1 completed, 1 expired)
+    expect(prevCounts.active).toBe(0);
+    expect(prevCounts.completed).toBe(2);
+    expect(prevCounts.expiring).toBe(0);
+    expect(prevCounts.all).toBe(4);
   });
 });

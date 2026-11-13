@@ -1,5 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect, assert, vi, beforeAll, beforeEach } from "vitest";
 import {
   isStandalone,
   isPhoneDevice,
@@ -200,20 +199,20 @@ Object.defineProperty(global, "navigator", {
   writable: true,
 });
 
-test("pwa-utils detection", async (t) => {
-  await t.test("detects standalone display mode", () => {
+describe("pwa-utils detection", () => {
+  it("detects standalone display mode", () => {
     assert.equal(isStandalone(), true);
   });
 
-  await t.test("detects phone device", () => {
+  it("detects phone device", () => {
     assert.equal(isPhoneDevice(), true);
   });
 
-  await t.test("detects downloaded on phone when both standalone and phone", () => {
+  it("detects downloaded on phone when both standalone and phone", () => {
     assert.equal(isDownloadedOnPhone(), true);
   });
 
-  await t.test("respects downloaded on phone override", () => {
+  it("respects downloaded on phone override", () => {
     setDownloadedOnPhoneOverride(false);
     assert.equal(isDownloadedOnPhone(), false);
 
@@ -224,9 +223,11 @@ test("pwa-utils detection", async (t) => {
   });
 });
 
-test("pwaStorage - when NOT downloaded on phone", async (t) => {
-  setDownloadedOnPhoneOverride(false);
-  closeDb();
+describe("pwaStorage - when NOT downloaded on phone", () => {
+  beforeEach(() => {
+    setDownloadedOnPhoneOverride(false);
+    closeDb();
+  });
 
   const mockAccount: Account = {
     id: "acc_1",
@@ -246,13 +247,13 @@ test("pwaStorage - when NOT downloaded on phone", async (t) => {
     updated_at: new Date().toISOString(),
   };
 
-  await t.test("does NOT save accounts to indexeddb", async () => {
+  it("does NOT save accounts to indexeddb", async () => {
     await pwaStorage.saveAccounts([mockAccount]);
     const accounts = await pwaStorage.getAccounts();
     assert.deepEqual(accounts, []);
   });
 
-  await t.test("does NOT save stats to indexeddb", async () => {
+  it("does NOT save stats to indexeddb", async () => {
     const stats: FinancialStats = {
       netWorth: 50000,
       totalAssets: 60000,
@@ -273,7 +274,7 @@ test("pwaStorage - when NOT downloaded on phone", async (t) => {
     assert.equal(retrieved, null);
   });
 
-  await t.test("does NOT save or return transactions", async () => {
+  it("does NOT save or return transactions", async () => {
     const tx: Transaction = {
       id: "tx_1",
       account_id: "acc_1",
@@ -297,7 +298,7 @@ test("pwaStorage - when NOT downloaded on phone", async (t) => {
     assert.deepEqual(res.transactions, []);
   });
 
-  await t.test("does NOT save or return plaid config to indexeddb", async () => {
+  it("does NOT save or return plaid config to indexeddb", async () => {
     await pwaStorage.savePlaidConfig({
       clientId: "phone_client_id",
       secret: "phone_secret",
@@ -307,7 +308,7 @@ test("pwaStorage - when NOT downloaded on phone", async (t) => {
     assert.equal(config, null);
   });
 
-  await t.test("does NOT save or return API responses when not downloaded on phone", async () => {
+  it("does NOT save or return API responses when not downloaded on phone", async () => {
     await pwaStorage.saveApiResponse("test_key", { foo: "bar" });
     const apiRes = await pwaStorage.getApiResponse("test_key");
     assert.equal(apiRes, null);
@@ -355,9 +356,11 @@ test("pwaStorage - when NOT downloaded on phone", async (t) => {
   });
 });
 
-test("pwaStorage - when downloaded on phone", async (t) => {
-  setDownloadedOnPhoneOverride(true);
-  closeDb();
+describe("pwaStorage - when downloaded on phone", () => {
+  beforeAll(() => {
+    setDownloadedOnPhoneOverride(true);
+    closeDb();
+  });
 
   const mockAccount1: Account = {
     id: "acc_1",
@@ -395,14 +398,14 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     updated_at: "2026-01-01T00:00:00Z",
   };
 
-  await t.test("saves and retrieves accounts", async () => {
+  it("saves and retrieves accounts", async () => {
     await pwaStorage.saveAccounts([mockAccount1, mockAccount2]);
     const accounts = await pwaStorage.getAccounts();
     assert.equal(accounts.length, 2);
     assert.equal(accounts[0].name, "Chase Sapphire");
   });
 
-  await t.test("saves and retrieves financial stats", async () => {
+  it("saves and retrieves financial stats", async () => {
     const stats: FinancialStats = {
       netWorth: 4200,
       totalAssets: 5400,
@@ -424,7 +427,7 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     assert.equal(retrieved?.netWorth, 4200);
   });
 
-  await t.test("saves, filters, and sorts transactions", async () => {
+  it("saves, filters, and sorts transactions", async () => {
     const txs: Transaction[] = [
       {
         id: "tx_1",
@@ -505,7 +508,7 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     assert.equal(incomeTxs.transactions[0].name, "Payroll Direct Deposit");
   });
 
-  await t.test("saves, updates, and retrieves plaid config", async () => {
+  it("saves, updates, and retrieves plaid config", async () => {
     await pwaStorage.savePlaidConfig({
       clientId: "test_pwa_client_id",
       secret: "test_pwa_secret",
@@ -531,7 +534,7 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     assert.equal(updated?.environment, "development");
   });
 
-  await t.test("saves and retrieves server plaid configuration status", async () => {
+  it("saves and retrieves server plaid configuration status", async () => {
     await pwaStorage.saveServerPlaidStatus(true);
     const status = await pwaStorage.getServerPlaidStatus();
     assert.equal(status, true);
@@ -541,7 +544,7 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     assert.equal(statusFalse, false);
   });
 
-  await t.test("saves, retrieves, and invalidates generic API responses", async () => {
+  it("saves, retrieves, and invalidates generic API responses", async () => {
     await pwaStorage.saveApiResponse("custom_endpoint", { message: "ok", count: 42 });
     const cached = await pwaStorage.getApiResponse<{ message: string; count: number }>("custom_endpoint");
     assert.ok(cached);
@@ -552,7 +555,7 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     assert.equal(invalidated, null);
   });
 
-  await t.test("saves and retrieves bills calendar data per month", async () => {
+  it("saves and retrieves bills calendar data per month", async () => {
     const octBills: BillsCalendarData = {
       month: "2026-10",
       bills: [
@@ -665,7 +668,7 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     assert.equal(cachedNov?.bills[0].statementAmount, 150.0);
   });
 
-  await t.test("writes break the cache for that specific item / month (bills)", async () => {
+  it("writes break the cache for that specific item / month (bills)", async () => {
     // When marking bill_oct_1 paid, invalidateBill breaks the cache for that specific month
     await pwaStorage.invalidateBill("bill_oct_1", "2026-10");
 
@@ -683,7 +686,7 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     assert.equal(cachedNovCleared, null);
   });
 
-  await t.test("saves, retrieves, and invalidates credit card benefits on write/recalculation", async () => {
+  it("saves, retrieves, and invalidates credit card benefits on write/recalculation", async () => {
     const mockBenefitsData: BenefitsDashboardData = {
       totalRealizedRounded: 100,
       totalTargetRounded: 300,
@@ -725,7 +728,7 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     assert.equal(invalidated, null);
   });
 
-  await t.test("saves and retrieves cashflow breakdown per timeframe and period (full response)", async () => {
+  it("saves and retrieves cashflow breakdown per timeframe and period (full response)", async () => {
     const mockBreakdownData: CashflowBreakdownData = {
       timeframe: "monthly",
       selectedPeriod: "2026-10",
@@ -768,7 +771,7 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     assert.equal(afterInvalidation, null);
   });
 
-  await t.test("saves accounts response and breaks cache for specific item on account rename", async () => {
+  it("saves accounts response and breaks cache for specific item on account rename", async () => {
     const accountsResp: AccountsResponse = {
       accounts: [mockAccount1, mockAccount2],
       links: [],
@@ -795,7 +798,7 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     assert.equal(respAfter, null);
   });
 
-  await t.test("data sync invalidates all API response cache while preserving user auth and BYOK", async () => {
+  it("data sync invalidates all API response cache while preserving user auth and BYOK", async () => {
     // 1. Setup cached state: auth, BYOK, accounts, stats, bills, benefits
     await pwaStorage.saveAuthUser({ id: "usr_mock", email: "user@example.com", name: "User", image: null });
     await pwaStorage.savePlaidConfig({ clientId: "byok_id", secret: "byok_sec", environment: "sandbox" });
@@ -883,7 +886,7 @@ test("pwaStorage - when downloaded on phone", async (t) => {
     assert.equal(serverPlaidStatus, true);
   });
 
-  await t.test("clears all local data", async () => {
+  it("clears all local data", async () => {
     await pwaStorage.clearAllLocalData();
     const accounts = await pwaStorage.getAccounts();
     assert.equal(accounts.length, 0);

@@ -1,21 +1,20 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect } from "vitest";
 import { formatRefreshDate } from "@/lib/format";
 
-test("usePlaidSync - formatRefreshDate helper integration", async (t) => {
-  await t.test("returns 'Never' for null or empty input", () => {
-    assert.equal(formatRefreshDate(null), "Never");
-    assert.equal(formatRefreshDate(""), "Never");
+describe("usePlaidSync - formatRefreshDate helper integration", () => {
+  it("returns 'Never' for null or empty input", () => {
+    expect(formatRefreshDate(null)).toBe("Never");
+    expect(formatRefreshDate("")).toBe("Never");
   });
 
-  await t.test("returns 'Unknown' for invalid date strings", () => {
-    assert.equal(formatRefreshDate("not-a-date"), "Unknown");
+  it("returns 'Unknown' for invalid date strings", () => {
+    expect(formatRefreshDate("not-a-date")).toBe("Unknown");
   });
 
-  await t.test("formats valid ISO date strings nicely", () => {
+  it("formats valid ISO date strings nicely", () => {
     const formatted = formatRefreshDate("2026-10-03T12:00:00Z");
-    assert.ok(formatted.includes("2026"));
-    assert.ok(formatted.includes("Oct"));
-    assert.ok(formatted.includes("3"));
+    expect(formatted).toContain("2026");
+    expect(formatted).toContain("Oct");
+    expect(formatted).toContain("3");
   });
 });

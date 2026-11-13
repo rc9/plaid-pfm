@@ -1,5 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect } from "vitest";
 import {
   ValidationError,
   NotFoundError,
@@ -7,50 +6,58 @@ import {
   isNotFoundError,
 } from "./errors";
 
-test("lib/errors - ValidationError", () => {
-  const err = new ValidationError("Invalid due date");
-  assert.ok(err instanceof Error);
-  assert.ok(err instanceof ValidationError);
-  assert.equal(err.name, "ValidationError");
-  assert.equal(err.statusCode, 400);
-  assert.equal(err.message, "Invalid due date");
+describe("lib/errors - ValidationError", () => {
+  it("creates ValidationError instance with code 400", () => {
+    const err = new ValidationError("Invalid due date");
+    expect(err instanceof Error).toBe(true);
+    expect(err instanceof ValidationError).toBe(true);
+    expect(err.name).toBe("ValidationError");
+    expect(err.statusCode).toBe(400);
+    expect(err.message).toBe("Invalid due date");
+  });
 });
 
-test("lib/errors - NotFoundError", () => {
-  const err = new NotFoundError("Bill not found");
-  assert.ok(err instanceof Error);
-  assert.ok(err instanceof NotFoundError);
-  assert.equal(err.name, "NotFoundError");
-  assert.equal(err.statusCode, 404);
-  assert.equal(err.message, "Bill not found");
+describe("lib/errors - NotFoundError", () => {
+  it("creates NotFoundError instance with code 404", () => {
+    const err = new NotFoundError("Bill not found");
+    expect(err instanceof Error).toBe(true);
+    expect(err instanceof NotFoundError).toBe(true);
+    expect(err.name).toBe("NotFoundError");
+    expect(err.statusCode).toBe(404);
+    expect(err.message).toBe("Bill not found");
+  });
 });
 
-test("lib/errors - isValidationError type guard", () => {
-  const direct = new ValidationError("bad input");
-  assert.equal(isValidationError(direct), true);
+describe("lib/errors - isValidationError type guard", () => {
+  it("identifies direct and named ValidationErrors", () => {
+    const direct = new ValidationError("bad input");
+    expect(isValidationError(direct)).toBe(true);
 
-  const named = new Error("bad input");
-  named.name = "ValidationError";
-  assert.equal(isValidationError(named), true);
+    const named = new Error("bad input");
+    named.name = "ValidationError";
+    expect(isValidationError(named)).toBe(true);
 
-  assert.equal(isValidationError(new Error("generic error")), false);
-  assert.equal(isValidationError(new NotFoundError("not found")), false);
-  assert.equal(isValidationError(null), false);
-  assert.equal(isValidationError(undefined), false);
-  assert.equal(isValidationError("string error"), false);
+    expect(isValidationError(new Error("generic error"))).toBe(false);
+    expect(isValidationError(new NotFoundError("not found"))).toBe(false);
+    expect(isValidationError(null)).toBe(false);
+    expect(isValidationError(undefined)).toBe(false);
+    expect(isValidationError("string error")).toBe(false);
+  });
 });
 
-test("lib/errors - isNotFoundError type guard", () => {
-  const direct = new NotFoundError("missing resource");
-  assert.equal(isNotFoundError(direct), true);
+describe("lib/errors - isNotFoundError type guard", () => {
+  it("identifies direct and named NotFoundErrors", () => {
+    const direct = new NotFoundError("missing resource");
+    expect(isNotFoundError(direct)).toBe(true);
 
-  const named = new Error("missing resource");
-  named.name = "NotFoundError";
-  assert.equal(isNotFoundError(named), true);
+    const named = new Error("missing resource");
+    named.name = "NotFoundError";
+    expect(isNotFoundError(named)).toBe(true);
 
-  assert.equal(isNotFoundError(new Error("generic error")), false);
-  assert.equal(isNotFoundError(new ValidationError("bad input")), false);
-  assert.equal(isNotFoundError(null), false);
-  assert.equal(isNotFoundError(undefined), false);
-  assert.equal(isNotFoundError({ message: "not found" }), false);
+    expect(isNotFoundError(new Error("generic error"))).toBe(false);
+    expect(isNotFoundError(new ValidationError("bad input"))).toBe(false);
+    expect(isNotFoundError(null)).toBe(false);
+    expect(isNotFoundError(undefined)).toBe(false);
+    expect(isNotFoundError({ message: "not found" })).toBe(false);
+  });
 });

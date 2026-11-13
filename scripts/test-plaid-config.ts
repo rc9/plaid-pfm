@@ -1,5 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect, assert, vi, beforeAll } from "vitest";
 import fs from "fs";
 import path from "path";
 import {
@@ -34,12 +33,12 @@ async function getTestAuthHeaders(): Promise<Record<string, string>> {
   };
 }
 
-test("plaid runtime configuration & BYOK header parsing", async (t) => {
+describe("plaid runtime configuration & BYOK header parsing", () => {
   const originalClientId = process.env.PLAID_CLIENT_ID;
   const originalSecret = process.env.PLAID_SECRET;
   const originalEnv = process.env.PLAID_ENV;
 
-  await t.test("setPlaidRuntimeCredentials updates runtime config and process.env", () => {
+  it("setPlaidRuntimeCredentials updates runtime config and process.env", () => {
     setPlaidRuntimeCredentials("test_client_id_12345", "test_secret_67890", "sandbox");
     const config = getPlaidConfig();
     assert.equal(config.clientId, "test_client_id_12345");
@@ -48,7 +47,7 @@ test("plaid runtime configuration & BYOK header parsing", async (t) => {
     assert.equal(process.env.PLAID_CLIENT_ID, "test_client_id_12345");
   });
 
-  await t.test("getPlaidCredentialsFromRequest extracts headers without mutating process.env", () => {
+  it("getPlaidCredentialsFromRequest extracts headers without mutating process.env", () => {
     process.env.PLAID_CLIENT_ID = "server_client_id";
     process.env.PLAID_SECRET = "server_secret";
 
@@ -70,7 +69,7 @@ test("plaid runtime configuration & BYOK header parsing", async (t) => {
     assert.equal(process.env.PLAID_CLIENT_ID, "server_client_id");
   });
 
-  await t.test("getPlaidCredentialsFromRequest isolates concurrent requests with different keys", () => {
+  it("getPlaidCredentialsFromRequest isolates concurrent requests with different keys", () => {
     const reqA = new NextRequest("http://localhost:3000/api/plaid/create-link-token", {
       headers: {
         "x-plaid-client-id": "client_A",
@@ -95,7 +94,7 @@ test("plaid runtime configuration & BYOK header parsing", async (t) => {
     assert.notEqual(credsA?.clientId, credsB?.clientId);
   });
 
-  await t.test("getPlaidCredentialsFromRequest falls back to server env if headers omitted", () => {
+  it("getPlaidCredentialsFromRequest falls back to server env if headers omitted", () => {
     setPlaidRuntimeCredentials("fallback_client_id", "fallback_secret", "sandbox");
     const req = new NextRequest("http://localhost:3000/api/plaid/create-link-token");
 
@@ -105,7 +104,7 @@ test("plaid runtime configuration & BYOK header parsing", async (t) => {
     assert.equal(creds?.secret, "fallback_secret");
   });
 
-  await t.test("persistPlaidEnv writes to .env.local without overwriting unrelated vars", () => {
+  it("persistPlaidEnv writes to .env.local without overwriting unrelated vars", () => {
     const envPath = path.resolve(process.cwd(), ".env.local");
     const originalContent = fs.existsSync(envPath) ? fs.readFileSync(envPath, "utf-8") : "";
 
@@ -128,8 +127,14 @@ test("plaid runtime configuration & BYOK header parsing", async (t) => {
   });
 });
 
-test("/api/plaid/config endpoints", async (t) => {
-  await t.test("rejects unauthenticated requests with 401", async () => {
+describe("/api/plaid/config endpoints", () => {
+  let authHeaders: Record<string, string>;
+
+  beforeAll(async () => {
+    authHeaders = await getTestAuthHeaders();
+  });
+
+  it("rejects unauthenticated requests with 401", async () => {
     const unauthGet = await GET(new NextRequest("http://localhost:3000/api/plaid/config"));
     assert.equal(unauthGet.status, 401);
 
@@ -142,9 +147,7 @@ test("/api/plaid/config endpoints", async (t) => {
     assert.equal(unauthPost.status, 401);
   });
 
-  const authHeaders = await getTestAuthHeaders();
-
-  await t.test("GET returns current configuration status and masked client ID", async () => {
+  it("GET returns current configuration status and masked client ID", async () => {
     setPlaidRuntimeCredentials("6ab46ef6c23a71000cb88077", "dfe81cf778699d733234eb6398631b", "sandbox");
 
     const req = new NextRequest("http://localhost:3000/api/plaid/config", {
@@ -159,7 +162,7 @@ test("/api/plaid/config endpoints", async (t) => {
     assert.equal(data.hasSecret, true);
   });
 
-  await t.test("POST rejects missing clientId", async () => {
+  it("POST rejects missing clientId", async () => {
     const req = new NextRequest("http://localhost:3000/api/plaid/config", {
       method: "POST",
       headers: { ...authHeaders, "Content-Type": "application/json" },
@@ -172,7 +175,7 @@ test("/api/plaid/config endpoints", async (t) => {
     assert.ok(data.error.includes("Client ID is required"));
   });
 
-  await t.test("POST rejects missing secret", async () => {
+  it("POST rejects missing secret", async () => {
     const req = new NextRequest("http://localhost:3000/api/plaid/config", {
       method: "POST",
       headers: { ...authHeaders, "Content-Type": "application/json" },
@@ -185,7 +188,7 @@ test("/api/plaid/config endpoints", async (t) => {
     assert.ok(data.error.includes("Secret is required"));
   });
 
-  await t.test("POST rejects invalid environment", async () => {
+  it("POST rejects invalid environment", async () => {
     const req = new NextRequest("http://localhost:3000/api/plaid/config", {
       method: "POST",
       headers: { ...authHeaders, "Content-Type": "application/json" },
@@ -198,7 +201,7 @@ test("/api/plaid/config endpoints", async (t) => {
     assert.ok(data.error.includes("Invalid environment"));
   });
 
-  await t.test("POST verifies statelessly with skipVerification without mutating server env", async () => {
+  it("POST verifies statelessly with skipVerification without mutating server env", async () => {
     setPlaidRuntimeCredentials("existing_server_id", "existing_server_sec", "sandbox");
 
     const req = new NextRequest("http://localhost:3000/api/plaid/config", {
@@ -222,7 +225,7 @@ test("/api/plaid/config endpoints", async (t) => {
     const cfg = getPlaidConfig();
     assert.equal(cfg.clientId, "existing_server_id");
   });
-  await t.test("GET returns serverConfigured: false when server env credentials are empty", async () => {
+  it("GET returns serverConfigured: false when server env credentials are empty", async () => {
     setPlaidRuntimeCredentials("", "", "sandbox");
     delete process.env.PLAID_CLIENT_ID;
     delete process.env.PLAID_SECRET;
@@ -237,7 +240,7 @@ test("/api/plaid/config endpoints", async (t) => {
   });
 });
 
-test("client-plaid server env detection & remembering status", async (t) => {
+describe("client-plaid server env detection & remembering status", () => {
   // Set up mock window and localStorage
   const storageMap = new Map<string, string>();
   const mockLocalStorage = {
@@ -247,22 +250,28 @@ test("client-plaid server env detection & remembering status", async (t) => {
     clear: () => storageMap.clear(),
   };
 
-  (global as any).window = {
-    dispatchEvent: () => true,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    localStorage: mockLocalStorage,
-  };
-  (global as any).localStorage = mockLocalStorage;
+  let getRememberedServerPlaidStatus: any;
+  let checkServerPlaidConfig: any;
+  let isPlaidConfiguredLocally: any;
+  let SERVER_CONFIG_KEY: any;
 
-  const {
-    getRememberedServerPlaidStatus,
-    checkServerPlaidConfig,
-    isPlaidConfiguredLocally,
-    SERVER_CONFIG_KEY,
-  } = await import("../lib/client-plaid");
+  beforeAll(async () => {
+    (global as any).window = {
+      dispatchEvent: () => true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      localStorage: mockLocalStorage,
+    };
+    (global as any).localStorage = mockLocalStorage;
 
-  await t.test("getRememberedServerPlaidStatus reads cached boolean or null", () => {
+    const mod = await import("../lib/client-plaid");
+    getRememberedServerPlaidStatus = mod.getRememberedServerPlaidStatus;
+    checkServerPlaidConfig = mod.checkServerPlaidConfig;
+    isPlaidConfiguredLocally = mod.isPlaidConfiguredLocally;
+    SERVER_CONFIG_KEY = mod.SERVER_CONFIG_KEY;
+  });
+
+  it("getRememberedServerPlaidStatus reads cached boolean or null", () => {
     storageMap.clear();
     assert.equal(getRememberedServerPlaidStatus(), null);
 
@@ -273,7 +282,7 @@ test("client-plaid server env detection & remembering status", async (t) => {
     assert.equal(getRememberedServerPlaidStatus(), false);
   });
 
-  await t.test("checkServerPlaidConfig queries BE and remembers status in localStorage", async () => {
+  it("checkServerPlaidConfig queries BE and remembers status in localStorage", async () => {
     storageMap.clear();
 
     // Mock global fetch to simulate /api/plaid/config returning serverConfigured: true
@@ -294,13 +303,13 @@ test("client-plaid server env detection & remembering status", async (t) => {
     assert.equal(isPlaidConfiguredLocally(), true);
   });
 
-  await t.test("isPlaidConfiguredLocally returns false when server is not configured and no local BYOK", () => {
+  it("isPlaidConfiguredLocally returns false when server is not configured and no local BYOK", () => {
     storageMap.clear();
     storageMap.set(SERVER_CONFIG_KEY, "false");
     assert.equal(isPlaidConfiguredLocally(), false);
   });
 
-  await t.test("isPlaidConfiguredLocally returns true when local BYOK exists even if server is false", () => {
+  it("isPlaidConfiguredLocally returns true when local BYOK exists even if server is false", () => {
     storageMap.clear();
     storageMap.set(SERVER_CONFIG_KEY, "false");
     storageMap.set("ego_plaid_credentials", JSON.stringify({
@@ -312,8 +321,8 @@ test("client-plaid server env detection & remembering status", async (t) => {
   });
 });
 
-test("/api/plaid/create-link-token BYOK support", async (t) => {
-  await t.test("rejects unauthenticated request with 401", async () => {
+describe("/api/plaid/create-link-token BYOK support", () => {
+  it("rejects unauthenticated request with 401", async () => {
     const req = new NextRequest("http://localhost:3000/api/plaid/create-link-token", {
       method: "POST",
     });
@@ -321,7 +330,7 @@ test("/api/plaid/create-link-token BYOK support", async (t) => {
     assert.equal(response.status, 401);
   });
 
-  await t.test("returns 400 when authenticated but no headers and no server env configured", async () => {
+  it("returns 400 when authenticated but no headers and no server env configured", async () => {
     setPlaidRuntimeCredentials("", "", "sandbox");
     delete process.env.PLAID_CLIENT_ID;
     delete process.env.PLAID_SECRET;

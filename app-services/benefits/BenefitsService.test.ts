@@ -1,43 +1,42 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { BenefitsClientService } from "./BenefitsService";
 
-test("BenefitsClientService", async (t) => {
-  const service = new BenefitsClientService();
+describe("BenefitsClientService", () => {
+  let service: BenefitsClientService;
 
-  await t.test("getBenefits returns dashboard data on success", async () => {
-    const originalFetch = global.fetch;
-    global.fetch = async () =>
-      ({
-        ok: true,
-        json: async () => ({ cards: [], totalRealizedRounded: 250, totalTargetRounded: 500 }),
-      } as any);
-
-    try {
-      const res = await service.getBenefits();
-      assert.equal(res.totalRealizedRounded, 250);
-      assert.equal(res.totalTargetRounded, 500);
-    } finally {
-      global.fetch = originalFetch;
-    }
+  beforeEach(() => {
+    service = new BenefitsClientService();
   });
 
-  await t.test("reloadBenefits issues POST request", async () => {
-    let method = "";
-    const originalFetch = global.fetch;
-    global.fetch = async (_url: any, init: any) => {
-      method = init?.method;
-      return {
-        ok: true,
-        json: async () => ({ cards: [] }),
-      } as any;
-    };
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
-    try {
-      await service.reloadBenefits();
-      assert.equal(method, "POST");
-    } finally {
-      global.fetch = originalFetch;
-    }
+  it("getBenefits returns dashboard data on success", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ cards: [], totalRealizedRounded: 250, totalTargetRounded: 500 }),
+      })
+    );
+
+    const res = await service.getBenefits();
+    expect(res.totalRealizedRounded).toBe(250);
+    expect(res.totalTargetRounded).toBe(500);
+  });
+
+  it("reloadBenefits issues POST request", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ cards: [] }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await service.reloadBenefits();
+    expect(fetchMock).toHaveBeenCalledWith("/api/benefits", {
+      method: "POST",
+    });
   });
 });

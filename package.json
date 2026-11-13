@@ -21,11 +21,12 @@
     "docker:down": "docker compose down",
     "test:db": "npx tsx scripts/test-db.ts",
     "test:stage-db": "npx tsx scripts/test-stage-db.ts",
-    "test:pwa": "npx tsx scripts/test-pwa.ts",
-    "test:plaid": "npx tsx scripts/test-plaid-config.ts",
+    "test:pwa": "vitest run scripts/test-pwa.ts",
+    "test:plaid": "vitest run scripts/test-plaid-config.ts",
     "test:postgres": "npx tsx scripts/test-postgres.ts",
-    "test:auth": "npx tsx scripts/test-auth.ts",
-    "test": "npx tsx --test scripts/test-pwa.ts scripts/test-plaid-config.ts scripts/test-auth.ts \"**/*.test.ts\""
+    "test:auth": "vitest run scripts/test-auth.ts",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
@@ -44,14 +45,16 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
+    "@types/node": "^22.20.5",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.3.0",
     "eslint": "^9",
     "eslint-config-next": "16.3.5",
     "prisma": "^6.19.3",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.0"
   }
 }

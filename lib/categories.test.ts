@@ -1,58 +1,59 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect } from "vitest";
 import { getCategoryMeta, getAllHighLevelCategories } from "./categories";
 
-test("lib/categories - getCategoryMeta", async (t) => {
-  await t.test("maps exact category IDs and names", () => {
+describe("lib/categories - getCategoryMeta", () => {
+  it("maps exact category IDs and names", () => {
     const food = getCategoryMeta("food");
-    assert.equal(food.id, "food");
-    assert.equal(food.name, "Food & Dining");
+    expect(food.id).toBe("food");
+    expect(food.name).toBe("Food & Dining");
 
     const housing = getCategoryMeta("Housing & Utilities");
-    assert.equal(housing.id, "housing");
+    expect(housing.id).toBe("housing");
   });
 
-  await t.test("maps Plaid PFC category prefixes", () => {
+  it("maps Plaid PFC category prefixes", () => {
     const restaurant = getCategoryMeta("FOOD_AND_DRINK_RESTAURANT");
-    assert.equal(restaurant.id, "food");
+    expect(restaurant.id).toBe("food");
 
     const rent = getCategoryMeta("RENT_AND_UTILITIES");
-    assert.equal(rent.id, "housing");
+    expect(rent.id).toBe("housing");
 
     const payroll = getCategoryMeta("INCOME_WAGES");
-    assert.equal(payroll.id, "income");
+    expect(payroll.id).toBe("income");
   });
 
-  await t.test("maps keyword substrings", () => {
+  it("maps keyword substrings", () => {
     const groceries = getCategoryMeta("Local Supermarket Groceries");
-    assert.equal(groceries.id, "food");
+    expect(groceries.id).toBe("food");
 
     const uber = getCategoryMeta("Rideshare Uber Trip");
-    assert.equal(uber.id, "transport");
+    expect(uber.id).toBe("transport");
 
     const flights = getCategoryMeta("United Airlines Flight");
-    assert.equal(flights.id, "travel");
+    expect(flights.id).toBe("travel");
   });
 
-  await t.test("falls back to general category for unknown or empty input", () => {
+  it("falls back to general category for unknown or empty input", () => {
     const empty = getCategoryMeta("");
-    assert.equal(empty.id, "general");
+    expect(empty.id).toBe("general");
 
     const nullInput = getCategoryMeta(null);
-    assert.equal(nullInput.id, "general");
+    expect(nullInput.id).toBe("general");
 
     const unknown = getCategoryMeta("XYZ_UNKNOWN_CATEGORY_123");
-    assert.equal(unknown.id, "general");
+    expect(unknown.id).toBe("general");
   });
 });
 
-test("lib/categories - getAllHighLevelCategories", () => {
-  const all = getAllHighLevelCategories();
-  assert.ok(Array.isArray(all));
-  assert.ok(all.length >= 10);
-  const ids = all.map((c) => c.id);
-  assert.ok(ids.includes("food"));
-  assert.ok(ids.includes("housing"));
-  assert.ok(ids.includes("transport"));
-  assert.ok(ids.includes("income"));
+describe("lib/categories - getAllHighLevelCategories", () => {
+  it("returns all high level categories", () => {
+    const all = getAllHighLevelCategories();
+    expect(Array.isArray(all)).toBe(true);
+    expect(all.length).toBeGreaterThanOrEqual(10);
+    const ids = all.map((c) => c.id);
+    expect(ids).toContain("food");
+    expect(ids).toContain("housing");
+    expect(ids).toContain("transport");
+    expect(ids).toContain("income");
+  });
 });

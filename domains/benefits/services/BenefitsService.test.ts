@@ -1,8 +1,7 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { BenefitsService } from "./BenefitsService";
+import type { BenefitRepositoryPort } from "../ports/BenefitRepositoryPort";
 import {
-  DatabaseAdapter,
   Account,
   AccountBenefitStateRecord,
   UpsertAccountBenefitStateInput,
@@ -10,73 +9,40 @@ import {
 } from "@/lib/db/types";
 import { screenCache } from "@/lib/cache/screen-cache";
 
-test.beforeEach(() => {
+beforeEach(() => {
   screenCache.clear();
 });
 
-function createMockDb(overrides: Partial<DatabaseAdapter> = {}): DatabaseAdapter {
+function createMockBenefitRepository(overrides: Partial<BenefitRepositoryPort> = {}): BenefitRepositoryPort {
   return {
-    init: async () => {},
-    getPlaidLinks: async () => [],
-    getPlaidLink: async () => null,
-    savePlaidLink: async (l) => l as any,
-    updatePlaidLinkCursor: async () => {},
-    deletePlaidLink: async () => {},
-    getAccounts: async () => [],
-    getAccount: async () => null,
-    saveAccounts: async () => {},
-    updateAccountName: async (id, userId, name) => ({ id, name } as any),
-    getTransactions: async () => ({ transactions: [], total: 0 }),
-    getTransactionStats: async () => ({} as any),
-    getCashflowBreakdown: async () => ({} as any),
-    upsertTransactions: async () => {},
-    deleteTransactions: async () => {},
-    getUserById: async () => null,
-    getUserByEmail: async () => null,
-    upsertUser: async (u) => u as any,
-    getPasskeysByUserId: async () => [],
-    getPasskeyById: async () => null,
-    savePasskey: async () => {},
-    updatePasskeyCounter: async () => {},
-    deletePasskey: async () => {},
-    createSession: async (s) => s as any,
-    getSessionByToken: async () => null,
-    deleteSession: async () => {},
-    deleteUserSessions: async () => {},
-    getAccountBenefitStates: async () => [],
-    getAccountBenefitStatesByUser: async () => [],
-    getAccountBenefitState: async () => null,
-    upsertAccountBenefitState: async (s: UpsertAccountBenefitStateInput) =>
-      ({
-        id: "state_1",
-        account_id: s.account_id,
-        benefit_id: s.benefit_id,
-        period_start: String(s.period_start),
-        period_end: String(s.period_end),
-        spent_amount: s.spent_amount,
-        last_transaction_date_applied: s.last_transaction_date_applied ?? null,
-        updated_at: new Date().toISOString(),
-      } as AccountBenefitStateRecord),
-    deleteAccountBenefitStates: async () => {},
-    getTransactionsForAccount: async () => [],
-    getLatestTransactionForAccount: async () => null,
-    getEarliestTransactionForAccount: async () => null,
-    getBills: async () => [],
-    getBill: async () => null,
-    upsertBill: async (b) => b as any,
-    markBillPaid: async (id) => ({ id } as any),
-    updateBillDueDate: async (id, userId, dueDateOverride) => ({ id, dueDateOverride } as any),
-    deleteBill: async () => {},
-    getBillNotificationSettings: async () => null,
-    upsertBillNotificationSettings: async (s) => s as any,
+    getAccounts: vi.fn().mockResolvedValue([]),
+    getAccount: vi.fn().mockResolvedValue(null),
+    getTransactionsForAccount: vi.fn().mockResolvedValue([]),
+    getEarliestTransactionForAccount: vi.fn().mockResolvedValue(null),
+    getLatestTransactionForAccount: vi.fn().mockResolvedValue(null),
+    getAccountBenefitStates: vi.fn().mockResolvedValue([]),
+    getAccountBenefitStatesByUser: vi.fn().mockResolvedValue([]),
+    getAccountBenefitState: vi.fn().mockResolvedValue(null),
+    upsertAccountBenefitState: vi.fn().mockImplementation(async (s: UpsertAccountBenefitStateInput) => ({
+      id: "state_1",
+      account_id: s.account_id,
+      benefit_id: s.benefit_id,
+      period_start: String(s.period_start),
+      period_end: String(s.period_end),
+      spent_amount: s.spent_amount,
+      status: s.status ?? "active",
+      last_transaction_date_applied: s.last_transaction_date_applied ?? null,
+      updated_at: new Date().toISOString(),
+    } as AccountBenefitStateRecord)),
+    deleteAccountBenefitStates: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
 }
 
-test("BenefitsService - Service Layer Orchestration", async (t) => {
+describe("BenefitsService - Service Layer Orchestration", () => {
   const referenceNow = new Date("2026-10-03T12:00:00.000Z");
 
-  await t.test("checkUserBenefitsNeedReload checks accounts and compares timestamps via DB adapter", async () => {
+  it("checkUserBenefitsNeedReload checks accounts and compares timestamps via DB adapter", async () => {
     const mockAccount: Account = {
       id: "acc_gold",
       user_id: "user_1",
@@ -127,21 +93,21 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
       updated_at: "2026-10-03T11:00:00.000Z",
     };
 
-    const mockDb = createMockDb({
-      getAccounts: async () => [mockAccount],
-      getAccountBenefitStates: async () => mockStates,
-      getLatestTransactionForAccount: async () => mockTxNewer,
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockAccount]),
+      getAccountBenefitStates: vi.fn().mockResolvedValue(mockStates),
+      getLatestTransactionForAccount: vi.fn().mockResolvedValue(mockTxNewer),
     });
 
-    const service = new BenefitsService(mockDb);
+    const service = new BenefitsService(mockRepo);
     const result = await service.checkUserBenefitsNeedReload("user_1", referenceNow);
 
-    assert.equal(result.shouldReload, true);
-    assert.equal(result.accountsToReload.length, 1);
-    assert.equal(result.accountsToReload[0].id, "acc_gold");
+    expect(result.shouldReload).toBe(true);
+    expect(result.accountsToReload.length).toBe(1);
+    expect(result.accountsToReload[0].id).toBe("acc_gold");
   });
 
-  await t.test("checkAndReloadUserBenefits triggers evaluateAllUserBenefits when reload needed", async () => {
+  it("checkAndReloadUserBenefits triggers evaluateAllUserBenefits when reload needed", async () => {
     let evaluationCalled = false;
     let savedBenefitState: UpsertAccountBenefitStateInput | null = null;
 
@@ -181,15 +147,15 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
       updated_at: "2026-10-03T01:00:00.000Z",
     };
 
-    const mockDb = createMockDb({
-      getAccounts: async () => [mockAccount],
-      getAccountBenefitStates: async () => [], // No states yet -> needs reload
-      getLatestTransactionForAccount: async () => mockTx,
-      getTransactionsForAccount: async () => {
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockAccount]),
+      getAccountBenefitStates: vi.fn().mockResolvedValue([]), // No states yet -> needs reload
+      getLatestTransactionForAccount: vi.fn().mockResolvedValue(mockTx),
+      getTransactionsForAccount: vi.fn().mockImplementation(async () => {
         evaluationCalled = true;
         return [mockTx];
-      },
-      upsertAccountBenefitState: async (input) => {
+      }),
+      upsertAccountBenefitState: vi.fn().mockImplementation(async (input) => {
         if (input.benefit_id === "amex_gold_dining") {
           savedBenefitState = input;
         }
@@ -203,21 +169,21 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
           last_transaction_date_applied: input.last_transaction_date_applied ?? null,
           updated_at: new Date().toISOString(),
         };
-      },
+      }),
     });
 
-    const service = new BenefitsService(mockDb);
+    const service = new BenefitsService(mockRepo);
     const reloadResult = await service.checkAndReloadUserBenefits("user_1", referenceNow);
 
-    assert.equal(reloadResult.checked, true);
-    assert.equal(reloadResult.reloaded, true);
-    assert.deepEqual(reloadResult.reloadedAccountIds, ["acc_gold"]);
-    assert.equal(evaluationCalled, true);
-    assert.ok(savedBenefitState);
-    assert.equal((savedBenefitState as UpsertAccountBenefitStateInput).spent_amount, 10);
+    expect(reloadResult.checked).toBe(true);
+    expect(reloadResult.reloaded).toBe(true);
+    expect(reloadResult.reloadedAccountIds).toEqual(["acc_gold"]);
+    expect(evaluationCalled).toBe(true);
+    expect(savedBenefitState).toBeDefined();
+    expect((savedBenefitState as unknown as UpsertAccountBenefitStateInput).spent_amount).toBe(10);
   });
 
-  await t.test("getEvaluatedBenefitsDashboard formats cards and totals correctly", async () => {
+  it("getEvaluatedBenefitsDashboard formats cards and totals correctly", async () => {
     const mockAccount: Account = {
       id: "acc_gold",
       user_id: "user_1",
@@ -249,22 +215,22 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
       },
     ];
 
-    const mockDb = createMockDb({
-      getAccounts: async () => [mockAccount],
-      getAccountBenefitStatesByUser: async () => mockStates,
-      getTransactionsForAccount: async () => [],
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockAccount]),
+      getAccountBenefitStatesByUser: vi.fn().mockResolvedValue(mockStates),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([]),
     });
 
-    const service = new BenefitsService(mockDb);
+    const service = new BenefitsService(mockRepo);
     const dashboard = await service.getEvaluatedBenefitsDashboard("user_1", referenceNow);
 
-    assert.equal(dashboard.cards.length, 1);
-    assert.equal(dashboard.cards[0].account.id, "acc_gold");
-    assert.ok(dashboard.totalTargetRounded > 0);
-    assert.equal(dashboard.lastSyncedAt, "2026-10-02");
+    expect(dashboard.cards.length).toBe(1);
+    expect(dashboard.cards[0].account.id).toBe("acc_gold");
+    expect(dashboard.totalTargetRounded).toBeGreaterThan(0);
+    expect(dashboard.lastSyncedAt).toBe("2026-10-02");
   });
 
-  await t.test("omits expired signup bonus for United Club when oldest transaction is older than 90 days", async () => {
+  it("omits expired signup bonus for United Club when oldest transaction is older than 90 days", async () => {
     const mockClubAccount: Account = {
       id: "acc_club",
       user_id: "user_1",
@@ -302,34 +268,30 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
       updated_at: "2026-03-15T12:00:00.000Z",
     };
 
-    const mockDb = createMockDb({
-      getAccounts: async () => [mockClubAccount],
-      getAccountBenefitStatesByUser: async () => [],
-      getTransactionsForAccount: async () => [oldTx],
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockClubAccount]),
+      getAccountBenefitStatesByUser: vi.fn().mockResolvedValue([]),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([oldTx]),
     });
 
-    const service = new BenefitsService(mockDb);
+    const service = new BenefitsService(mockRepo);
     const dashboard = await service.getEvaluatedBenefitsDashboard("user_1", referenceNow);
 
-    assert.equal(dashboard.cards.length, 1);
+    expect(dashboard.cards.length).toBe(1);
     const card = dashboard.cards[0];
 
-    // United Club welcome bonus requires $5,000 spend in 90 days.
-    // Since oldest transaction was 200 days ago, bonus is expired and must not be in active benefits.
     const activeWelcome = card.benefits.find((b) => b.rule.id === "club_welcome");
-    assert.equal(activeWelcome, undefined, "Old United Club welcome bonus should not be in active benefits");
+    expect(activeWelcome).toBeUndefined();
 
-    // The active cardLimit must not include the $5,000 welcome bonus spend goal
     const welcomeInLimit = card.benefits.some((b) => b.limitRounded === 5000);
-    assert.equal(welcomeInLimit, false);
+    expect(welcomeInLimit).toBe(false);
 
-    // It should be archived in previousBenefits
     const prevWelcome = card.previousBenefits.find((b) => b.rule.id === "club_welcome");
-    assert.ok(prevWelcome, "Expired United Club welcome bonus should be in previousBenefits");
-    assert.equal(prevWelcome.periodLabel, "Welcome Offer");
+    expect(prevWelcome).toBeDefined();
+    expect(prevWelcome!.periodLabel).toBe("Welcome Offer");
   });
 
-  await t.test("keeps signup bonus active for genuinely new United Club card with recent oldest transaction", async () => {
+  it("keeps signup bonus active for genuinely new United Club card with recent oldest transaction", async () => {
     const mockClubAccount: Account = {
       id: "acc_club_new",
       user_id: "user_1",
@@ -367,29 +329,28 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
       updated_at: "2026-09-23T12:00:00.000Z",
     };
 
-    const mockDb = createMockDb({
-      getAccounts: async () => [mockClubAccount],
-      getAccountBenefitStatesByUser: async () => [],
-      getTransactionsForAccount: async () => [recentTx],
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockClubAccount]),
+      getAccountBenefitStatesByUser: vi.fn().mockResolvedValue([]),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([recentTx]),
     });
 
-    const service = new BenefitsService(mockDb);
+    const service = new BenefitsService(mockRepo);
     const dashboard = await service.getEvaluatedBenefitsDashboard("user_1", referenceNow);
 
-    assert.equal(dashboard.cards.length, 1);
+    expect(dashboard.cards.length).toBe(1);
     const card = dashboard.cards[0];
 
     const activeWelcome = card.benefits.find((b) => b.rule.id === "club_welcome");
-    assert.ok(activeWelcome, "Recent United Club card should have active welcome bonus");
-    assert.equal(activeWelcome.status, "active");
-    assert.equal(activeWelcome.limitRounded, 5000);
-    assert.ok(activeWelcome.daysRemaining > 0);
-    assert.ok(activeWelcome.dailyPaceNeededRounded! > 0);
-    // Period start should be anchored to the earliest transaction date
-    assert.equal(activeWelcome.periodStart.startsWith("2026-09-23"), true);
+    expect(activeWelcome).toBeDefined();
+    expect(activeWelcome!.status).toBe("active");
+    expect(activeWelcome!.limitRounded).toBe(5000);
+    expect(activeWelcome!.daysRemaining).toBeGreaterThan(0);
+    expect(activeWelcome!.dailyPaceNeededRounded!).toBeGreaterThan(0);
+    expect(activeWelcome!.periodStart.startsWith("2026-09-23")).toBe(true);
   });
 
-  await t.test("keeps signup bonus active for newly linked card with 0 transactions", async () => {
+  it("keeps signup bonus active for newly linked card with 0 transactions", async () => {
     const mockClubAccount: Account = {
       id: "acc_club_brand_new",
       user_id: "user_1",
@@ -408,26 +369,26 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
       updated_at: "2026-10-02T00:00:00.000Z",
     };
 
-    const mockDb = createMockDb({
-      getAccounts: async () => [mockClubAccount],
-      getAccountBenefitStatesByUser: async () => [],
-      getTransactionsForAccount: async () => [], // 0 transactions
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockClubAccount]),
+      getAccountBenefitStatesByUser: vi.fn().mockResolvedValue([]),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([]), // 0 transactions
     });
 
-    const service = new BenefitsService(mockDb);
+    const service = new BenefitsService(mockRepo);
     const dashboard = await service.getEvaluatedBenefitsDashboard("user_1", referenceNow);
 
-    assert.equal(dashboard.cards.length, 1);
+    expect(dashboard.cards.length).toBe(1);
     const card = dashboard.cards[0];
 
     const activeWelcome = card.benefits.find((b) => b.rule.id === "club_welcome");
-    assert.ok(activeWelcome, "Brand new card with 0 transactions should have active welcome bonus");
-    assert.equal(activeWelcome.status, "active");
-    assert.equal(activeWelcome.spentAmountRounded, 0);
-    assert.equal(activeWelcome.periodStart.startsWith("2026-10-02"), true);
+    expect(activeWelcome).toBeDefined();
+    expect(activeWelcome!.status).toBe("active");
+    expect(activeWelcome!.spentAmountRounded).toBe(0);
+    expect(activeWelcome!.periodStart.startsWith("2026-10-02")).toBe(true);
   });
 
-  await t.test("evaluateAccountBenefits persists status: 'expired' in DB for signup bonuses on older accounts", async () => {
+  it("evaluateAccountBenefits persists status: 'expired' in DB for signup bonuses on older accounts", async () => {
     let savedWelcomeState: UpsertAccountBenefitStateInput | null = null;
 
     const mockClubAccount: Account = {
@@ -466,11 +427,11 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
       updated_at: "2026-03-01T12:00:00.000Z",
     };
 
-    const mockDb = createMockDb({
-      getAccounts: async () => [mockClubAccount],
-      getEarliestTransactionForAccount: async () => oldTx,
-      getTransactionsForAccount: async () => [oldTx],
-      upsertAccountBenefitState: async (input) => {
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockClubAccount]),
+      getEarliestTransactionForAccount: vi.fn().mockResolvedValue(oldTx),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([oldTx]),
+      upsertAccountBenefitState: vi.fn().mockImplementation(async (input) => {
         if (input.benefit_id === "club_welcome") {
           savedWelcomeState = input;
         }
@@ -485,18 +446,17 @@ test("BenefitsService - Service Layer Orchestration", async (t) => {
           last_transaction_date_applied: input.last_transaction_date_applied ?? null,
           updated_at: new Date().toISOString(),
         };
-      },
+      }),
     });
 
-    const service = new BenefitsService(mockDb);
+    const service = new BenefitsService(mockRepo);
     await service.evaluateAccountBenefits({
       id: "acc_club_old",
       name: "Chase United Club℠ Infinite Card",
       createdAt: "2026-10-01T00:00:00.000Z",
     }, referenceNow);
 
-    assert.ok(savedWelcomeState, "Welcome bonus state should be saved");
-    assert.equal((savedWelcomeState as UpsertAccountBenefitStateInput).status, "expired");
+    expect(savedWelcomeState).toBeDefined();
+    expect((savedWelcomeState as unknown as UpsertAccountBenefitStateInput).status).toBe("expired");
   });
 });
-
