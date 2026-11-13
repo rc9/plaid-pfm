@@ -1,11 +1,10 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect } from "vitest";
 import { shouldReloadBenefitsForAccount } from "./evaluator";
 
-test("Benefits Evaluator - shouldReloadBenefitsForAccount", async (t) => {
+describe("Benefits Evaluator - shouldReloadBenefitsForAccount", () => {
   const referenceNow = new Date("2026-10-03T12:00:00.000Z");
 
-  await t.test("returns true when latest transaction timestamp is newer than benefit update timestamp", () => {
+  it("returns true when latest transaction timestamp is newer than benefit update timestamp", () => {
     const benefitStates = [
       {
         updatedAt: new Date("2026-10-03T10:00:00.000Z"),
@@ -20,10 +19,10 @@ test("Benefits Evaluator - shouldReloadBenefitsForAccount", async (t) => {
       date: "2026-10-02",
     };
 
-    assert.equal(shouldReloadBenefitsForAccount(benefitStates, latestTx, referenceNow), true);
+    expect(shouldReloadBenefitsForAccount(benefitStates, latestTx, referenceNow)).toBe(true);
   });
 
-  await t.test("returns false when benefit update timestamp is newer than latest transaction timestamp", () => {
+  it("returns false when benefit update timestamp is newer than latest transaction timestamp", () => {
     const benefitStates = [
       {
         updatedAt: new Date("2026-10-03T10:30:00.000Z"), // updated after transaction
@@ -38,20 +37,20 @@ test("Benefits Evaluator - shouldReloadBenefitsForAccount", async (t) => {
       date: "2026-10-02",
     };
 
-    assert.equal(shouldReloadBenefitsForAccount(benefitStates, latestTx, referenceNow), false);
+    expect(shouldReloadBenefitsForAccount(benefitStates, latestTx, referenceNow)).toBe(false);
   });
 
-  await t.test("returns true when benefit states array is empty and an account transaction exists", () => {
+  it("returns true when benefit states array is empty and an account transaction exists", () => {
     const benefitStates: any[] = [];
     const latestTx = {
       updatedAt: new Date("2026-10-03T10:05:00.000Z"),
       date: "2026-10-02",
     };
 
-    assert.equal(shouldReloadBenefitsForAccount(benefitStates, latestTx, referenceNow), true);
+    expect(shouldReloadBenefitsForAccount(benefitStates, latestTx, referenceNow)).toBe(true);
   });
 
-  await t.test("returns false when no transactions exist and benefit period is still active", () => {
+  it("returns false when no transactions exist and benefit period is still active", () => {
     const benefitStates = [
       {
         updatedAt: new Date("2026-10-01T00:00:00.000Z"),
@@ -60,10 +59,10 @@ test("Benefits Evaluator - shouldReloadBenefitsForAccount", async (t) => {
       },
     ];
 
-    assert.equal(shouldReloadBenefitsForAccount(benefitStates, null, referenceNow), false);
+    expect(shouldReloadBenefitsForAccount(benefitStates, null, referenceNow)).toBe(false);
   });
 
-  await t.test("returns true when no transactions exist but benefit period has expired (period rollover)", () => {
+  it("returns true when no transactions exist but benefit period has expired (period rollover)", () => {
     const benefitStates = [
       {
         updatedAt: new Date("2026-09-01T00:00:00.000Z"),
@@ -72,10 +71,10 @@ test("Benefits Evaluator - shouldReloadBenefitsForAccount", async (t) => {
       },
     ];
 
-    assert.equal(shouldReloadBenefitsForAccount(benefitStates, null, referenceNow), true);
+    expect(shouldReloadBenefitsForAccount(benefitStates, null, referenceNow)).toBe(true);
   });
 
-  await t.test("returns true when latest transaction date is newer than last applied transaction date", () => {
+  it("returns true when latest transaction date is newer than last applied transaction date", () => {
     const benefitStates = [
       {
         updatedAt: new Date("2026-10-03T10:30:00.000Z"),
@@ -89,10 +88,10 @@ test("Benefits Evaluator - shouldReloadBenefitsForAccount", async (t) => {
       date: "2026-10-02", // newer date than 2026-10-01
     };
 
-    assert.equal(shouldReloadBenefitsForAccount(benefitStates, latestTx, referenceNow), true);
+    expect(shouldReloadBenefitsForAccount(benefitStates, latestTx, referenceNow)).toBe(true);
   });
 
-  await t.test("multiple benefit states: correctly compares against latest benefit update timestamp", () => {
+  it("multiple benefit states: correctly compares against latest benefit update timestamp", () => {
     const benefitStates = [
       {
         updatedAt: new Date("2026-10-01T08:00:00.000Z"),
@@ -111,17 +110,17 @@ test("Benefits Evaluator - shouldReloadBenefitsForAccount", async (t) => {
       updatedAt: new Date("2026-10-03T09:30:00.000Z"),
       date: "2026-10-02",
     };
-    assert.equal(shouldReloadBenefitsForAccount(benefitStates, newerTx, referenceNow), true);
+    expect(shouldReloadBenefitsForAccount(benefitStates, newerTx, referenceNow)).toBe(true);
 
     // Transaction updated at 08:30 is older than latest benefit state (09:00)
     const olderTx = {
       updatedAt: new Date("2026-10-03T08:30:00.000Z"),
       date: "2026-10-02",
     };
-    assert.equal(shouldReloadBenefitsForAccount(benefitStates, olderTx, referenceNow), false);
+    expect(shouldReloadBenefitsForAccount(benefitStates, olderTx, referenceNow)).toBe(false);
   });
 
-  await t.test("handles ISO date strings as well as Date objects", () => {
+  it("handles ISO date strings as well as Date objects", () => {
     const benefitStates = [
       {
         updatedAt: "2026-10-03T10:00:00.000Z",
@@ -135,6 +134,6 @@ test("Benefits Evaluator - shouldReloadBenefitsForAccount", async (t) => {
       date: "2026-10-02",
     };
 
-    assert.equal(shouldReloadBenefitsForAccount(benefitStates, latestTx, referenceNow), true);
+    expect(shouldReloadBenefitsForAccount(benefitStates, latestTx, referenceNow)).toBe(true);
   });
 });

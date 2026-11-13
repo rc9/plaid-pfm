@@ -1,5 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect } from "vitest";
 import {
   parseBillDueDateInfo,
   getMonthCalendarGridInfo,
@@ -9,91 +8,91 @@ import {
   WEEKDAY_NAMES,
 } from "./bill-date-picker";
 
-test("lib/bill-date-picker - parseBillDueDateInfo", async (t) => {
-  await t.test("extracts year, month, and day when override differs from original", () => {
+describe("lib/bill-date-picker - parseBillDueDateInfo", () => {
+  it("extracts year, month, and day when override differs from original", () => {
     const info = parseBillDueDateInfo("2026-10-25", "2026-10-18");
-    assert.equal(info.year, 2026);
-    assert.equal(info.month, 10);
-    assert.equal(info.yearStr, "2026");
-    assert.equal(info.monthStr, "10");
-    assert.equal(info.initialDay, 25);
-    assert.equal(info.defaultDay, 18);
-    assert.equal(info.isOrigInSameMonth, true);
-    assert.equal(info.monthName, "October");
+    expect(info.year).toBe(2026);
+    expect(info.month).toBe(10);
+    expect(info.yearStr).toBe("2026");
+    expect(info.monthStr).toBe("10");
+    expect(info.initialDay).toBe(25);
+    expect(info.defaultDay).toBe(18);
+    expect(info.isOrigInSameMonth).toBe(true);
+    expect(info.monthName).toBe("October");
   });
 
-  await t.test("recognizes when original date is in a different month", () => {
+  it("recognizes when original date is in a different month", () => {
     const info = parseBillDueDateInfo("2026-11-05", "2026-10-18");
-    assert.equal(info.year, 2026);
-    assert.equal(info.month, 11);
-    assert.equal(info.initialDay, 5);
-    assert.equal(info.defaultDay, 18);
-    assert.equal(info.isOrigInSameMonth, false);
-    assert.equal(info.monthName, "November");
+    expect(info.year).toBe(2026);
+    expect(info.month).toBe(11);
+    expect(info.initialDay).toBe(5);
+    expect(info.defaultDay).toBe(18);
+    expect(info.isOrigInSameMonth).toBe(false);
+    expect(info.monthName).toBe("November");
   });
 
-  await t.test("handles null or undefined inputs with safe fallbacks", () => {
+  it("handles null or undefined inputs with safe fallbacks", () => {
     const info = parseBillDueDateInfo(null, null);
-    assert.equal(info.year, 2026);
-    assert.equal(info.month, 1);
-    assert.equal(info.initialDay, 1);
-    assert.equal(info.defaultDay, 1);
-    assert.equal(info.monthName, "January");
+    expect(info.year).toBe(2026);
+    expect(info.month).toBe(1);
+    expect(info.initialDay).toBe(1);
+    expect(info.defaultDay).toBe(1);
+    expect(info.monthName).toBe("January");
   });
 });
 
-test("lib/bill-date-picker - getMonthCalendarGridInfo", async (t) => {
-  await t.test("calculates 31-day months and weekday offsets accurately", () => {
+describe("lib/bill-date-picker - getMonthCalendarGridInfo", () => {
+  it("calculates 31-day months and weekday offsets accurately", () => {
     // October 2026: 31 days, starts on Thursday (index 4)
     const oct = getMonthCalendarGridInfo(2026, 10);
-    assert.equal(oct.totalDays, 31);
-    assert.equal(oct.firstDayOfWeek, 4);
-    assert.equal(oct.leadingBlanks, 4);
-    assert.equal(oct.days.length, 31);
-    assert.equal(oct.days[0], 1);
-    assert.equal(oct.days[30], 31);
+    expect(oct.totalDays).toBe(31);
+    expect(oct.firstDayOfWeek).toBe(4);
+    expect(oct.leadingBlanks).toBe(4);
+    expect(oct.days.length).toBe(31);
+    expect(oct.days[0]).toBe(1);
+    expect(oct.days[30]).toBe(31);
   });
 
-  await t.test("calculates 30-day months starting on Sunday", () => {
+  it("calculates 30-day months starting on Sunday", () => {
     // November 2026: 30 days, starts on Sunday (index 0)
     const nov = getMonthCalendarGridInfo(2026, 11);
-    assert.equal(nov.totalDays, 30);
-    assert.equal(nov.firstDayOfWeek, 0);
-    assert.equal(nov.leadingBlanks, 0);
-    assert.equal(nov.days.length, 30);
+    expect(nov.totalDays).toBe(30);
+    expect(nov.firstDayOfWeek).toBe(0);
+    expect(nov.leadingBlanks).toBe(0);
+    expect(nov.days.length).toBe(30);
   });
 
-  await t.test("correctly differentiates leap year February from non-leap year", () => {
+  it("correctly differentiates leap year February from non-leap year", () => {
     // 2026 is non-leap year: 28 days
     const feb2026 = getMonthCalendarGridInfo(2026, 2);
-    assert.equal(feb2026.totalDays, 28);
-    assert.equal(feb2026.days.length, 28);
+    expect(feb2026.totalDays).toBe(28);
+    expect(feb2026.days.length).toBe(28);
 
     // 2028 is leap year: 29 days
     const feb2028 = getMonthCalendarGridInfo(2028, 2);
-    assert.equal(feb2028.totalDays, 29);
-    assert.equal(feb2028.days.length, 29);
+    expect(feb2028.totalDays).toBe(29);
+    expect(feb2028.days.length).toBe(29);
   });
 });
 
-test("lib/bill-date-picker - formatSelectedDueDate", async (t) => {
-  await t.test("formats date with weekday and month name", () => {
+describe("lib/bill-date-picker - formatSelectedDueDate", () => {
+  it("formats date with weekday and month name", () => {
     const formatted1 = formatSelectedDueDate(2026, 10, 22);
-    assert.equal(formatted1, "Thursday, October 22, 2026");
+    expect(formatted1).toBe("Thursday, October 22, 2026");
 
     const formatted2 = formatSelectedDueDate(2026, 11, 1);
-    assert.equal(formatted2, "Sunday, November 1, 2026");
+    expect(formatted2).toBe("Sunday, November 1, 2026");
   });
 
-  await t.test("returns empty string if year, month, or day is missing", () => {
-    assert.equal(formatSelectedDueDate(0, 10, 15), "");
-    assert.equal(formatSelectedDueDate(2026, 0, 15), "");
-    assert.equal(formatSelectedDueDate(2026, 10, 0), "");
+  it("returns empty string if year, month, or day is missing", () => {
+    expect(formatSelectedDueDate(0, 10, 15)).toBe("");
+    expect(formatSelectedDueDate(2026, 0, 15)).toBe("");
+    expect(formatSelectedDueDate(2026, 10, 0)).toBe("");
   });
 });
 
-test("lib/bill-date-picker - computeNewDueDateOverride", async (t) => {
-  await t.test("returns null when selected day matches default statement day in same month", () => {
+describe("lib/bill-date-picker - computeNewDueDateOverride", () => {
+  it("returns null when selected day matches default statement day in same month", () => {
     const info = {
       yearStr: "2026",
       monthStr: "10",
@@ -101,10 +100,10 @@ test("lib/bill-date-picker - computeNewDueDateOverride", async (t) => {
       isOrigInSameMonth: true,
     };
     const result = computeNewDueDateOverride(18, info);
-    assert.equal(result, null);
+    expect(result).toBeNull();
   });
 
-  await t.test("formats YYYY-MM-DD when selected day differs from default", () => {
+  it("formats YYYY-MM-DD when selected day differs from default", () => {
     const info = {
       yearStr: "2026",
       monthStr: "10",
@@ -112,10 +111,10 @@ test("lib/bill-date-picker - computeNewDueDateOverride", async (t) => {
       isOrigInSameMonth: true,
     };
     const result = computeNewDueDateOverride(25, info);
-    assert.equal(result, "2026-10-25");
+    expect(result).toBe("2026-10-25");
   });
 
-  await t.test("formats YYYY-MM-DD even if day matches defaultDay when not in same month", () => {
+  it("formats YYYY-MM-DD even if day matches defaultDay when not in same month", () => {
     const info = {
       yearStr: "2026",
       monthStr: "11",
@@ -123,10 +122,10 @@ test("lib/bill-date-picker - computeNewDueDateOverride", async (t) => {
       isOrigInSameMonth: false,
     };
     const result = computeNewDueDateOverride(18, info);
-    assert.equal(result, "2026-11-18");
+    expect(result).toBe("2026-11-18");
   });
 
-  await t.test("pads single-digit days with leading zero", () => {
+  it("pads single-digit days with leading zero", () => {
     const info = {
       yearStr: "2026",
       monthStr: "10",
@@ -134,14 +133,16 @@ test("lib/bill-date-picker - computeNewDueDateOverride", async (t) => {
       isOrigInSameMonth: true,
     };
     const result = computeNewDueDateOverride(5, info);
-    assert.equal(result, "2026-10-05");
+    expect(result).toBe("2026-10-05");
   });
 });
 
-test("lib/bill-date-picker - constants", () => {
-  assert.equal(MONTH_NAMES.length, 12);
-  assert.equal(MONTH_NAMES[0], "January");
-  assert.equal(MONTH_NAMES[11], "December");
-  assert.equal(WEEKDAY_NAMES.length, 7);
-  assert.deepEqual(WEEKDAY_NAMES, ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
+describe("lib/bill-date-picker - constants", () => {
+  it("has correct month and weekday constants", () => {
+    expect(MONTH_NAMES.length).toBe(12);
+    expect(MONTH_NAMES[0]).toBe("January");
+    expect(MONTH_NAMES[11]).toBe("December");
+    expect(WEEKDAY_NAMES.length).toBe(7);
+    expect(WEEKDAY_NAMES).toEqual(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
+  });
 });

@@ -1,5 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect } from "vitest";
 import {
   classifyCashflowTransaction,
   isCashflowTransaction,
@@ -12,8 +11,8 @@ import {
   isBrokerageOrInvestmentActivity,
 } from "./cashflow";
 
-test("Cashflow Heuristics Engine (RYO-95)", async (t) => {
-  await t.test("Requirement 1: Excludes intra-bank transfers between accounts", () => {
+describe("Cashflow Heuristics Engine (RYO-95)", () => {
+  it("Requirement 1: Excludes intra-bank transfers between accounts", () => {
     const intraBankSamples = [
       { name: "Internet transfer from Spending account", amount: -500 },
       { name: "Internet transfer from Spending account", amount: 500 },
@@ -28,17 +27,13 @@ test("Cashflow Heuristics Engine (RYO-95)", async (t) => {
     ];
 
     for (const tx of intraBankSamples) {
-      assert.equal(isAccountTransfer(tx), true);
-      assert.equal(
-        classifyCashflowTransaction(tx),
-        "excluded",
-        `Expected "${tx.name}" to be excluded from cashflow`
-      );
-      assert.equal(isCashflowTransaction(tx), false);
+      expect(isAccountTransfer(tx)).toBe(true);
+      expect(classifyCashflowTransaction(tx)).toBe("excluded");
+      expect(isCashflowTransaction(tx)).toBe(false);
     }
   });
 
-  await t.test("Requirement 1: Excludes inter-bank transfers between institutions", () => {
+  it("Requirement 1: Excludes inter-bank transfers between institutions", () => {
     const interBankSamples = [
       { name: "ONLINE TRANSFER TO ALLY BANK CHK", amount: 1500 },
       { name: "ONLINE TRANSFER FROM ALLY BANK CHK", amount: -1500 },
@@ -63,16 +58,12 @@ test("Cashflow Heuristics Engine (RYO-95)", async (t) => {
     ];
 
     for (const tx of interBankSamples) {
-      assert.equal(
-        classifyCashflowTransaction(tx),
-        "excluded",
-        `Expected "${tx.name}" to be excluded from cashflow`
-      );
-      assert.equal(isCashflowTransaction(tx), false);
+      expect(classifyCashflowTransaction(tx)).toBe("excluded");
+      expect(isCashflowTransaction(tx)).toBe(false);
     }
   });
 
-  await t.test("Requirement 2: Paying a credit card bill or loan/mortgage is NOT cash coming in", () => {
+  it("Requirement 2: Paying a credit card bill or loan/mortgage is NOT cash coming in", () => {
     const creditCardPayments = [
       {
         name: "AUTOMATIC PAYMENT - THANK",
@@ -117,13 +108,9 @@ test("Cashflow Heuristics Engine (RYO-95)", async (t) => {
     ];
 
     for (const tx of creditCardPayments) {
-      assert.equal(isCreditCardOrLoanPayment(tx), true);
-      assert.equal(
-        classifyCashflowTransaction(tx),
-        "excluded",
-        `Expected credit card / loan payment "${tx.name}" to NOT be counted as cash coming in`
-      );
-      assert.equal(isCashflowInflow(tx), false);
+      expect(isCreditCardOrLoanPayment(tx)).toBe(true);
+      expect(classifyCashflowTransaction(tx)).toBe("excluded");
+      expect(isCashflowInflow(tx)).toBe(false);
     }
 
     // Checking side paying credit card is also an excluded transfer
@@ -151,16 +138,12 @@ test("Cashflow Heuristics Engine (RYO-95)", async (t) => {
     ];
 
     for (const tx of checkingPayingCreditCard) {
-      assert.equal(isCreditCardOrLoanPayment(tx), true);
-      assert.equal(
-        classifyCashflowTransaction(tx),
-        "excluded",
-        `Expected checking CC payment "${tx.name}" to be excluded`
-      );
+      expect(isCreditCardOrLoanPayment(tx)).toBe(true);
+      expect(classifyCashflowTransaction(tx)).toBe("excluded");
     }
   });
 
-  await t.test("Requirement 3: Transfer exceptions such as Venmo transfers count as income/positive cashflow", () => {
+  it("Requirement 3: Transfer exceptions such as Venmo transfers count as income/positive cashflow", () => {
     const venmoSamples = [
       { name: "Venmo", amount: -150 },
       { name: "VENMO CASHOUT", amount: -200 },
@@ -174,23 +157,19 @@ test("Cashflow Heuristics Engine (RYO-95)", async (t) => {
     ];
 
     for (const tx of venmoSamples) {
-      assert.equal(isVenmoOrP2P(tx), true);
-      assert.equal(
-        classifyCashflowTransaction(tx),
-        "inflow",
-        `Expected Venmo/P2P "${tx.name}" to be counted as inflow`
-      );
-      assert.equal(isCashflowInflow(tx), true);
+      expect(isVenmoOrP2P(tx)).toBe(true);
+      expect(classifyCashflowTransaction(tx)).toBe("inflow");
+      expect(isCashflowInflow(tx)).toBe(true);
     }
 
     // Venmo outgoing payment counts as outflow
     const venmoOutflow = { name: "Venmo *John Doe", amount: 45 };
-    assert.equal(isVenmoOrP2P(venmoOutflow), true);
-    assert.equal(classifyCashflowTransaction(venmoOutflow), "outflow");
-    assert.equal(isCashflowOutflow(venmoOutflow), true);
+    expect(isVenmoOrP2P(venmoOutflow)).toBe(true);
+    expect(classifyCashflowTransaction(venmoOutflow)).toBe("outflow");
+    expect(isCashflowOutflow(venmoOutflow)).toBe(true);
   });
 
-  await t.test("Requirement 4: Checks represent cashflow accurately both in and out", () => {
+  it("Requirement 4: Checks represent cashflow accurately both in and out", () => {
     const checkDeposits = [
       { name: "Check Deposit #104", amount: -500 },
       { name: "Mobile Check Deposit", amount: -1200 },
@@ -200,13 +179,9 @@ test("Cashflow Heuristics Engine (RYO-95)", async (t) => {
     ];
 
     for (const tx of checkDeposits) {
-      assert.equal(isCheck(tx), true);
-      assert.equal(
-        classifyCashflowTransaction(tx),
-        "inflow",
-        `Expected check deposit "${tx.name}" to count as inflow`
-      );
-      assert.equal(isCashflowInflow(tx), true);
+      expect(isCheck(tx)).toBe(true);
+      expect(classifyCashflowTransaction(tx)).toBe("inflow");
+      expect(isCashflowInflow(tx)).toBe(true);
     }
 
     const checkOutflows = [
@@ -217,22 +192,18 @@ test("Cashflow Heuristics Engine (RYO-95)", async (t) => {
     ];
 
     for (const tx of checkOutflows) {
-      assert.equal(isCheck(tx), true);
-      assert.equal(
-        classifyCashflowTransaction(tx),
-        "outflow",
-        `Expected check payment "${tx.name}" to count as outflow`
-      );
-      assert.equal(isCashflowOutflow(tx), true);
+      expect(isCheck(tx)).toBe(true);
+      expect(classifyCashflowTransaction(tx)).toBe("outflow");
+      expect(isCashflowOutflow(tx)).toBe(true);
     }
 
     // Critical: ALLY BANK CHK is a checking account abbreviation, NOT a paper check
     const allyBankChk = { name: "ONLINE TRANSFER TO ALLY BANK CHK", amount: 500 };
-    assert.equal(isCheck(allyBankChk), false);
-    assert.equal(classifyCashflowTransaction(allyBankChk), "excluded");
+    expect(isCheck(allyBankChk)).toBe(false);
+    expect(classifyCashflowTransaction(allyBankChk)).toBe("excluded");
   });
 
-  await t.test("Requirement 5: 'Increase from Brokerage activity' counts as real cashflow", () => {
+  it("Requirement 5: 'Increase from Brokerage activity' counts as real cashflow", () => {
     const brokerageSamples = [
       { name: "Increase from Brokerage activity", amount: -1500 },
       { name: "Increase from Brokerage Activity", amount: -2200 },
@@ -243,17 +214,13 @@ test("Cashflow Heuristics Engine (RYO-95)", async (t) => {
     ];
 
     for (const tx of brokerageSamples) {
-      assert.equal(isBrokerageOrInvestmentActivity(tx), true);
-      assert.equal(
-        classifyCashflowTransaction(tx),
-        "inflow",
-        `Expected brokerage/yield activity "${tx.name}" to count as real inflow`
-      );
-      assert.equal(isCashflowInflow(tx), true);
+      expect(isBrokerageOrInvestmentActivity(tx)).toBe(true);
+      expect(classifyCashflowTransaction(tx)).toBe("inflow");
+      expect(isCashflowInflow(tx)).toBe(true);
     }
   });
 
-  await t.test("Heuristic safety: Travel and transportation phrases containing 'transfer' are not excluded", () => {
+  it("Heuristic safety: Travel and transportation phrases containing 'transfer' are not excluded", () => {
     const travelSamples = [
       { name: "Airport Transfer Shuttle", amount: 65 },
       { name: "Grand Canyon Transfer Tours", amount: 120 },
@@ -261,16 +228,12 @@ test("Cashflow Heuristics Engine (RYO-95)", async (t) => {
     ];
 
     for (const tx of travelSamples) {
-      assert.equal(
-        classifyCashflowTransaction(tx),
-        "outflow",
-        `Expected travel expense "${tx.name}" to remain an outflow`
-      );
-      assert.equal(isCashflowOutflow(tx), true);
+      expect(classifyCashflowTransaction(tx)).toBe("outflow");
+      expect(isCashflowOutflow(tx)).toBe(true);
     }
   });
 
-  await t.test("Standard transactions: Retail refunds and everyday living expenses", () => {
+  it("Standard transactions: Retail refunds and everyday living expenses", () => {
     // Retail refunds on credit cards count as inflow (money back)
     const refund = {
       name: "Amazon.com Refund",
@@ -278,14 +241,14 @@ test("Cashflow Heuristics Engine (RYO-95)", async (t) => {
       amount: -45,
       account: { type: "credit" },
     };
-    assert.equal(classifyCashflowTransaction(refund), "inflow");
+    expect(classifyCashflowTransaction(refund)).toBe("inflow");
 
     // Regular expenses
     const dining = { name: "Nobu Downtown", amount: 142.8 };
-    assert.equal(classifyCashflowTransaction(dining), "outflow");
+    expect(classifyCashflowTransaction(dining)).toBe("outflow");
 
     const groceries = { name: "Whole Foods Market", amount: 89.25 };
-    assert.equal(classifyCashflowTransaction(groceries), "outflow");
+    expect(classifyCashflowTransaction(groceries)).toBe("outflow");
 
     // Housing expense on checking
     const mortgageOutflow = {
@@ -293,14 +256,14 @@ test("Cashflow Heuristics Engine (RYO-95)", async (t) => {
       amount: 2185,
       account: { type: "depository" },
     };
-    assert.equal(classifyCashflowTransaction(mortgageOutflow), "outflow");
+    expect(classifyCashflowTransaction(mortgageOutflow)).toBe("outflow");
 
     // Salary paycheck
     const salary = { name: "Tech Corp Direct Deposit", amount: -4850 };
-    assert.equal(classifyCashflowTransaction(salary), "inflow");
+    expect(classifyCashflowTransaction(salary)).toBe("inflow");
 
     // Zero amount
     const zero = { name: "Test Zero Amount", amount: 0 };
-    assert.equal(classifyCashflowTransaction(zero), "excluded");
+    expect(classifyCashflowTransaction(zero)).toBe("excluded");
   });
 });

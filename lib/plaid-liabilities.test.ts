@@ -1,15 +1,14 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect } from "vitest";
 import { extractNormalizedLiabilities } from "./plaid";
 
-test("extractNormalizedLiabilities", async (t) => {
-  await t.test("returns empty map when liabilities object is null or undefined", () => {
-    assert.equal(extractNormalizedLiabilities(null).size, 0);
-    assert.equal(extractNormalizedLiabilities(undefined).size, 0);
-    assert.equal(extractNormalizedLiabilities({}).size, 0);
+describe("extractNormalizedLiabilities", () => {
+  it("returns empty map when liabilities object is null or undefined", () => {
+    expect(extractNormalizedLiabilities(null).size).toBe(0);
+    expect(extractNormalizedLiabilities(undefined).size).toBe(0);
+    expect(extractNormalizedLiabilities({}).size).toBe(0);
   });
 
-  await t.test("normalizes credit card liabilities", () => {
+  it("normalizes credit card liabilities", () => {
     const raw = {
       credit: [
         {
@@ -26,20 +25,20 @@ test("extractNormalizedLiabilities", async (t) => {
     };
 
     const map = extractNormalizedLiabilities(raw);
-    assert.equal(map.size, 1);
+    expect(map.size).toBe(1);
     const item = map.get("acc_cc_1");
-    assert.ok(item);
-    assert.equal(item.accountId, "acc_cc_1");
-    assert.equal(item.nextPaymentDueDate, "2026-11-20");
-    assert.equal(item.lastStatementBalance, 1540.25);
-    assert.equal(item.minimumPaymentAmount, 35.0);
-    assert.equal(item.lastStatementIssueDate, "2026-10-25");
-    assert.equal(item.isOverdue, false);
-    assert.equal(item.lastPaymentDate, "2026-10-18");
-    assert.equal(item.lastPaymentAmount, 200.0);
+    expect(item).toBeDefined();
+    expect(item!.accountId).toBe("acc_cc_1");
+    expect(item!.nextPaymentDueDate).toBe("2026-11-20");
+    expect(item!.lastStatementBalance).toBe(1540.25);
+    expect(item!.minimumPaymentAmount).toBe(35.0);
+    expect(item!.lastStatementIssueDate).toBe("2026-10-25");
+    expect(item!.isOverdue).toBe(false);
+    expect(item!.lastPaymentDate).toBe("2026-10-18");
+    expect(item!.lastPaymentAmount).toBe(200.0);
   });
 
-  await t.test("normalizes mortgage liabilities", () => {
+  it("normalizes mortgage liabilities", () => {
     const raw = {
       mortgage: [
         {
@@ -55,13 +54,13 @@ test("extractNormalizedLiabilities", async (t) => {
 
     const map = extractNormalizedLiabilities(raw);
     const item = map.get("acc_mortgage_1");
-    assert.ok(item);
-    assert.equal(item.nextPaymentDueDate, "2026-12-01");
-    assert.equal(item.minimumPaymentAmount, 2450.0);
-    assert.equal(item.isOverdue, false);
+    expect(item).toBeDefined();
+    expect(item!.nextPaymentDueDate).toBe("2026-12-01");
+    expect(item!.minimumPaymentAmount).toBe(2450.0);
+    expect(item!.isOverdue).toBe(false);
   });
 
-  await t.test("normalizes student loan liabilities", () => {
+  it("normalizes student loan liabilities", () => {
     const raw = {
       student: [
         {
@@ -77,13 +76,13 @@ test("extractNormalizedLiabilities", async (t) => {
 
     const map = extractNormalizedLiabilities(raw);
     const item = map.get("acc_student_1");
-    assert.ok(item);
-    assert.equal(item.nextPaymentDueDate, "2026-11-08");
-    assert.equal(item.minimumPaymentAmount, 185.0);
-    assert.equal(item.isOverdue, true);
+    expect(item).toBeDefined();
+    expect(item!.nextPaymentDueDate).toBe("2026-11-08");
+    expect(item!.minimumPaymentAmount).toBe(185.0);
+    expect(item!.isOverdue).toBe(true);
   });
 
-  await t.test("normalizes installment loans and line of credit liabilities", () => {
+  it("normalizes installment loans and line of credit liabilities", () => {
     const raw = {
       loan: [
         {
@@ -103,10 +102,10 @@ test("extractNormalizedLiabilities", async (t) => {
     };
 
     const map = extractNormalizedLiabilities(raw);
-    assert.equal(map.size, 2);
-    assert.equal(map.get("acc_loan_1")?.minimumPaymentAmount, 450.0);
-    assert.equal(map.get("acc_loan_1")?.nextPaymentDueDate, "2026-11-12");
-    assert.equal(map.get("acc_loc_1")?.minimumPaymentAmount, 50.0);
-    assert.equal(map.get("acc_loc_1")?.nextPaymentDueDate, "2026-11-15");
+    expect(map.size).toBe(2);
+    expect(map.get("acc_loan_1")?.minimumPaymentAmount).toBe(450.0);
+    expect(map.get("acc_loan_1")?.nextPaymentDueDate).toBe("2026-11-12");
+    expect(map.get("acc_loc_1")?.minimumPaymentAmount).toBe(50.0);
+    expect(map.get("acc_loc_1")?.nextPaymentDueDate).toBe("2026-11-15");
   });
 });

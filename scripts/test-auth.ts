@@ -1,5 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect, assert, vi, beforeAll } from "vitest";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
@@ -156,7 +155,7 @@ Object.defineProperty(global, "navigator", {
   writable: true,
 });
 
-test("PostgreSQL Adapter - Auth, Users & Passkeys", async (t) => {
+describe("PostgreSQL Adapter - Auth, Users & Passkeys", () => {
   const TEST_DATABASE_URL =
     process.env.POSTGRES_URL ||
     process.env.DATABASE_URL ||
@@ -164,7 +163,7 @@ test("PostgreSQL Adapter - Auth, Users & Passkeys", async (t) => {
 
   const adapter = new PrismaPostgresAdapter(TEST_DATABASE_URL);
 
-  await t.test("initializes and cleans previous test user", async () => {
+  it("initializes and cleans previous test user", async () => {
     await adapter.init();
     const existing = await adapter.getUserByEmail("pg_test_auth@egopfm.local");
     if (existing) {
@@ -176,7 +175,7 @@ test("PostgreSQL Adapter - Auth, Users & Passkeys", async (t) => {
     }
   });
 
-  await t.test("upsertUser and fetch operations", async () => {
+  it("upsertUser and fetch operations", async () => {
     const user = await adapter.upsertUser({
       email: "pg_test_auth@egopfm.local",
       name: "Postgres Auth User",
@@ -195,7 +194,7 @@ test("PostgreSQL Adapter - Auth, Users & Passkeys", async (t) => {
     assert.equal(byEmail?.id, user.id);
   });
 
-  await t.test("Passkey credential lifecycle in PostgreSQL", async () => {
+  it("Passkey credential lifecycle in PostgreSQL", async () => {
     const user = await adapter.getUserByEmail("pg_test_auth@egopfm.local");
     assert.ok(user);
 
@@ -229,7 +228,7 @@ test("PostgreSQL Adapter - Auth, Users & Passkeys", async (t) => {
     assert.equal(deleted, null);
   });
 
-  await t.test("Session lifecycle in PostgreSQL", async () => {
+  it("Session lifecycle in PostgreSQL", async () => {
     const user = await adapter.getUserByEmail("pg_test_auth@egopfm.local");
     assert.ok(user);
 
@@ -255,7 +254,7 @@ test("PostgreSQL Adapter - Auth, Users & Passkeys", async (t) => {
     assert.equal(deleted, null);
   });
 
-  await t.test("Account scoping and data isolation by user (PostgreSQL)", async () => {
+  it("Account scoping and data isolation by user (PostgreSQL)", async () => {
     const userA = await adapter.upsertUser({ email: "pg_user_a@egopfm.local", name: "PG User A" });
     const userB = await adapter.upsertUser({ email: "pg_user_b@egopfm.local", name: "PG User B" });
 
@@ -319,42 +318,45 @@ test("PostgreSQL Adapter - Auth, Users & Passkeys", async (t) => {
   });
 });
 
-test("Backend Request Authentication & Token Verification (requireAuth & HTTP auth helpers)", async (t) => {
+describe("Backend Request Authentication & Token Verification (requireAuth & HTTP auth helpers)", () => {
   const TEST_DATABASE_URL =
     process.env.POSTGRES_URL ||
     process.env.DATABASE_URL ||
     "postgresql://postgres:postgres@localhost:5432/plaid_pfm?schema=public";
   const adapter = new PrismaPostgresAdapter(TEST_DATABASE_URL);
-  await adapter.init();
+  let user: any;
+  let validJwt: string;
 
-  const user = await adapter.upsertUser({
-    email: "auth_guard_tester@egopfm.local",
-    name: "Auth Guard Tester",
+  beforeAll(async () => {
+    await adapter.init();
+    user = await adapter.upsertUser({
+      email: "auth_guard_tester@egopfm.local",
+      name: "Auth Guard Tester",
+    });
+    validJwt = await signSessionJwt({
+      userId: user.id,
+      email: user.email,
+      name: user.name,
+      image: null,
+      sessionId: "sess_guard_test",
+      token: "tok_guard_test",
+    });
   });
 
-  const validJwt = await signSessionJwt({
-    userId: user.id,
-    email: user.email,
-    name: user.name,
-    image: null,
-    sessionId: "sess_guard_test",
-    token: "tok_guard_test",
-  });
-
-  await t.test("requireAuth throws UnauthorizedError without authentication, and toUnauthorizedResponse produces 401", async () => {
+  it("requireAuth throws UnauthorizedError without authentication, and toUnauthorizedResponse produces 401", async () => {
     const req = new Request("http://localhost:3000/api/accounts");
-    await assert.rejects(async () => {
+    try {
       await requireAuth(req);
-    }, (err: unknown) => {
+      assert.fail("Should have thrown UnauthorizedError");
+    } catch (err: unknown) {
       assert.ok(isUnauthorizedError(err));
       assert.ok(err instanceof UnauthorizedError);
       const res = toUnauthorizedResponse(err);
       assert.equal(res.status, 401);
-      return true;
-    });
+    }
   });
 
-  await t.test("authenticates request with valid Bearer JWT header", async () => {
+  it("authenticates request with valid Bearer JWT header", async () => {
     const req = new Request("http://localhost:3000/api/accounts", {
       headers: {
         authorization: `Bearer ${validJwt}`,
@@ -365,7 +367,7 @@ test("Backend Request Authentication & Token Verification (requireAuth & HTTP au
     assert.equal(result.user.email, user.email);
   });
 
-  await t.test("authenticates request with x-auth-token header", async () => {
+  it("authenticates request with x-auth-token header", async () => {
     const req = new Request("http://localhost:3000/api/accounts", {
       headers: {
         "x-auth-token": validJwt,
@@ -375,7 +377,7 @@ test("Backend Request Authentication & Token Verification (requireAuth & HTTP au
     assert.equal(result.user.id, user.id);
   });
 
-  await t.test("authenticates request with cookie header", async () => {
+  it("authenticates request with cookie header", async () => {
     const req = new Request("http://localhost:3000/api/accounts", {
       headers: {
         cookie: `ego_session=${validJwt}`,
@@ -385,25 +387,25 @@ test("Backend Request Authentication & Token Verification (requireAuth & HTTP au
     assert.equal(result.user.id, user.id);
   });
 
-  await t.test("rejects tampered or invalid JWT with UnauthorizedError", async () => {
+  it("rejects tampered or invalid JWT with UnauthorizedError", async () => {
     const req = new Request("http://localhost:3000/api/accounts", {
       headers: {
         authorization: `Bearer ${validJwt}invalid`,
       },
     });
-    await assert.rejects(async () => {
+    try {
       await requireAuth(req);
-    }, (err: unknown) => {
+      assert.fail("Should have thrown UnauthorizedError");
+    } catch (err: unknown) {
       assert.ok(isUnauthorizedError(err));
       const res = toUnauthorizedResponse(err);
       assert.equal(res.status, 401);
-      return true;
-    });
+    }
   });
 });
 
-test("Passkey & WebAuthn Options Generation", async (t) => {
-  await t.test("getRPConfig extracts host, rpID, and origin correctly", () => {
+describe("Passkey & WebAuthn Options Generation", () => {
+  it("getRPConfig extracts host, rpID, and origin correctly", () => {
     const req = new Request("http://localhost:3000/api/auth/passkey/register-options", {
       headers: {
         host: "pfm.ryokou.com",
@@ -416,7 +418,7 @@ test("Passkey & WebAuthn Options Generation", async (t) => {
     assert.equal(config.origin, "https://pfm.ryokou.com");
   });
 
-  await t.test("createPasskeyRegistrationOptions builds valid WebAuthn options", async () => {
+  it("createPasskeyRegistrationOptions builds valid WebAuthn options", async () => {
     const user = {
       id: "usr_12345",
       email: "alice@example.com",
@@ -435,7 +437,7 @@ test("Passkey & WebAuthn Options Generation", async (t) => {
     assert.ok(options.pubKeyCredParams.length > 0);
   });
 
-  await t.test("createPasskeyAuthenticationOptions builds valid assertion options", async () => {
+  it("createPasskeyAuthenticationOptions builds valid assertion options", async () => {
     const options = await createPasskeyAuthenticationOptions(null, "localhost");
     assert.ok(options.challenge);
     assert.equal(options.rpId, "localhost");
@@ -443,8 +445,8 @@ test("Passkey & WebAuthn Options Generation", async (t) => {
   });
 });
 
-test("Jose Session JWT Signing and Verification", async (t) => {
-  await t.test("signs and verifies valid session JWT", async () => {
+describe("Jose Session JWT Signing and Verification", () => {
+  it("signs and verifies valid session JWT", async () => {
     const payload = {
       userId: "usr_jwt_test",
       email: "jwt@egopfm.local",
@@ -465,7 +467,7 @@ test("Jose Session JWT Signing and Verification", async (t) => {
     assert.equal(verified?.token, "tok_456");
   });
 
-  await t.test("rejects tampered JWT", async () => {
+  it("rejects tampered JWT", async () => {
     const payload = {
       userId: "usr_jwt_test",
       email: "jwt@egopfm.local",
@@ -482,7 +484,7 @@ test("Jose Session JWT Signing and Verification", async (t) => {
   });
 });
 
-test("PWA Storage Auth Caching", async (t) => {
+describe("PWA Storage Auth Caching", () => {
   const mockUser = {
     id: "usr_pwa_test",
     email: "pwa@egopfm.local",
@@ -490,14 +492,14 @@ test("PWA Storage Auth Caching", async (t) => {
     image: null,
   };
 
-  await t.test("does NOT cache auth user when not downloaded on phone", async () => {
+  it("does NOT cache auth user when not downloaded on phone", async () => {
     setDownloadedOnPhoneOverride(false);
     await pwaStorage.saveAuthUser(mockUser);
     const cached = await pwaStorage.getAuthUser();
     assert.equal(cached, null);
   });
 
-  await t.test("caches and retrieves auth user when downloaded on phone", async () => {
+  it("caches and retrieves auth user when downloaded on phone", async () => {
     setDownloadedOnPhoneOverride(true);
     await pwaStorage.saveAuthUser(mockUser);
     const cached = await pwaStorage.getAuthUser();

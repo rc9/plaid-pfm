@@ -1,45 +1,40 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { TransactionsClientService } from "./TransactionsService";
 
-test("TransactionsClientService", async (t) => {
-  const service = new TransactionsClientService();
+describe("TransactionsClientService", () => {
+  let service: TransactionsClientService;
 
-  await t.test("getTransactions constructs query params and parses response", async () => {
-    let requestedUrl = "";
-    const originalFetch = global.fetch;
-    global.fetch = async (url: any) => {
-      requestedUrl = String(url);
-      return {
-        ok: true,
-        json: async () => ({ transactions: [], total: 0 }),
-      } as any;
-    };
-
-    try {
-      const res = await service.getTransactions({ limit: 50, type: "expense" });
-      assert.equal(res.total, 0);
-      assert.ok(requestedUrl.includes("limit=50"));
-      assert.ok(requestedUrl.includes("type=expense"));
-    } finally {
-      global.fetch = originalFetch;
-    }
+  beforeEach(() => {
+    service = new TransactionsClientService();
   });
 
-  await t.test("getStats throws on error response", async () => {
-    const originalFetch = global.fetch;
-    global.fetch = async () =>
-      ({
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("getTransactions constructs query params and parses response", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ transactions: [], total: 0 }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await service.getTransactions({ limit: 50, type: "expense" });
+    expect(res.total).toBe(0);
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("limit=50"));
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("type=expense"));
+  });
+
+  it("getStats throws on error response", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
         ok: false,
         statusText: "Server Error",
-      } as any);
+      })
+    );
 
-    try {
-      await assert.rejects(async () => {
-        await service.getStats();
-      }, /Failed to fetch stats/);
-    } finally {
-      global.fetch = originalFetch;
-    }
+    await expect(service.getStats()).rejects.toThrow(/Failed to fetch stats/);
   });
 });

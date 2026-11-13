@@ -1,5 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect } from "vitest";
 import {
   buildStatsQueryParams,
   buildTransactionsQueryParams,
@@ -12,36 +11,36 @@ import {
   TransactionFilterState,
 } from "./dashboard-helpers";
 
-test("Dashboard Helpers - buildStatsQueryParams", async (t) => {
-  await t.test("returns empty params when all are default or omitted", () => {
+describe("Dashboard Helpers - buildStatsQueryParams", () => {
+  it("returns empty params when all are default or omitted", () => {
     const params1 = buildStatsQueryParams({});
-    assert.equal(params1.toString(), "");
+    expect(params1.toString()).toBe("");
 
     const params2 = buildStatsQueryParams({ accountId: "all", accountType: "all" });
-    assert.equal(params2.toString(), "");
+    expect(params2.toString()).toBe("");
   });
 
-  await t.test("sets accountId and accountType when specified", () => {
+  it("sets accountId and accountType when specified", () => {
     const params = buildStatsQueryParams({ accountId: "acc_123", accountType: "credit" });
-    assert.equal(params.get("accountId"), "acc_123");
-    assert.equal(params.get("accountType"), "credit");
+    expect(params.get("accountId")).toBe("acc_123");
+    expect(params.get("accountType")).toBe("credit");
   });
 
-  await t.test("sets date parameters and allTime when specified", () => {
+  it("sets date parameters and allTime when specified", () => {
     const params1 = buildStatsQueryParams({ month: "2026-10" });
-    assert.equal(params1.get("month"), "2026-10");
+    expect(params1.get("month")).toBe("2026-10");
 
     const params2 = buildStatsQueryParams({ startDate: "2026-10-01", endDate: "2026-10-31" });
-    assert.equal(params2.get("startDate"), "2026-10-01");
-    assert.equal(params2.get("endDate"), "2026-10-31");
+    expect(params2.get("startDate")).toBe("2026-10-01");
+    expect(params2.get("endDate")).toBe("2026-10-31");
 
     const params3 = buildStatsQueryParams({ allTime: true });
-    assert.equal(params3.get("allTime"), "true");
+    expect(params3.get("allTime")).toBe("true");
   });
 });
 
-test("Dashboard Helpers - buildTransactionsQueryParams", async (t) => {
-  await t.test("handles defaults without empty search or 'all' filters", () => {
+describe("Dashboard Helpers - buildTransactionsQueryParams", () => {
+  it("handles defaults without empty search or 'all' filters", () => {
     const params = buildTransactionsQueryParams({
       accountId: "all",
       accountType: "all",
@@ -53,17 +52,17 @@ test("Dashboard Helpers - buildTransactionsQueryParams", async (t) => {
       limit: 100,
     });
 
-    assert.equal(params.has("accountId"), false);
-    assert.equal(params.has("accountType"), false);
-    assert.equal(params.has("category"), false);
-    assert.equal(params.has("type"), false);
-    assert.equal(params.has("search"), false);
-    assert.equal(params.get("sortBy"), "date");
-    assert.equal(params.get("sortOrder"), "desc");
-    assert.equal(params.get("limit"), "100");
+    expect(params.has("accountId")).toBe(false);
+    expect(params.has("accountType")).toBe(false);
+    expect(params.has("category")).toBe(false);
+    expect(params.has("type")).toBe(false);
+    expect(params.has("search")).toBe(false);
+    expect(params.get("sortBy")).toBe("date");
+    expect(params.get("sortOrder")).toBe("desc");
+    expect(params.get("limit")).toBe("100");
   });
 
-  await t.test("includes all active filters correctly", () => {
+  it("includes all active filters correctly", () => {
     const params = buildTransactionsQueryParams({
       accountId: "acc_456",
       accountType: "depository",
@@ -78,22 +77,22 @@ test("Dashboard Helpers - buildTransactionsQueryParams", async (t) => {
       limit: 50,
     });
 
-    assert.equal(params.get("accountId"), "acc_456");
-    assert.equal(params.get("accountType"), "depository");
-    assert.equal(params.get("category"), "Food & Dining");
-    assert.equal(params.get("type"), "expense");
-    assert.equal(params.get("search"), "Starbucks");
-    assert.equal(params.get("sortBy"), "amount");
-    assert.equal(params.get("sortOrder"), "asc");
-    assert.equal(params.get("startDate"), "2026-10-01");
-    assert.equal(params.get("endDate"), "2026-10-31");
-    assert.equal(params.get("transactionIds"), "tx_1,tx_2");
-    assert.equal(params.get("limit"), "50");
+    expect(params.get("accountId")).toBe("acc_456");
+    expect(params.get("accountType")).toBe("depository");
+    expect(params.get("category")).toBe("Food & Dining");
+    expect(params.get("type")).toBe("expense");
+    expect(params.get("search")).toBe("Starbucks");
+    expect(params.get("sortBy")).toBe("amount");
+    expect(params.get("sortOrder")).toBe("asc");
+    expect(params.get("startDate")).toBe("2026-10-01");
+    expect(params.get("endDate")).toBe("2026-10-31");
+    expect(params.get("transactionIds")).toBe("tx_1,tx_2");
+    expect(params.get("limit")).toBe("50");
   });
 });
 
-test("Dashboard Helpers - extractCategories", async (t) => {
-  await t.test("extracts unique, sorted, non-empty categories", () => {
+describe("Dashboard Helpers - extractCategories", () => {
+  it("extracts unique, sorted, non-empty categories", () => {
     const transactions = [
       { category: "Travel" },
       { category: "Food & Drink" },
@@ -105,15 +104,15 @@ test("Dashboard Helpers - extractCategories", async (t) => {
     ];
 
     const categories = extractCategories(transactions);
-    assert.deepEqual(categories, ["Bills", "Food & Drink", "Travel"]);
+    expect(categories).toEqual(["Bills", "Food & Drink", "Travel"]);
   });
 
-  await t.test("returns empty array for empty transaction list", () => {
-    assert.deepEqual(extractCategories([]), []);
+  it("returns empty array for empty transaction list", () => {
+    expect(extractCategories([])).toEqual([]);
   });
 });
 
-test("Dashboard Helpers - Filter State Transitions", async (t) => {
+describe("Dashboard Helpers - Filter State Transitions", () => {
   const customState: TransactionFilterState = {
     selectedAccountType: "credit",
     selectedAccountId: "acc_card_1",
@@ -124,94 +123,76 @@ test("Dashboard Helpers - Filter State Transitions", async (t) => {
     sortOrder: "asc",
   };
 
-  await t.test("applyAccountTypeFilter resets accountId and categoryFilter", () => {
+  it("applyAccountTypeFilter resets accountId and categoryFilter", () => {
     const updated = applyAccountTypeFilter(customState, "depository");
-    assert.equal(updated.selectedAccountType, "depository");
-    assert.equal(updated.selectedAccountId, "all");
-    assert.equal(updated.categoryFilter, "all");
+    expect(updated.selectedAccountType).toBe("depository");
+    expect(updated.selectedAccountId).toBe("all");
+    expect(updated.categoryFilter).toBe("all");
     // Preserves unrelated filters
-    assert.equal(updated.searchQuery, "Amazon");
-    assert.equal(updated.typeFilter, "expense");
-    assert.equal(updated.sortBy, "amount");
+    expect(updated.searchQuery).toBe("Amazon");
+    expect(updated.typeFilter).toBe("expense");
+    expect(updated.sortBy).toBe("amount");
   });
 
-  await t.test("applyAccountFilter updates accountId and resets categoryFilter", () => {
+  it("applyAccountFilter updates accountId and resets categoryFilter", () => {
     const updated = applyAccountFilter(customState, "acc_card_2");
-    assert.equal(updated.selectedAccountId, "acc_card_2");
-    assert.equal(updated.categoryFilter, "all");
-    assert.equal(updated.selectedAccountType, "credit");
+    expect(updated.selectedAccountId).toBe("acc_card_2");
+    expect(updated.categoryFilter).toBe("all");
+    expect(updated.selectedAccountType).toBe("credit");
   });
 
-  await t.test("resetTransactionFilters resets back to defaults", () => {
+  it("resetTransactionFilters resets back to defaults", () => {
     const reset = resetTransactionFilters();
-    assert.deepEqual(reset, DEFAULT_TRANSACTION_FILTERS);
+    expect(reset).toEqual(DEFAULT_TRANSACTION_FILTERS);
   });
 });
 
-test("Dashboard Helpers - getAccountDisplayName", async (t) => {
-  await t.test("prioritizes official_name when present", () => {
+describe("Dashboard Helpers - getAccountDisplayName", () => {
+  it("prioritizes official_name when present", () => {
     const acc = {
       name: "Plaid Checking",
       official_name: "JPMorgan Chase Premier Platinum Checking",
     };
-    assert.equal(getAccountDisplayName(acc), "JPMorgan Chase Premier Platinum Checking");
+    expect(getAccountDisplayName(acc)).toBe("JPMorgan Chase Premier Platinum Checking");
   });
 
-  await t.test("supports camelCase officialName", () => {
+  it("supports camelCase officialName", () => {
     const acc = {
       name: "Credit Card",
       officialName: "American Express Platinum Card",
     };
-    assert.equal(getAccountDisplayName(acc), "American Express Platinum Card");
+    expect(getAccountDisplayName(acc)).toBe("American Express Platinum Card");
   });
 
-  await t.test("supports accountName fallback", () => {
+  it("supports accountName fallback", () => {
     const acc = {
       accountName: "Fidelity Brokerage",
     };
-    assert.equal(getAccountDisplayName(acc), "Fidelity Brokerage");
+    expect(getAccountDisplayName(acc)).toBe("Fidelity Brokerage");
   });
 
-  await t.test("falls back to name when official_name is empty or null", () => {
+  it("falls back to name when official_name is empty or null", () => {
     const acc1 = { name: "Savings", official_name: null };
-    assert.equal(getAccountDisplayName(acc1), "Savings");
+    expect(getAccountDisplayName(acc1)).toBe("Savings");
 
     const acc2 = { name: "Savings", official_name: "   " };
-    assert.equal(getAccountDisplayName(acc2), "Savings");
+    expect(getAccountDisplayName(acc2)).toBe("Savings");
   });
 
-  await t.test("filters down to standard alphabet and removes extra ascii symbols like ® and ™", () => {
-    assert.equal(
-      getAccountDisplayName({ official_name: "Platinum Card®" }),
-      "Platinum Card"
-    );
-    assert.equal(
-      getAccountDisplayName({ official_name: "Ultimate Rewards®" }),
-      "Ultimate Rewards"
-    );
-    assert.equal(
-      getAccountDisplayName({ official_name: "Chase Sapphire Preferred® Card" }),
-      "Chase Sapphire Preferred Card"
-    );
+  it("filters down to standard alphabet and removes extra ascii symbols like ® and ™", () => {
+    expect(getAccountDisplayName({ official_name: "Platinum Card®" })).toBe("Platinum Card");
+    expect(getAccountDisplayName({ official_name: "Ultimate Rewards®" })).toBe("Ultimate Rewards");
+    expect(getAccountDisplayName({ official_name: "Chase Sapphire Preferred® Card" })).toBe("Chase Sapphire Preferred Card");
   });
 
-  await t.test("includes and standardizes SM in account display name", () => {
-    assert.equal(
-      getAccountDisplayName({ official_name: "UnitedSM Explorer Card" }),
-      "United SM Explorer Card"
-    );
-    assert.equal(
-      getAccountDisplayName({ official_name: "United QuestSM Card" }),
-      "United Quest SM Card"
-    );
-    assert.equal(
-      getAccountDisplayName({ official_name: "United Club℠ Infinite Card" }),
-      "United Club SM Infinite Card"
-    );
+  it("includes and standardizes SM in account display name", () => {
+    expect(getAccountDisplayName({ official_name: "UnitedSM Explorer Card" })).toBe("United SM Explorer Card");
+    expect(getAccountDisplayName({ official_name: "United QuestSM Card" })).toBe("United Quest SM Card");
+    expect(getAccountDisplayName({ official_name: "United Club℠ Infinite Card" })).toBe("United Club SM Infinite Card");
   });
 
-  await t.test("returns empty string when account is null or undefined", () => {
-    assert.equal(getAccountDisplayName(null), "");
-    assert.equal(getAccountDisplayName(undefined), "");
+  it("returns empty string when account is null or undefined", () => {
+    expect(getAccountDisplayName(null)).toBe("");
+    expect(getAccountDisplayName(undefined)).toBe("");
   });
 });

@@ -1,5 +1,4 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
+import { describe, it, expect } from 'vitest';
 import {
   normalizeCardName,
   matchCardConfig,
@@ -7,342 +6,342 @@ import {
 } from './config';
 import { transactionMatchesCriteria } from './evaluator';
 
-test('Benefits Config - normalizeCardName', async (t) => {
-  await t.test('includes SM in standard alphabet and spaces attached SM / ℠', () => {
-    assert.equal(normalizeCardName('UnitedSM Explorer Card'), 'united sm explorer card');
-    assert.equal(normalizeCardName('United QuestSM Card'), 'united quest sm card');
-    assert.equal(normalizeCardName('United Club℠ Infinite Card'), 'united club sm infinite card');
+describe('Benefits Config - normalizeCardName', () => {
+  it('includes SM in standard alphabet and spaces attached SM / ℠', () => {
+    expect(normalizeCardName('UnitedSM Explorer Card')).toBe('united sm explorer card');
+    expect(normalizeCardName('United QuestSM Card')).toBe('united quest sm card');
+    expect(normalizeCardName('United Club℠ Infinite Card')).toBe('united club sm infinite card');
   });
 
-  await t.test('filters down to standard alphabet and removes extra ascii symbols like ® and ™', () => {
-    assert.equal(normalizeCardName('Platinum Card®'), 'platinum card');
-    assert.equal(normalizeCardName('Ultimate Rewards®'), 'ultimate rewards');
-    assert.equal(normalizeCardName('Chase Sapphire Preferred® Card'), 'chase sapphire preferred card');
+  it('filters down to standard alphabet and removes extra ascii symbols like ® and ™', () => {
+    expect(normalizeCardName('Platinum Card®')).toBe('platinum card');
+    expect(normalizeCardName('Ultimate Rewards®')).toBe('ultimate rewards');
+    expect(normalizeCardName('Chase Sapphire Preferred® Card')).toBe('chase sapphire preferred card');
   });
 
-  await t.test('cleans punctuation, extra spaces, and special symbols', () => {
-    assert.equal(normalizeCardName('Prime Visa (Amazon Prime)'), 'prime visa amazon prime');
-    assert.equal(normalizeCardName('American Express - Gold Card!'), 'american express gold card');
+  it('cleans punctuation, extra spaces, and special symbols', () => {
+    expect(normalizeCardName('Prime Visa (Amazon Prime)')).toBe('prime visa amazon prime');
+    expect(normalizeCardName('American Express - Gold Card!')).toBe('american express gold card');
   });
 
-  await t.test('handles empty or null inputs', () => {
-    assert.equal(normalizeCardName(''), '');
-    assert.equal(normalizeCardName(null), '');
-    assert.equal(normalizeCardName(undefined), '');
+  it('handles empty or null inputs', () => {
+    expect(normalizeCardName('')).toBe('');
+    expect(normalizeCardName(null)).toBe('');
+    expect(normalizeCardName(undefined)).toBe('');
   });
 });
 
-test('Benefits Config - matchCardConfig with Plaid account names', async (t) => {
-  await t.test('matches UnitedSM Explorer Card correctly', () => {
+describe('Benefits Config - matchCardConfig with Plaid account names', () => {
+  it('matches UnitedSM Explorer Card correctly', () => {
     const card = matchCardConfig('CREDIT CARD', 'UnitedSM Explorer Card');
-    assert.ok(card);
-    assert.equal(card.id, 'chase_united_explorer');
-    assert.equal(card.shortName, 'United Explorer');
+    expect(card).toBeDefined();
+    expect(card!.id).toBe('chase_united_explorer');
+    expect(card!.shortName).toBe('United Explorer');
   });
 
-  await t.test('matches United QuestSM Card correctly', () => {
+  it('matches United QuestSM Card correctly', () => {
     const card = matchCardConfig('CREDIT CARD', 'United QuestSM Card');
-    assert.ok(card);
-    assert.equal(card.id, 'chase_united_quest');
-    assert.equal(card.shortName, 'United Quest');
+    expect(card).toBeDefined();
+    expect(card!.id).toBe('chase_united_quest');
+    expect(card!.shortName).toBe('United Quest');
   });
 
-  await t.test('matches Platinum Card® correctly', () => {
+  it('matches Platinum Card® correctly', () => {
     const card = matchCardConfig('Platinum Card®', 'Platinum Card®');
-    assert.ok(card);
-    assert.equal(card.id, 'amex_platinum');
-    assert.equal(card.shortName, 'Amex Platinum');
+    expect(card).toBeDefined();
+    expect(card!.id).toBe('amex_platinum');
+    expect(card!.shortName).toBe('Amex Platinum');
   });
 
-  await t.test('matches American Express Gold Card correctly', () => {
+  it('matches American Express Gold Card correctly', () => {
     const card = matchCardConfig('American Express Gold Card', 'American Express Gold Card');
-    assert.ok(card);
-    assert.equal(card.id, 'amex_gold');
-    assert.equal(card.shortName, 'Amex Gold');
+    expect(card).toBeDefined();
+    expect(card!.id).toBe('amex_gold');
+    expect(card!.shortName).toBe('Amex Gold');
   });
 
-  await t.test('matches Prime Visa correctly', () => {
+  it('matches Prime Visa correctly', () => {
     const card = matchCardConfig('CREDIT CARD', 'Prime Visa');
-    assert.ok(card);
-    assert.equal(card.id, 'chase_amazon_prime');
-    assert.equal(card.shortName, 'Prime Visa');
+    expect(card).toBeDefined();
+    expect(card!.id).toBe('chase_amazon_prime');
+    expect(card!.shortName).toBe('Prime Visa');
   });
 
-  await t.test('matches Chase Ultimate Rewards® correctly', () => {
+  it('matches Chase Ultimate Rewards® correctly', () => {
     const card = matchCardConfig('CREDIT CARD', 'Ultimate Rewards®');
-    assert.ok(card);
-    assert.equal(card.id, 'chase_ultimate_rewards');
-    assert.equal(card.shortName, 'Ultimate Rewards');
+    expect(card).toBeDefined();
+    expect(card!.id).toBe('chase_ultimate_rewards');
+    expect(card!.shortName).toBe('Ultimate Rewards');
   });
 
-  await t.test('matches Chase Sapphire Preferred correctly', () => {
+  it('matches Chase Sapphire Preferred correctly', () => {
     const card = matchCardConfig('Chase Sapphire Preferred', 'Chase Sapphire Preferred Visa Signature');
-    assert.ok(card);
-    assert.equal(card.id, 'chase_sapphire_preferred');
-    assert.equal(card.shortName, 'Sapphire Preferred');
+    expect(card).toBeDefined();
+    expect(card!.id).toBe('chase_sapphire_preferred');
+    expect(card!.shortName).toBe('Sapphire Preferred');
   });
 
-  await t.test('matches Capital One Venture X Rewards correctly', () => {
+  it('matches Capital One Venture X Rewards correctly', () => {
     const card = matchCardConfig('Capital One Venture X', 'Capital One Venture X Rewards');
-    assert.ok(card);
-    assert.equal(card.id, 'capital_one_venture_x');
-    assert.equal(card.shortName, 'Venture X');
+    expect(card).toBeDefined();
+    expect(card!.id).toBe('capital_one_venture_x');
+    expect(card!.shortName).toBe('Venture X');
   });
 
-  await t.test('matches United Club℠ Infinite Card correctly', () => {
+  it('matches United Club℠ Infinite Card correctly', () => {
     const card1 = matchCardConfig('CREDIT CARD', 'United Club℠ Infinite Card');
-    assert.ok(card1);
-    assert.equal(card1.id, 'chase_united_club');
-    assert.equal(card1.shortName, 'United Club');
+    expect(card1).toBeDefined();
+    expect(card1!.id).toBe('chase_united_club');
+    expect(card1!.shortName).toBe('United Club');
 
     const card2 = matchCardConfig('CREDIT CARD', 'UnitedSM Club Card');
-    assert.ok(card2);
-    assert.equal(card2.id, 'chase_united_club');
+    expect(card2).toBeDefined();
+    expect(card2!.id).toBe('chase_united_club');
 
     const card3 = matchCardConfig('United Club', null);
-    assert.ok(card3);
-    assert.equal(card3.id, 'chase_united_club');
+    expect(card3).toBeDefined();
+    expect(card3!.id).toBe('chase_united_club');
   });
 
-  await t.test('returns null for non-credit and unconfigured accounts', () => {
-    assert.equal(matchCardConfig('Spending Account', 'Spending Account'), null);
-    assert.equal(matchCardConfig('Savings Account', 'Savings Account'), null);
-    assert.equal(matchCardConfig('Individual', 'Individual'), null);
-    assert.equal(matchCardConfig('CREDIT CARD', null), null);
-    assert.equal(matchCardConfig('', ''), null);
+  it('returns null for non-credit and unconfigured accounts', () => {
+    expect(matchCardConfig('Spending Account', 'Spending Account')).toBeNull();
+    expect(matchCardConfig('Savings Account', 'Savings Account')).toBeNull();
+    expect(matchCardConfig('Individual', 'Individual')).toBeNull();
+    expect(matchCardConfig('CREDIT CARD', null)).toBeNull();
+    expect(matchCardConfig('', '')).toBeNull();
   });
 });
 
-test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
-  await t.test('amex_gold includes 2024 refresh credits (Resy, Dunkin, updated dining partners with Wonder)', () => {
+describe('Benefits Config - Newer Creditor Data & Benefits Rules', () => {
+  it('amex_gold includes 2024 refresh credits (Resy, Dunkin, updated dining partners with Wonder)', () => {
     const amexGold = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'amex_gold');
-    assert.ok(amexGold);
+    expect(amexGold).toBeDefined();
 
-    const resy = amexGold.benefits.find((b) => b.id === 'amex_gold_resy');
-    assert.ok(resy);
-    assert.equal(resy.period, 'semiannually');
-    assert.equal(resy.limit, 50);
+    const resy = amexGold!.benefits.find((b) => b.id === 'amex_gold_resy');
+    expect(resy).toBeDefined();
+    expect(resy!.period).toBe('semiannually');
+    expect(resy!.limit).toBe(50);
 
-    const dunkin = amexGold.benefits.find((b) => b.id === 'amex_gold_dunkin');
-    assert.ok(dunkin);
-    assert.equal(dunkin.period, 'monthly');
-    assert.equal(dunkin.limit, 7);
+    const dunkin = amexGold!.benefits.find((b) => b.id === 'amex_gold_dunkin');
+    expect(dunkin).toBeDefined();
+    expect(dunkin!.period).toBe('monthly');
+    expect(dunkin!.limit).toBe(7);
 
-    const dining = amexGold.benefits.find((b) => b.id === 'amex_gold_dining');
-    assert.ok(dining);
-    assert.ok(dining.criteria.merchants?.includes('five guys'));
-    assert.ok(dining.criteria.merchants?.includes('buffalo wild wings'));
-    assert.ok(dining.criteria.merchants?.includes('wonder'));
+    const dining = amexGold!.benefits.find((b) => b.id === 'amex_gold_dining');
+    expect(dining).toBeDefined();
+    expect(dining!.criteria.merchants?.includes('five guys')).toBe(true);
+    expect(dining!.criteria.merchants?.includes('buffalo wild wings')).toBe(true);
+    expect(dining!.criteria.merchants?.includes('wonder')).toBe(true);
   });
 
-  await t.test('amex_platinum includes updated credits (Hotel $300 semiannual, Resy, Lululemon, Equinox, CLEAR+, entertainment)', () => {
+  it('amex_platinum includes updated credits (Hotel $300 semiannual, Resy, Lululemon, Equinox, CLEAR+, entertainment)', () => {
     const plat = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'amex_platinum');
-    assert.ok(plat);
+    expect(plat).toBeDefined();
 
-    const hotel = plat.benefits.find((b) => b.id === 'amex_plat_hotel');
-    assert.ok(hotel);
-    assert.equal(hotel.limit, 300);
-    assert.equal(hotel.period, 'semiannually');
+    const hotel = plat!.benefits.find((b) => b.id === 'amex_plat_hotel');
+    expect(hotel).toBeDefined();
+    expect(hotel!.limit).toBe(300);
+    expect(hotel!.period).toBe('semiannually');
 
-    const entertainment = plat.benefits.find((b) => b.id === 'amex_plat_digital_entertainment');
-    assert.ok(entertainment);
-    assert.equal(entertainment.limit, 25);
+    const entertainment = plat!.benefits.find((b) => b.id === 'amex_plat_digital_entertainment');
+    expect(entertainment).toBeDefined();
+    expect(entertainment!.limit).toBe(25);
 
-    const clear = plat.benefits.find((b) => b.id === 'amex_plat_clear');
-    assert.ok(clear);
-    assert.equal(clear.limit, 219);
+    const clear = plat!.benefits.find((b) => b.id === 'amex_plat_clear');
+    expect(clear).toBeDefined();
+    expect(clear!.limit).toBe(219);
 
-    const lulu = plat.benefits.find((b) => b.id === 'amex_plat_lululemon');
-    assert.ok(lulu);
-    assert.equal(lulu.limit, 75);
-    assert.equal(lulu.period, 'quarterly');
+    const lulu = plat!.benefits.find((b) => b.id === 'amex_plat_lululemon');
+    expect(lulu).toBeDefined();
+    expect(lulu!.limit).toBe(75);
+    expect(lulu!.period).toBe('quarterly');
 
-    const resy = plat.benefits.find((b) => b.id === 'amex_plat_resy');
-    assert.ok(resy);
-    assert.equal(resy.limit, 100);
-    assert.equal(resy.period, 'quarterly');
+    const resy = plat!.benefits.find((b) => b.id === 'amex_plat_resy');
+    expect(resy).toBeDefined();
+    expect(resy!.limit).toBe(100);
+    expect(resy!.period).toBe('quarterly');
 
-    const equinox = plat.benefits.find((b) => b.id === 'amex_plat_equinox');
-    assert.ok(equinox);
-    assert.equal(equinox.limit, 300);
-    assert.equal(equinox.period, 'yearly');
+    const equinox = plat!.benefits.find((b) => b.id === 'amex_plat_equinox');
+    expect(equinox).toBeDefined();
+    expect(equinox!.limit).toBe(300);
+    expect(equinox!.period).toBe('yearly');
   });
 
-  await t.test('chase_united_club includes 2025/2026 refresh credits (hotels, rideshare, instacart, rental, jsx, award discount, pqp, welcome)', () => {
+  it('chase_united_club includes 2025/2026 refresh credits (hotels, rideshare, instacart, rental, jsx, award discount, pqp, welcome)', () => {
     const club = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_united_club');
-    assert.ok(club);
+    expect(club).toBeDefined();
 
-    const hotel = club.benefits.find((b) => b.id === 'club_hotel_credit');
-    assert.ok(hotel);
-    assert.equal(hotel.limit, 200);
-    assert.equal(hotel.period, 'yearly');
+    const hotel = club!.benefits.find((b) => b.id === 'club_hotel_credit');
+    expect(hotel).toBeDefined();
+    expect(hotel!.limit).toBe(200);
+    expect(hotel!.period).toBe('yearly');
 
-    const rideshare = club.benefits.find((b) => b.id === 'club_rideshare');
-    assert.ok(rideshare);
-    assert.equal(rideshare.limit, 12);
-    assert.equal(rideshare.period, 'monthly');
-    assert.deepEqual(rideshare.criteria?.merchants, ['uber', 'lyft', 'waymo']);
+    const rideshare = club!.benefits.find((b) => b.id === 'club_rideshare');
+    expect(rideshare).toBeDefined();
+    expect(rideshare!.limit).toBe(12);
+    expect(rideshare!.period).toBe('monthly');
+    expect(rideshare!.criteria?.merchants).toEqual(['uber', 'lyft', 'waymo']);
 
-    const instacart = club.benefits.find((b) => b.id === 'club_instacart');
-    assert.ok(instacart);
-    assert.equal(instacart.limit, 20);
-    assert.equal(instacart.period, 'monthly');
+    const instacart = club!.benefits.find((b) => b.id === 'club_instacart');
+    expect(instacart).toBeDefined();
+    expect(instacart!.limit).toBe(20);
+    expect(instacart!.period).toBe('monthly');
 
-    const rental = club.benefits.find((b) => b.id === 'club_car_rental');
-    assert.ok(rental);
-    assert.equal(rental.limit, 100);
+    const rental = club!.benefits.find((b) => b.id === 'club_car_rental');
+    expect(rental).toBeDefined();
+    expect(rental!.limit).toBe(100);
 
-    const jsx = club.benefits.find((b) => b.id === 'club_jsx_flights');
-    assert.ok(jsx);
-    assert.equal(jsx.limit, 200);
+    const jsx = club!.benefits.find((b) => b.id === 'club_jsx_flights');
+    expect(jsx).toBeDefined();
+    expect(jsx!.limit).toBe(200);
 
-    const awardDiscount = club.benefits.find((b) => b.id === 'club_award_discount');
-    assert.ok(awardDiscount);
-    assert.equal(awardDiscount.limit, 20000);
-    assert.equal(awardDiscount.type, 'spend_threshold');
+    const awardDiscount = club!.benefits.find((b) => b.id === 'club_award_discount');
+    expect(awardDiscount).toBeDefined();
+    expect(awardDiscount!.limit).toBe(20000);
+    expect(awardDiscount!.type).toBe('spend_threshold');
 
-    const pqp = club.benefits.find((b) => b.id === 'club_pqp_bonus');
-    assert.ok(pqp);
-    assert.equal(pqp.type, 'spend_threshold');
+    const pqp = club!.benefits.find((b) => b.id === 'club_pqp_bonus');
+    expect(pqp).toBeDefined();
+    expect(pqp!.type).toBe('spend_threshold');
 
-    const welcome = club.benefits.find((b) => b.id === 'club_welcome');
-    assert.ok(welcome);
-    assert.equal(welcome.limit, 5000);
-    assert.equal(welcome.type, 'signup_bonus');
+    const welcome = club!.benefits.find((b) => b.id === 'club_welcome');
+    expect(welcome).toBeDefined();
+    expect(welcome!.limit).toBe(5000);
+    expect(welcome!.type).toBe('signup_bonus');
   });
 
-  await t.test('chase_united_quest includes refreshed credits (rideshare, hotels, rental, instacart, jsx)', () => {
+  it('chase_united_quest includes refreshed credits (rideshare, hotels, rental, instacart, jsx)', () => {
     const quest = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_united_quest');
-    assert.ok(quest);
+    expect(quest).toBeDefined();
 
-    const rideshare = quest.benefits.find((b) => b.id === 'quest_rideshare');
-    assert.ok(rideshare);
-    assert.equal(rideshare.limit, 8);
-    assert.equal(rideshare.period, 'monthly');
-    assert.deepEqual(rideshare.criteria?.merchants, ['uber', 'lyft', 'waymo']);
+    const rideshare = quest!.benefits.find((b) => b.id === 'quest_rideshare');
+    expect(rideshare).toBeDefined();
+    expect(rideshare!.limit).toBe(8);
+    expect(rideshare!.period).toBe('monthly');
+    expect(rideshare!.criteria?.merchants).toEqual(['uber', 'lyft', 'waymo']);
 
-    const hotel = quest.benefits.find((b) => b.id === 'quest_hotels');
-    assert.ok(hotel);
-    assert.equal(hotel.limit, 150);
+    const hotel = quest!.benefits.find((b) => b.id === 'quest_hotels');
+    expect(hotel).toBeDefined();
+    expect(hotel!.limit).toBe(150);
 
-    const rental = quest.benefits.find((b) => b.id === 'quest_car_rental');
-    assert.ok(rental);
-    assert.equal(rental.limit, 80);
+    const rental = quest!.benefits.find((b) => b.id === 'quest_car_rental');
+    expect(rental).toBeDefined();
+    expect(rental!.limit).toBe(80);
 
-    const instacart = quest.benefits.find((b) => b.id === 'quest_instacart');
-    assert.ok(instacart);
-    assert.equal(instacart.limit, 15);
-    assert.equal(instacart.period, 'monthly');
+    const instacart = quest!.benefits.find((b) => b.id === 'quest_instacart');
+    expect(instacart).toBeDefined();
+    expect(instacart!.limit).toBe(15);
+    expect(instacart!.period).toBe('monthly');
 
-    const jsx = quest.benefits.find((b) => b.id === 'quest_jsx_flights');
-    assert.ok(jsx);
-    assert.equal(jsx.limit, 150);
+    const jsx = quest!.benefits.find((b) => b.id === 'quest_jsx_flights');
+    expect(jsx).toBeDefined();
+    expect(jsx!.limit).toBe(150);
   });
 
-  await t.test('chase_united_explorer includes full partner suite (travel spend, hotels, rideshare, rental, instacart, jsx)', () => {
+  it('chase_united_explorer includes full partner suite (travel spend, hotels, rideshare, rental, instacart, jsx)', () => {
     const explorer = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_united_explorer');
-    assert.ok(explorer);
+    expect(explorer).toBeDefined();
 
-    const travelSpend = explorer.benefits.find((b) => b.id === 'explorer_travel_spend');
-    assert.ok(travelSpend);
-    assert.equal(travelSpend.limit, 10000);
+    const travelSpend = explorer!.benefits.find((b) => b.id === 'explorer_travel_spend');
+    expect(travelSpend).toBeDefined();
+    expect(travelSpend!.limit).toBe(10000);
 
-    const hotel = explorer.benefits.find((b) => b.id === 'explorer_hotel_credit');
-    assert.ok(hotel);
-    assert.equal(hotel.limit, 100);
+    const hotel = explorer!.benefits.find((b) => b.id === 'explorer_hotel_credit');
+    expect(hotel).toBeDefined();
+    expect(hotel!.limit).toBe(100);
 
-    const rideshare = explorer.benefits.find((b) => b.id === 'explorer_rideshare');
-    assert.ok(rideshare);
-    assert.equal(rideshare.limit, 5);
-    assert.equal(rideshare.period, 'monthly');
-    assert.deepEqual(rideshare.criteria?.merchants, ['uber', 'lyft', 'waymo']);
+    const rideshare = explorer!.benefits.find((b) => b.id === 'explorer_rideshare');
+    expect(rideshare).toBeDefined();
+    expect(rideshare!.limit).toBe(5);
+    expect(rideshare!.period).toBe('monthly');
+    expect(rideshare!.criteria?.merchants).toEqual(['uber', 'lyft', 'waymo']);
 
-    const rental = explorer.benefits.find((b) => b.id === 'explorer_car_rental');
-    assert.ok(rental);
-    assert.equal(rental.limit, 50);
+    const rental = explorer!.benefits.find((b) => b.id === 'explorer_car_rental');
+    expect(rental).toBeDefined();
+    expect(rental!.limit).toBe(50);
 
-    const instacart = explorer.benefits.find((b) => b.id === 'explorer_instacart');
-    assert.ok(instacart);
-    assert.equal(instacart.limit, 10);
-    assert.equal(instacart.period, 'monthly');
+    const instacart = explorer!.benefits.find((b) => b.id === 'explorer_instacart');
+    expect(instacart).toBeDefined();
+    expect(instacart!.limit).toBe(10);
+    expect(instacart!.period).toBe('monthly');
 
-    const jsx = explorer.benefits.find((b) => b.id === 'explorer_jsx_flights');
-    assert.ok(jsx);
-    assert.equal(jsx.limit, 100);
+    const jsx = explorer!.benefits.find((b) => b.id === 'explorer_jsx_flights');
+    expect(jsx).toBeDefined();
+    expect(jsx!.limit).toBe(100);
   });
 
-  await t.test('chase_sapphire_reserve includes comprehensive credits (travel, The Edit, select hotels, dining, StubHub, Lyft, DoorDash split, Global Entry)', () => {
+  it('chase_sapphire_reserve includes comprehensive credits (travel, The Edit, select hotels, dining, StubHub, Lyft, DoorDash split, Global Entry)', () => {
     const csr = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_sapphire_reserve');
-    assert.ok(csr);
+    expect(csr).toBeDefined();
 
-    const travelCredit = csr.benefits.find((b) => b.id === 'csr_travel_credit');
-    assert.ok(travelCredit);
-    assert.equal(travelCredit.limit, 300);
+    const travelCredit = csr!.benefits.find((b) => b.id === 'csr_travel_credit');
+    expect(travelCredit).toBeDefined();
+    expect(travelCredit!.limit).toBe(300);
 
-    const theEdit = csr.benefits.find((b) => b.id === 'csr_the_edit');
-    assert.ok(theEdit);
-    assert.equal(theEdit.limit, 500);
-    assert.equal(theEdit.period, 'yearly');
+    const theEdit = csr!.benefits.find((b) => b.id === 'csr_the_edit');
+    expect(theEdit).toBeDefined();
+    expect(theEdit!.limit).toBe(500);
+    expect(theEdit!.period).toBe('yearly');
 
-    const selectHotels = csr.benefits.find((b) => b.id === 'csr_select_hotels');
-    assert.ok(selectHotels);
-    assert.equal(selectHotels.limit, 250);
+    const selectHotels = csr!.benefits.find((b) => b.id === 'csr_select_hotels');
+    expect(selectHotels).toBeDefined();
+    expect(selectHotels!.limit).toBe(250);
 
-    const dining = csr.benefits.find((b) => b.id === 'csr_dining_credit');
-    assert.ok(dining);
-    assert.equal(dining.limit, 150);
-    assert.equal(dining.period, 'semiannually');
+    const dining = csr!.benefits.find((b) => b.id === 'csr_dining_credit');
+    expect(dining).toBeDefined();
+    expect(dining!.limit).toBe(150);
+    expect(dining!.period).toBe('semiannually');
 
-    const stubhub = csr.benefits.find((b) => b.id === 'csr_stubhub');
-    assert.ok(stubhub);
-    assert.equal(stubhub.limit, 150);
-    assert.equal(stubhub.period, 'semiannually');
+    const stubhub = csr!.benefits.find((b) => b.id === 'csr_stubhub');
+    expect(stubhub).toBeDefined();
+    expect(stubhub!.limit).toBe(150);
+    expect(stubhub!.period).toBe('semiannually');
 
-    const lyft = csr.benefits.find((b) => b.id === 'csr_lyft');
-    assert.ok(lyft);
-    assert.equal(lyft.limit, 10);
-    assert.equal(lyft.period, 'monthly');
+    const lyft = csr!.benefits.find((b) => b.id === 'csr_lyft');
+    expect(lyft).toBeDefined();
+    expect(lyft!.limit).toBe(10);
+    expect(lyft!.period).toBe('monthly');
 
-    const foodCredit = csr.benefits.find((b) => b.id === 'csr_doordash_food');
-    assert.ok(foodCredit);
-    assert.equal(foodCredit.limit, 15);
-    assert.equal(foodCredit.period, 'monthly');
-    assert.ok(foodCredit.criteria.highLevelCategories?.includes('FOOD_AND_DRINK'));
+    const foodCredit = csr!.benefits.find((b) => b.id === 'csr_doordash_food');
+    expect(foodCredit).toBeDefined();
+    expect(foodCredit!.limit).toBe(15);
+    expect(foodCredit!.period).toBe('monthly');
+    expect(foodCredit!.criteria.highLevelCategories?.includes('FOOD_AND_DRINK')).toBe(true);
 
-    const groceryCredit = csr.benefits.find((b) => b.id === 'csr_doordash_grocery');
-    assert.ok(groceryCredit);
-    assert.equal(groceryCredit.limit, 20);
-    assert.equal(groceryCredit.period, 'monthly');
-    assert.equal(groceryCredit.rewardDescription, '$20 DoorDash Grocery Credit (2x$10)');
+    const groceryCredit = csr!.benefits.find((b) => b.id === 'csr_doordash_grocery');
+    expect(groceryCredit).toBeDefined();
+    expect(groceryCredit!.limit).toBe(20);
+    expect(groceryCredit!.period).toBe('monthly');
+    expect(groceryCredit!.rewardDescription).toBe('$20 DoorDash Grocery Credit (2x$10)');
 
-    const globalEntry = csr.benefits.find((b) => b.id === 'csr_global_entry');
-    assert.ok(globalEntry);
-    assert.equal(globalEntry.limit, 120);
+    const globalEntry = csr!.benefits.find((b) => b.id === 'csr_global_entry');
+    expect(globalEntry).toBeDefined();
+    expect(globalEntry!.limit).toBe(120);
   });
 
-  await t.test('chase_ultimate_rewards provides comprehensive Ultimate Rewards tracking', () => {
+  it('chase_ultimate_rewards provides comprehensive Ultimate Rewards tracking', () => {
     const ur = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_ultimate_rewards');
-    assert.ok(ur);
+    expect(ur).toBeDefined();
 
-    const travelCredit = ur.benefits.find((b) => b.id === 'ur_travel_credit');
-    assert.ok(travelCredit);
-    assert.equal(travelCredit.limit, 50);
+    const travelCredit = ur!.benefits.find((b) => b.id === 'ur_travel_credit');
+    expect(travelCredit).toBeDefined();
+    expect(travelCredit!.limit).toBe(50);
 
-    const doordash = ur.benefits.find((b) => b.id === 'ur_doordash');
-    assert.ok(doordash);
-    assert.equal(doordash.limit, 5);
+    const doordash = ur!.benefits.find((b) => b.id === 'ur_doordash');
+    expect(doordash).toBeDefined();
+    expect(doordash!.limit).toBe(5);
   });
 
-  await t.test('rideshare benefits match Waymo transactions for Explorer and Club', () => {
+  it('rideshare benefits match Waymo transactions for Explorer and Club', () => {
     const explorer = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_united_explorer');
     const club = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_united_club');
-    assert.ok(explorer);
-    assert.ok(club);
+    expect(explorer).toBeDefined();
+    expect(club).toBeDefined();
 
-    const explorerRideshare = explorer.benefits.find((b) => b.id === 'explorer_rideshare');
-    const clubRideshare = club.benefits.find((b) => b.id === 'club_rideshare');
-    assert.ok(explorerRideshare);
-    assert.ok(clubRideshare);
+    const explorerRideshare = explorer!.benefits.find((b) => b.id === 'explorer_rideshare');
+    const clubRideshare = club!.benefits.find((b) => b.id === 'club_rideshare');
+    expect(explorerRideshare).toBeDefined();
+    expect(clubRideshare).toBeDefined();
 
     const waymoTx = {
       name: 'WAYMO TRIP SAN FRANCISCO',
@@ -351,73 +350,64 @@ test('Benefits Config - Newer Creditor Data & Benefits Rules', async (t) => {
       categoryDetailed: 'TRAVEL_TAXI',
     };
 
-    assert.equal(transactionMatchesCriteria(waymoTx, explorerRideshare.criteria), true);
-    assert.equal(transactionMatchesCriteria(waymoTx, clubRideshare.criteria), true);
+    expect(transactionMatchesCriteria(waymoTx, explorerRideshare!.criteria)).toBe(true);
+    expect(transactionMatchesCriteria(waymoTx, clubRideshare!.criteria)).toBe(true);
   });
 
-  await t.test('Plaid Diamond test card matches local Docker test accounts and respects Vercel prod gating', () => {
+  it('Plaid Diamond test card matches local Docker test accounts and respects Vercel prod gating', () => {
     // 1. Matches when not in production Vercel
     const matched = matchCardConfig('Plaid Credit Card', 'Plaid Diamond 12.5% APR Interest Credit Card');
-    assert.ok(matched, 'Plaid Diamond test card matched in non-prod');
-    assert.equal(matched.id, 'plaid_diamond');
-    assert.equal(matched.name, 'Plaid Diamond Credit Card');
-    assert.equal(matched.benefits.length, 5);
+    expect(matched).toBeDefined();
+    expect(matched!.id).toBe('plaid_diamond');
+    expect(matched!.name).toBe('Plaid Diamond Credit Card');
+    expect(matched!.benefits.length).toBe(5);
 
     // 2. Benefits criteria matching
-    const fitness = matched.benefits.find((b) => b.id === 'plaid_diamond_fitness');
-    assert.ok(fitness);
-    assert.equal(
+    const fitness = matched!.benefits.find((b) => b.id === 'plaid_diamond_fitness');
+    expect(fitness).toBeDefined();
+    expect(
       transactionMatchesCriteria(
         { name: 'Touchstone Climbing', merchantName: 'Touchstone Climbing', category: 'PERSONAL_CARE' },
-        fitness.criteria
-      ),
-      true
-    );
+        fitness!.criteria
+      )
+    ).toBe(true);
 
-    const flight = matched.benefits.find((b) => b.id === 'plaid_diamond_flights');
-    assert.ok(flight);
-    assert.equal(
+    const flight = matched!.benefits.find((b) => b.id === 'plaid_diamond_flights');
+    expect(flight).toBeDefined();
+    expect(
       transactionMatchesCriteria(
         { name: 'United Airlines', merchantName: 'United Airlines', category: 'TRAVEL' },
-        flight.criteria
-      ),
-      true
-    );
+        flight!.criteria
+      )
+    ).toBe(true);
 
-    const dining = matched.benefits.find((b) => b.id === 'plaid_diamond_dining');
-    assert.ok(dining);
-    assert.equal(
+    const dining = matched!.benefits.find((b) => b.id === 'plaid_diamond_dining');
+    expect(dining).toBeDefined();
+    expect(
       transactionMatchesCriteria(
         { name: 'KFC', merchantName: 'KFC', category: 'FOOD_AND_DRINK' },
-        dining.criteria
-      ),
-      true
-    );
+        dining!.criteria
+      )
+    ).toBe(true);
 
-    const cycling = matched.benefits.find((b) => b.id === 'plaid_diamond_cycling');
-    assert.ok(cycling);
-    assert.equal(
+    const cycling = matched!.benefits.find((b) => b.id === 'plaid_diamond_cycling');
+    expect(cycling).toBeDefined();
+    expect(
       transactionMatchesCriteria(
         { name: 'Madison Bicycle Shop', merchantName: 'Madison Bicycle Center', category: 'TRANSPORTATION' },
-        cycling.criteria
-      ),
-      true
-    );
+        cycling!.criteria
+      )
+    ).toBe(true);
 
     // 3. Excluded when VERCEL_ENV is 'production'
     const origEnv = process.env.VERCEL_ENV;
     try {
       process.env.VERCEL_ENV = 'production';
       const prodMatched = matchCardConfig('Plaid Credit Card', 'Plaid Diamond 12.5% APR Interest Credit Card');
-      assert.equal(prodMatched, null, 'Test card must not match in production Vercel');
-      assert.equal(
-        PRIORITIZED_CARD_CONFIGS.some((c) => c.id === 'plaid_diamond'),
-        false,
-        'Test card must not be present in PRIORITIZED_CARD_CONFIGS in production Vercel'
-      );
+      expect(prodMatched).toBeNull();
+      expect(PRIORITIZED_CARD_CONFIGS.some((c) => c.id === 'plaid_diamond')).toBe(false);
     } finally {
       process.env.VERCEL_ENV = origEnv;
     }
   });
 });
-
