@@ -111,14 +111,16 @@ export class BenefitsService {
         );
 
         if (matches) {
-          totalSpent += tx.amount;
+          const isRebate = rule.type === "credit" && (rule.creditType === "rebate" || !rule.creditType);
+          const contribution = isRebate ? Math.abs(tx.amount) : tx.amount;
+          totalSpent += contribution;
           if (!maxDate || tx.date > maxDate) {
             maxDate = tx.date;
           }
         }
       }
 
-      totalSpent = Math.max(0, totalSpent);
+      totalSpent = Math.min(rule.limit, Math.max(0, totalSpent));
 
       const isCompleted = totalSpent >= rule.limit;
       const isExpired = now.getTime() > periodEnd.getTime();
@@ -333,11 +335,12 @@ export class BenefitsService {
           latestSyncDate = state.last_transaction_date_applied;
         }
 
-        // Round to whole dollars
+        // Round to whole dollars (cap realized spend at limit so it never exceeds limit)
         const limitRounded = Math.round(rule.limit);
-        const spentAmountRounded = Math.round(spentRaw);
+        const cappedSpentRaw = Math.min(rule.limit, Math.max(0, spentRaw));
+        const spentAmountRounded = Math.min(limitRounded, Math.round(cappedSpentRaw));
         const remainingAmountRounded = Math.max(0, limitRounded - spentAmountRounded);
-        const percentage = Math.min(100, Math.round((spentRaw / rule.limit) * 100));
+        const percentage = Math.min(100, Math.round((cappedSpentRaw / rule.limit) * 100));
 
         const isCompleted = spentRaw >= rule.limit;
         const isExpired = state?.status === "expired" || now.getTime() > window.periodEnd.getTime();
@@ -425,7 +428,7 @@ export class BenefitsService {
 
           evaluatedBenefits.push({
             rule,
-            spentAmount: spentRaw,
+            spentAmount: cappedSpentRaw,
             spentAmountRounded,
             limitRounded,
             remainingAmountRounded,
@@ -474,7 +477,9 @@ export class BenefitsService {
                 rule.criteria
               );
               if (matches) {
-                prevSpentRaw += tx.amount;
+                const isRebate = rule.type === "credit" && (rule.creditType === "rebate" || !rule.creditType);
+                const contribution = isRebate ? Math.abs(tx.amount) : tx.amount;
+                prevSpentRaw += contribution;
                 if (!prevLastTxDate || tx.date > prevLastTxDate) {
                   prevLastTxDate = tx.date;
                 }
@@ -490,12 +495,12 @@ export class BenefitsService {
             }
           }
 
-          const prevSpent = Math.max(0, prevSpentRaw);
+          const prevSpent = Math.min(rule.limit, Math.max(0, prevSpentRaw));
           const prevLimitRounded = Math.round(rule.limit);
-          const prevSpentRounded = Math.round(prevSpent);
+          const prevSpentRounded = Math.min(prevLimitRounded, Math.round(prevSpent));
           const prevRemainingRounded = Math.max(0, prevLimitRounded - prevSpentRounded);
           const prevPercentage = Math.min(100, Math.round((prevSpent / rule.limit) * 100));
-          const prevIsCompleted = prevSpent >= rule.limit;
+          const prevIsCompleted = prevSpentRaw >= rule.limit;
           const prevStatus: "completed" | "expired" = prevIsCompleted ? "completed" : "expired";
 
           previousBenefits.push({
@@ -521,11 +526,13 @@ export class BenefitsService {
         if (rule.period === "one_time") {
           const isAlreadyInPrevious = previousWindows.some((pw) => pw.periodLabel === "Welcome Offer");
           if (!isAlreadyInPrevious && spentRaw >= rule.limit) {
+            const cappedWelcomeSpent = Math.min(rule.limit, spentRaw);
+            const welcomeLimitRounded = Math.round(rule.limit);
             previousBenefits.push({
               rule,
-              spentAmount: spentRaw,
-              spentAmountRounded: Math.round(spentRaw),
-              limitRounded: Math.round(rule.limit),
+              spentAmount: cappedWelcomeSpent,
+              spentAmountRounded: Math.min(welcomeLimitRounded, Math.round(cappedWelcomeSpent)),
+              limitRounded: welcomeLimitRounded,
               remainingAmountRounded: 0,
               percentage: 100,
               status: "completed",

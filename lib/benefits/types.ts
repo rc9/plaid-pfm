@@ -2,6 +2,8 @@ export type BenefitPeriod = 'monthly' | 'quarterly' | 'semiannually' | 'yearly' 
 
 export type BenefitType = 'credit' | 'spend_threshold' | 'signup_bonus';
 
+export type CreditType = 'rebate' | 'purchase';
+
 export type BenefitTypeFilter = 'all' | 'credit' | 'spend_threshold' | 'signup_bonus' | 'previous';
 
 export type BenefitStatusFilter = 'all' | 'active' | 'completed' | 'expiring';
@@ -15,6 +17,10 @@ export interface BenefitCriteria {
   excludeDetailedCategories?: string[];
   /** Additional name/description keywords */
   descriptionKeywords?: string[];
+  /**
+   * If true, requires DoorDash context (merchant/name/description keywords) when category is not FOOD_AND_DRINK.
+   */
+  requireDoorDashContextWhenNonFood?: boolean;
 }
 
 export interface BenefitRule {
@@ -24,6 +30,12 @@ export interface BenefitRule {
   period: BenefitPeriod;
   limit: number;
   type: BenefitType;
+  /**
+   * For 'credit' benefit types: whether realized via rebate statement credits / cash back
+   * or direct qualifying purchases (e.g. DoorDash, Uber stipends).
+   * Defaults to 'rebate' for credits if unspecified.
+   */
+  creditType?: CreditType;
   /** Human-readable reward label (e.g., '80,000 Bonus Miles', '500 PQP Bonus', '$10 Dining Credit') */
   rewardDescription?: string;
   /** For 'one_time'/'signup_bonus': time limit in days from account opening date */

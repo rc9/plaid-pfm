@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { PlaidService, PlaidApiAdapter } from "./PlaidService";
+import { PlaidService, PlaidApiAdapter, resolveIngestedTransactionName } from "./PlaidService";
 import type { PlaidRepositoryPort } from "../ports/PlaidRepositoryPort";
 import { PlaidLink } from "@/lib/db/types";
 import { BenefitsService } from "@/domains/benefits/services/BenefitsService";
@@ -790,5 +790,44 @@ describe("PlaidService - configureCredentials", () => {
     expect(verified).toBe(true);
     expect(savedRuntime).toBe(true);
     expect(savedEnv).toBe(true);
+  });
+
+  describe("resolveIngestedTransactionName", () => {
+    it("preserves primary name when it already contains DoorDash", () => {
+      expect(resolveIngestedTransactionName({ name: "DoorDash*Walgreens" })).toBe("DoorDash*Walgreens");
+      expect(resolveIngestedTransactionName({ name: "DOORDASH MCDONALDS" })).toBe("DOORDASH MCDONALDS");
+    });
+
+    it("restores DoorDash context from original_description when name lacks it", () => {
+      const tx = {
+        name: "Walgreens",
+        merchant_name: "Walgreens",
+        original_description: "DOORDASH*WALGREENS 1234",
+      };
+      expect(resolveIngestedTransactionName(tx)).toBe("DOORDASH*WALGREENS 1234");
+    });
+
+    it("restores DoorDash context from counterparties when name and original_description lack it", () => {
+      const tx = {
+        name: "Walgreens",
+        merchant_name: "Walgreens",
+        original_description: "WALGREENS 1234",
+        counterparties: [
+          { name: "DoorDash", type: "marketplace" },
+          { name: "Walgreens", type: "merchant" },
+        ],
+      };
+      expect(resolveIngestedTransactionName(tx)).toBe("DoorDash*Walgreens");
+    });
+
+    it("leaves standard merchant transactions unchanged when no DoorDash context exists", () => {
+      const tx = {
+        name: "Walgreens Store #1024",
+        merchant_name: "Walgreens",
+        original_description: "WALGREENS #1024 SAN FRANCISCO",
+        counterparties: [{ name: "Walgreens", type: "merchant" }],
+      };
+      expect(resolveIngestedTransactionName(tx)).toBe("Walgreens Store #1024");
+    });
   });
 });

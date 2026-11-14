@@ -216,6 +216,32 @@ export function transactionMatchesCriteria(
     return false;
   }
 
+  // If requireDoorDashContextWhenNonFood is set, verify DoorDash context if the category is not food & drink
+  if (criteria.requireDoorDashContextWhenNonFood) {
+    const rawCat = (tx.category || tx.categoryDetailed || '').toUpperCase();
+    const highLevel = (tx.highLevelCategory || getCategoryMeta(tx.category || tx.categoryDetailed).highLevelCategory || '').toUpperCase();
+    const isFoodAndDrink =
+      rawCat.includes('FOOD_AND_DRINK') ||
+      rawCat.includes('FOOD AND DRINK') ||
+      highLevel.includes('FOOD') ||
+      highLevel.includes('DINING');
+
+    if (!isFoodAndDrink) {
+      const merchantLower = (tx.merchantName || '').toLowerCase();
+      const hasDoorDashContext =
+        lowerName.includes('doordash') ||
+        lowerName.includes('door dash') ||
+        lowerName.includes('caviar') ||
+        merchantLower.includes('doordash') ||
+        merchantLower.includes('door dash') ||
+        merchantLower.includes('caviar');
+
+      if (!hasDoorDashContext) {
+        return false;
+      }
+    }
+  }
+
   const hasMerchants = Boolean(criteria.merchants && criteria.merchants.length > 0);
   const hasCategories = Boolean(criteria.highLevelCategories && criteria.highLevelCategories.length > 0);
   const hasKeywords = Boolean(criteria.descriptionKeywords && criteria.descriptionKeywords.length > 0);

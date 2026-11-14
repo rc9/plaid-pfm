@@ -306,13 +306,16 @@ describe('Benefits Config - Newer Creditor Data & Benefits Rules', () => {
     expect(foodCredit).toBeDefined();
     expect(foodCredit!.limit).toBe(15);
     expect(foodCredit!.period).toBe('monthly');
+    expect(foodCredit!.creditType).toBe('purchase');
     expect(foodCredit!.criteria.highLevelCategories?.includes('FOOD_AND_DRINK')).toBe(true);
 
     const groceryCredit = csr!.benefits.find((b) => b.id === 'csr_doordash_grocery');
     expect(groceryCredit).toBeDefined();
     expect(groceryCredit!.limit).toBe(20);
     expect(groceryCredit!.period).toBe('monthly');
+    expect(groceryCredit!.creditType).toBe('purchase');
     expect(groceryCredit!.rewardDescription).toBe('$20 DoorDash Grocery Credit (2x$10)');
+    expect(groceryCredit!.criteria.requireDoorDashContextWhenNonFood).toBe(true);
 
     const globalEntry = csr!.benefits.find((b) => b.id === 'csr_global_entry');
     expect(globalEntry).toBeDefined();
@@ -330,6 +333,53 @@ describe('Benefits Config - Newer Creditor Data & Benefits Rules', () => {
     const doordash = ur!.benefits.find((b) => b.id === 'ur_doordash');
     expect(doordash).toBeDefined();
     expect(doordash!.limit).toBe(5);
+    expect(doordash!.creditType).toBe('purchase');
+  });
+
+  it('chase_sapphire_reserve DoorDash grocery requires DoorDash context when category is not food & drink', () => {
+    const csr = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'chase_sapphire_reserve');
+    const groceryCredit = csr!.benefits.find((b) => b.id === 'csr_doordash_grocery');
+    expect(groceryCredit).toBeDefined();
+
+    // 1. Walgreens via DoorDash with MEDICAL category -> matches
+    const doordashWalgreens = {
+      name: 'DoorDash*Walgreens',
+      merchantName: 'Walgreens',
+      category: 'MEDICAL',
+      categoryDetailed: 'MEDICAL_PHARMACIES_AND_SUPPLEMENTS',
+    };
+    expect(transactionMatchesCriteria(doordashWalgreens, groceryCredit!.criteria)).toBe(true);
+
+    // 2. Direct Walgreens in-store with MEDICAL category without DoorDash context -> does NOT match
+    const inStoreWalgreens = {
+      name: 'Walgreens Store #1234',
+      merchantName: 'Walgreens',
+      category: 'MEDICAL',
+      categoryDetailed: 'MEDICAL_PHARMACIES_AND_SUPPLEMENTS',
+    };
+    expect(transactionMatchesCriteria(inStoreWalgreens, groceryCredit!.criteria)).toBe(false);
+
+    // 3. DoorDash order with FOOD_AND_DRINK category -> matches
+    const doordashFood = {
+      name: 'DoorDash*Chipotle',
+      merchantName: 'Chipotle',
+      category: 'FOOD_AND_DRINK',
+    };
+    expect(transactionMatchesCriteria(doordashFood, groceryCredit!.criteria)).toBe(true);
+  });
+
+  it('amex uber stipends are classified as purchase credits', () => {
+    const gold = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'amex_gold');
+    const goldUber = gold!.benefits.find((b) => b.id === 'amex_gold_uber');
+    expect(goldUber).toBeDefined();
+    expect(goldUber!.limit).toBe(10);
+    expect(goldUber!.creditType).toBe('purchase');
+
+    const plat = PRIORITIZED_CARD_CONFIGS.find((c) => c.id === 'amex_platinum');
+    const platUber = plat!.benefits.find((b) => b.id === 'amex_plat_uber');
+    expect(platUber).toBeDefined();
+    expect(platUber!.limit).toBe(15);
+    expect(platUber!.creditType).toBe('purchase');
   });
 
   it('rideshare benefits match Waymo transactions for Explorer and Club', () => {

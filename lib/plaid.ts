@@ -364,7 +364,8 @@ export async function syncPlaidTransactions(
       cursor: nextCursor,
       count: 250,
       options: {
-        days_requested: 365
+        days_requested: 365,
+        include_original_description: true,
       }
     });
 
