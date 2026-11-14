@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { shouldReloadBenefitsForAccount } from "./evaluator";
+import { shouldReloadBenefitsForAccount, transactionMatchesCriteria } from "./evaluator";
+import { BenefitCriteria } from "./types";
 
 describe("Benefits Evaluator - shouldReloadBenefitsForAccount", () => {
   const referenceNow = new Date("2026-10-03T12:00:00.000Z");
@@ -135,5 +136,53 @@ describe("Benefits Evaluator - shouldReloadBenefitsForAccount", () => {
     };
 
     expect(shouldReloadBenefitsForAccount(benefitStates, latestTx, referenceNow)).toBe(true);
+  });
+});
+
+describe("Benefits Evaluator - transactionMatchesCriteria DoorDash Context", () => {
+  const groceryCriteria: BenefitCriteria = {
+    merchants: ["doordash", "door dash", "caviar"],
+    requireDoorDashContextWhenNonFood: true,
+  };
+
+  it("matches DoorDash pharmacy/grocery orders even when category is non-food (e.g. MEDICAL)", () => {
+    expect(
+      transactionMatchesCriteria(
+        {
+          name: "DoorDash*Walgreens",
+          merchantName: "Walgreens",
+          category: "MEDICAL",
+          categoryDetailed: "MEDICAL_PHARMACIES_AND_SUPPLEMENTS",
+        },
+        groceryCriteria
+      )
+    ).toBe(true);
+  });
+
+  it("rejects non-food purchases at same merchant when DoorDash context is missing", () => {
+    expect(
+      transactionMatchesCriteria(
+        {
+          name: "Walgreens Store #1024",
+          merchantName: "Walgreens",
+          category: "MEDICAL",
+          categoryDetailed: "MEDICAL_PHARMACIES_AND_SUPPLEMENTS",
+        },
+        groceryCriteria
+      )
+    ).toBe(false);
+  });
+
+  it("matches food & drink orders regardless of requireDoorDashContextWhenNonFood", () => {
+    expect(
+      transactionMatchesCriteria(
+        {
+          name: "DoorDash*Chipotle",
+          merchantName: "Chipotle",
+          category: "FOOD_AND_DRINK",
+        },
+        groceryCriteria
+      )
+    ).toBe(true);
   });
 });

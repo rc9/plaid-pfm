@@ -459,4 +459,145 @@ describe("BenefitsService - Service Layer Orchestration", () => {
     expect(savedWelcomeState).toBeDefined();
     expect((savedWelcomeState as unknown as UpsertAccountBenefitStateInput).status).toBe("expired");
   });
+
+  it("evaluates rebate credits from negative statement credits and positive rebates, capping at limit", async () => {
+    let savedBenefitState: UpsertAccountBenefitStateInput | null = null;
+
+    const mockCsrAccount: Account = {
+      id: "acc_csr",
+      user_id: "user_csr",
+      item_id: "link_csr",
+      name: "Chase Sapphire Reserve",
+      official_name: "Chase Sapphire Reserve",
+      mask: "9999",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 500,
+      available_balance: 9500,
+      limit_amount: 10000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    };
+
+    // Travel credit is limit $300.
+    // Tx 1: statement credit of -$200 (credit to account)
+    // Tx 2: statement credit of -$150 (credit to account)
+    // Sum = $350, capped at $300 limit!
+    const tx1: Transaction = {
+      id: "tx_rebate_1",
+      account_id: "acc_csr",
+      amount: -200, // statement credit
+      date: "2026-05-10",
+      authorized_date: null,
+      name: "TRAVEL CREDIT $300 ANNUAL",
+      merchant_name: null,
+      category: "TRAVEL",
+      category_detailed: null,
+      pending: false,
+      payment_channel: "other",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-05-10T12:00:00.000Z",
+      updated_at: "2026-05-10T12:00:00.000Z",
+    };
+
+    const tx2: Transaction = {
+      id: "tx_rebate_2",
+      account_id: "acc_csr",
+      amount: 150, // positive rebate deposit format
+      date: "2026-06-15",
+      authorized_date: null,
+      name: "AIRLINE REBATE REFUND",
+      merchant_name: null,
+      category: "TRAVEL",
+      category_detailed: null,
+      pending: false,
+      payment_channel: "other",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-06-15T12:00:00.000Z",
+      updated_at: "2026-06-15T12:00:00.000Z",
+    };
+
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockCsrAccount]),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([tx1, tx2]),
+      upsertAccountBenefitState: vi.fn().mockImplementation(async (input) => {
+        if (input.benefit_id === "csr_travel_credit") {
+          savedBenefitState = input;
+        }
+        return {
+          id: "state_csr",
+          ...input,
+          updated_at: new Date().toISOString(),
+        } as any;
+      }),
+    });
+
+    const service = new BenefitsService(mockRepo);
+    await service.evaluateAccountBenefits({
+      id: "acc_csr",
+      name: "Chase Sapphire Reserve",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    }, referenceNow);
+
+    expect(savedBenefitState).toBeDefined();
+    // Realized amount capped at $300 limit (never states > limit like $350/$300)
+    expect((savedBenefitState as unknown as UpsertAccountBenefitStateInput).spent_amount).toBe(300);
+    expect((savedBenefitState as unknown as UpsertAccountBenefitStateInput).status).toBe("completed");
+  });
+
+  it("never states more than the max credit limit in getEvaluatedBenefitsDashboard (no $21/$10)", async () => {
+    const mockCsrAccount: Account = {
+      id: "acc_csr",
+      user_id: "user_csr",
+      item_id: "link_csr",
+      name: "Chase Sapphire Reserve",
+      official_name: "Chase Sapphire Reserve",
+      mask: "9999",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 500,
+      available_balance: 9500,
+      limit_amount: 10000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    };
+
+    // Stored state has spent_amount 21 for a $10 limit perk (or $15 food perk)
+    const mockStates: AccountBenefitStateRecord[] = [
+      {
+        id: "state_lyft",
+        account_id: "acc_csr",
+        benefit_id: "csr_lyft", // limit 10
+        period_start: "2026-10-01T00:00:00.000Z",
+        period_end: "2026-10-31T23:59:59.999Z",
+        spent_amount: 21, // Over limit
+        last_transaction_date_applied: "2026-10-02",
+        updated_at: "2026-10-02T12:00:00.000Z",
+      },
+    ];
+
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockCsrAccount]),
+      getAccountBenefitStatesByUser: vi.fn().mockResolvedValue(mockStates),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([]),
+    });
+
+    const service = new BenefitsService(mockRepo);
+    const dashboard = await service.getEvaluatedBenefitsDashboard("user_csr", referenceNow);
+
+    const lyftBenefit = dashboard.cards[0].benefits.find((b) => b.rule.id === "csr_lyft");
+    expect(lyftBenefit).toBeDefined();
+    // Cap at limit so no $21 / $10
+    expect(lyftBenefit!.spentAmount).toBe(10);
+    expect(lyftBenefit!.spentAmountRounded).toBe(10);
+    expect(lyftBenefit!.limitRounded).toBe(10);
+    expect(lyftBenefit!.remainingAmountRounded).toBe(0);
+    expect(lyftBenefit!.percentage).toBe(100);
+  });
 });

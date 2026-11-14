@@ -47,20 +47,20 @@ export const PRODUCTION_CARD_CONFIGS: CardConfig[] = [
           highLevelCategories: ['FOOD_AND_DRINK'],
         },
       },
-      // {
-      //   id: 'amex_gold_uber',
-      // // auto deposited so don't need to measure
-      //   name: '$10 Monthly Uber Cash',
-      //   description: 'Get $10 in Uber Cash each month for Uber Rides or Uber Eats orders in the U.S.',
-      //   period: 'monthly',
-      //   limit: 10,
-      //   type: 'credit',
-      //   rewardDescription: '$10 Uber Cash',
-      //   criteria: {
-      //     merchants: ['uber', 'uber eats', 'ubr*'],
-      //     highLevelCategories: ['TRAVEL', 'FOOD_AND_DRINK'],
-      //   },
-      // },
+      {
+        id: 'amex_gold_uber',
+        name: '$10 Monthly Uber Cash',
+        description: 'Get $10 in Uber Cash each month for Uber Rides or Uber Eats orders in the U.S.',
+        period: 'monthly',
+        limit: 10,
+        type: 'credit',
+        creditType: 'purchase',
+        rewardDescription: '$10 Uber Cash',
+        criteria: {
+          merchants: ['uber', 'uber eats', 'ubr*'],
+          highLevelCategories: ['TRAVEL', 'FOOD_AND_DRINK'],
+        },
+      },
       {
         id: 'amex_gold_resy',
         name: '$50 Semiannual Resy Credit',
@@ -143,21 +143,21 @@ export const PRODUCTION_CARD_CONFIGS: CardConfig[] = [
           highLevelCategories: ['TRAVEL'],
         },
       },
-      // {
-      //   id: 'amex_plat_uber',
-      //   // auto deposited so don't need to measure
-      //   name: '$15 Monthly Uber Cash',
-      //   description:
-      //     'Enjoy $15 in Uber Cash each month ($35 in December, $200 total per year) for U.S. rides and eats.',
-      //   period: 'monthly',
-      //   limit: 15,
-      //   type: 'credit',
-      //   rewardDescription: '$15 Uber Cash',
-      //   criteria: {
-      //     merchants: ['uber', 'uber eats', 'ubr*'],
-      //     highLevelCategories: ['TRAVEL', 'FOOD_AND_DRINK'],
-      //   },
-      // },
+      {
+        id: 'amex_plat_uber',
+        name: '$15 Monthly Uber Cash',
+        description:
+          'Enjoy $15 in Uber Cash each month ($35 in December, $200 total per year) for U.S. rides and eats.',
+        period: 'monthly',
+        limit: 15,
+        type: 'credit',
+        creditType: 'purchase',
+        rewardDescription: '$15 Uber Cash',
+        criteria: {
+          merchants: ['uber', 'uber eats', 'ubr*'],
+          highLevelCategories: ['TRAVEL', 'FOOD_AND_DRINK'],
+        },
+      },
       {
         id: 'amex_plat_digital_entertainment',
         name: '$25 Monthly Digital Entertainment Credit',
@@ -377,6 +377,7 @@ export const PRODUCTION_CARD_CONFIGS: CardConfig[] = [
         period: 'monthly',
         limit: 15,
         type: 'credit',
+        creditType: 'purchase',
         rewardDescription: '$15 DoorDash Food Credit',
         criteria: {
           merchants: ['doordash', 'door dash', 'caviar'],
@@ -391,9 +392,11 @@ export const PRODUCTION_CARD_CONFIGS: CardConfig[] = [
         period: 'monthly',
         limit: 20,
         type: 'credit',
+        creditType: 'purchase',
         rewardDescription: '$20 DoorDash Grocery Credit (2x$10)',
         criteria: {
           merchants: ['doordash', 'door dash', 'caviar'],
+          requireDoorDashContextWhenNonFood: true,
         },
       },
       {
@@ -979,6 +982,7 @@ export const PRODUCTION_CARD_CONFIGS: CardConfig[] = [
         period: 'monthly',
         limit: 5,
         type: 'credit',
+        creditType: 'purchase',
         rewardDescription: '$5 DoorDash Perks',
         criteria: {
           merchants: ['doordash', 'door dash', 'caviar'],

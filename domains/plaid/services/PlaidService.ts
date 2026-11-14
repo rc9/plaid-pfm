@@ -51,6 +51,40 @@ export interface ExchangeAndLinkParams {
   credentials: PlaidCredentials;
 }
 
+/**
+ * Resolves transaction name preserving facilitator/marketplace context (e.g. DoorDash).
+ * If Plaid or an ingestion step sanitized the primary name or merchant_name to a store like "Walgreens"
+ * but counterparties or original_description indicate DoorDash facilitator context, preserve DoorDash.
+ */
+export function resolveIngestedTransactionName(tx: any): string {
+  const primaryName = tx.name || "";
+  const nameLower = primaryName.toLowerCase();
+  if (nameLower.includes("doordash") || nameLower.includes("door dash")) {
+    return primaryName;
+  }
+
+  // Check original_description from bank
+  const origDesc = typeof tx.original_description === "string" ? tx.original_description : "";
+  const origLower = origDesc.toLowerCase();
+  const hasDoorDashInOrig = origLower.includes("doordash") || origLower.includes("door dash");
+
+  // Check counterparties (e.g. marketplace or facilitator)
+  const counterparties: any[] = Array.isArray(tx.counterparties) ? tx.counterparties : [];
+  const hasDoorDashCounterparty = counterparties.some((c) => {
+    const cName = (c?.name || "").toLowerCase();
+    return cName.includes("doordash") || cName.includes("door dash");
+  });
+
+  if (hasDoorDashInOrig || hasDoorDashCounterparty) {
+    if (origDesc && (origLower.includes("doordash") || origLower.includes("door dash"))) {
+      return origDesc;
+    }
+    return primaryName ? `DoorDash*${primaryName}` : "DoorDash";
+  }
+
+  return primaryName;
+}
+
 export interface ExchangeAndLinkResult {
   success: boolean;
   linkId: string;
@@ -298,7 +332,7 @@ export class PlaidService {
             amount: tx.amount,
             date: tx.date,
             authorized_date: tx.authorized_date || null,
-            name: tx.name,
+            name: resolveIngestedTransactionName(tx),
             merchant_name: tx.merchant_name || null,
             category: tx.personal_finance_category?.primary || tx.category?.[0] || "General",
             category_detailed: tx.personal_finance_category?.detailed || tx.category?.join(", ") || null,
@@ -496,7 +530,7 @@ export class PlaidService {
         amount: tx.amount,
         date: tx.date,
         authorized_date: tx.authorized_date || null,
-        name: tx.name,
+        name: resolveIngestedTransactionName(tx),
         merchant_name: tx.merchant_name || null,
         category: tx.personal_finance_category?.primary || tx.category?.[0] || "General",
         category_detailed: tx.personal_finance_category?.detailed || tx.category?.join(", ") || null,
