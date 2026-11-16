@@ -1744,6 +1744,9 @@ describe("BillsService - Automatic payment guessing in getBillsCalendar", () => 
 
 describe("BillsService - writeThroughBillStatus validates complete screen shape and updates cache", () => {
   it("updates bill payment status, links transactions, and recomputes summary metrics in cached calendar", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-10T12:00:00Z"));
+    try {
     screenCache.clear();
 
     const mockPayTx: Transaction = {
@@ -1913,6 +1916,9 @@ describe("BillsService - writeThroughBillStatus validates complete screen shape 
     assert.equal(unpaidReloaded.summary.paidCount, 0);
     assert.equal(unpaidReloaded.summary.totalPaidThisMonth, 0);
     assert.equal(unpaidReloaded.summary.upcomingCount, 2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("updates derived bill id when persisted record is returned", () => {
