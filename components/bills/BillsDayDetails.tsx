@@ -67,12 +67,10 @@ export function BillsDayDetails({
                               Manual date
                             </span>
                           )}
-                          {!bill.isPaid && (
+                          {!bill.isPaid && bill.status !== "overdue" && (
                             <>
                               <span>•</span>
-                              <span className={bill.status === "overdue" ? "text-rose-400 font-medium" : "text-amber-300/80"}>
-                                {bill.status === "overdue" ? "Past due" : `Late on ${bill.dueDate}`}
-                              </span>
+                              <span className="text-amber-300/80">Late on {bill.dueDate}</span>
                             </>
                           )}
                           <span>•</span>
