@@ -594,18 +594,10 @@ export class BillsService {
         const key = `${acc.id}_${effectiveDueDate}`;
 
         if (!mergedBillsMap.has(key)) {
-          let statementAmount: number;
-          if (acc.type === "loan") {
-            statementAmount = deriveLoanMonthlyAmount(acc, allUserBills);
-          } else {
-            // Revolving credit:
-            // If live liability available for target month, use its balance if present
-            if (acc.next_payment_due_date && acc.next_payment_due_date.startsWith(targetMonth)) {
-              statementAmount = acc.current_balance;
-            } else {
-              statementAmount = acc.current_balance;
-            }
-          }
+          const statementAmount =
+            acc.type === "loan"
+              ? deriveLoanMonthlyAmount(acc, allUserBills)
+              : acc.current_balance;
           const minDue = deriveMinimumPayment(acc.type, statementAmount);
 
           if (dueInfo.source === "previous_override") {
