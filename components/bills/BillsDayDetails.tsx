@@ -67,12 +67,6 @@ export function BillsDayDetails({
                               Manual date
                             </span>
                           )}
-                          {!bill.isPaid && bill.status !== "overdue" && (
-                            <>
-                              <span>•</span>
-                              <span className="text-amber-300/80">Late on {bill.dueDate}</span>
-                            </>
-                          )}
                           <span>•</span>
                           <span>Category: {bill.category || (isLoan ? "Loans & Mortgages" : "Credit Cards")}</span>
                           {bill.account?.mask && <span>•••• {bill.account.mask}</span>}
