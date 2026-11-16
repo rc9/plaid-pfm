@@ -1196,15 +1196,24 @@ describe("BillsService - Payment Guessing Heuristics (guessBillPayment)", () => 
     assert.equal(result.isGuessedPaid, false);
   });
 
-  it("does not mark bill paid when statementAmount is zero without a payment transaction", () => {
+  it("automatically marks bill paid when statementAmount is zero or less", () => {
     const zeroBill: Bill = {
       ...sampleBill,
       statementAmount: 0,
     };
-    const result = guessBillPayment(zeroBill, creditAccount, []);
-    assert.ok(result);
-    assert.equal(result.isPaid, false);
-    assert.equal(result.isGuessedPaid, false);
+    const resultZero = guessBillPayment(zeroBill, creditAccount, []);
+    assert.ok(resultZero);
+    assert.equal(resultZero.isPaid, true);
+    assert.equal(resultZero.isGuessedPaid, true);
+
+    const negativeBill: Bill = {
+      ...sampleBill,
+      statementAmount: -25.5,
+    };
+    const resultNeg = guessBillPayment(negativeBill, creditAccount, []);
+    assert.ok(resultNeg);
+    assert.equal(resultNeg.isPaid, true);
+    assert.equal(resultNeg.isGuessedPaid, true);
   });
 
   it("rejects merchant refunds on credit card (e.g. Amazon refund)", () => {
@@ -1738,6 +1747,30 @@ describe("BillsService - Automatic payment guessing in getBillsCalendar", () => 
     assert.equal(late?.isPaid, false);
     assert.deepEqual(late?.paidTransactionIds, []);
 
+    assert.equal(calendar.summary.paidCount, 1);
+  });
+
+  it("automatically marks bill as paid in getBillsCalendar when statementAmount is zero or less", async () => {
+    const zeroBalanceCreditAccount: Account = {
+      ...creditAccount,
+      id: "acc_zero_bal",
+      current_balance: 0,
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [zeroBalanceCreditAccount],
+      getBills: async () => [],
+      getTransactionsForAccount: async () => [],
+    });
+
+    const service = new BillsService(mockDb);
+    const calendar = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-25T00:00:00Z"));
+
+    assert.equal(calendar.bills.length, 1);
+    const bill = calendar.bills[0];
+    assert.equal(bill.isPaid, true);
+    assert.equal(bill.status, "paid");
+    assert.equal(bill.isGuessedPaid, true);
     assert.equal(calendar.summary.paidCount, 1);
   });
 });
