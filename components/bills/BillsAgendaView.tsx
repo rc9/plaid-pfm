@@ -3,7 +3,7 @@
 import React from "react";
 import { Check, CreditCard, AlertCircle, Sparkles } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
-import { EnrichedBillItem, getBillPastDueDate, isLoanBill } from "@/services/bills.service";
+import { EnrichedBillItem, isLoanBill } from "@/services/bills.service";
 import { BillStatusBadge } from "./BillStatusBadge";
 
 interface BillsAgendaViewProps {
@@ -84,7 +84,7 @@ export function BillsAgendaView({
                       const isLoan = isLoanBill(bill, bill.account);
                       return (
                         <div className="text-xs text-slate-400 mt-0.5 flex items-center gap-2 flex-wrap">
-                          <span>{isLoan ? "Due" : "Statement"}: {bill.dueDate}</span>
+                          <span>Due: {bill.dueDate}</span>
                           {bill.isDueDateOverridden && (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-500/15 border border-purple-500/30 text-purple-300">
                               Manual date
@@ -93,13 +93,9 @@ export function BillsAgendaView({
                           {!bill.isPaid && (
                             <>
                               <span>•</span>
-                              {isLoan ? (
-                                <span className={bill.status === "overdue" ? "text-rose-400 font-medium" : "text-amber-300/80"}>
-                                  {bill.status === "overdue" ? "Past due" : `Due on ${bill.dueDate}`}
-                                </span>
-                              ) : (
-                                <span className="text-amber-300/80">Late on {getBillPastDueDate(bill.dueDate)}</span>
-                              )}
+                              <span className={bill.status === "overdue" ? "text-rose-400 font-medium" : "text-amber-300/80"}>
+                                {bill.status === "overdue" ? "Past due" : `Late on ${bill.dueDate}`}
+                              </span>
                             </>
                           )}
                           <span>•</span>
