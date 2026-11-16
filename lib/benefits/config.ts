@@ -1219,23 +1219,46 @@ export function normalizeCardName(str?: string | null): string {
 }
 
 /**
- * Returns a Map of prioritized card configs keyed by card name and matchName variations.
+ * Fast lookup map from exact or normalized card/match name to CardConfig.
+ * Caches separately for production and non-production environments to respect dynamic VERCEL_ENV checks.
  */
-export function getCardConfigMap(): Map<string, CardConfig> {
+let cachedProdCardConfigMap: Map<string, CardConfig> | null = null;
+let cachedNonProdCardConfigMap: Map<string, CardConfig> | null = null;
+
+function buildCardConfigMap(): Map<string, CardConfig> {
   const map = new Map<string, CardConfig>();
   for (const card of getCardConfigs()) {
     map.set(card.name, card);
+    map.set(card.name.toLowerCase(), card);
+    map.set(normalizeCardName(card.name), card);
     map.set(card.id, card);
     if (card.shortName) {
       map.set(card.shortName, card);
+      map.set(card.shortName.toLowerCase(), card);
+      map.set(normalizeCardName(card.shortName), card);
     }
     for (const matchName of card.matchNames) {
-      if (!map.has(matchName)) {
-        map.set(matchName, card);
-      }
+      map.set(matchName, card);
+      map.set(matchName.toLowerCase(), card);
+      map.set(normalizeCardName(matchName), card);
     }
   }
   return map;
+}
+
+export function getCardConfigMap(): Map<string, CardConfig> {
+  const isNotProd = isNotProdVercel();
+  if (isNotProd) {
+    if (!cachedNonProdCardConfigMap) {
+      cachedNonProdCardConfigMap = buildCardConfigMap();
+    }
+    return cachedNonProdCardConfigMap;
+  }
+
+  if (!cachedProdCardConfigMap) {
+    cachedProdCardConfigMap = buildCardConfigMap();
+  }
+  return cachedProdCardConfigMap;
 }
 
 /**
@@ -1273,6 +1296,16 @@ export function matchCardConfig(name: string, officialName?: string | null): Car
 
   const targets = Array.from(targetSet);
 
+  // 1. Fast O(1) exact map lookup across candidate target variations
+  const configMap = getCardConfigMap();
+  for (const target of targets) {
+    const directMatch = configMap.get(target);
+    if (directMatch) {
+      return directMatch;
+    }
+  }
+
+  // 2. Substring matching fallback across prioritized card configs
   for (const card of getCardConfigs()) {
     for (const matchName of card.matchNames) {
       const lowerMatch = matchName.toLowerCase().trim();
