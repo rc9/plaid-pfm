@@ -2213,4 +2213,123 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
     const amount = deriveCreditCardBillAmount(ccAccount, "2026-11-22", "2026-10-22", transactions);
     expect(amount).toBe(165.75); // 120.50 + 45.25
   });
+
+  it("updates credit card statement amount dynamically in getBillsCalendar when non-payment transactions exist", async () => {
+    const ccAccount: Account = {
+      ...mockCreditAccount,
+      id: "acc_cc_cycle_test",
+      name: "Sapphire Card",
+      current_balance: 500,
+      next_payment_due_date: null, // No live liability -> requires transaction calculation
+    };
+
+    const previousOctBill: Bill = {
+      id: "bill_oct_prev",
+      userId: "user_123",
+      accountId: "acc_cc_cycle_test",
+      name: "Sapphire Card",
+      statementAmount: 300,
+      minimumAmountDue: 25,
+      dueDate: "2026-10-18",
+      dueDateOverride: null,
+      isPaid: true,
+      paidDate: "2026-10-18",
+      isPaidOverridden: false,
+      isDueDateOverridden: false,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      notes: null,
+      category: "Credit Cards",
+      createdAt: "2026-10-01",
+      updatedAt: "2026-10-01",
+    };
+
+    const cyclePurchaseTx: Transaction = {
+      id: "tx_cycle_grocery",
+      account_id: "acc_cc_cycle_test",
+      amount: 142.85,
+      date: "2026-11-04",
+      authorized_date: null,
+      name: "Trader Joe's",
+      merchant_name: "Trader Joe's",
+      category: "Food and Drink",
+      category_detailed: "Food and Drink, Groceries",
+      pending: false,
+      payment_channel: "in store",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-11-04",
+      updated_at: "2026-11-04",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [ccAccount],
+      getBills: async () => [previousOctBill],
+      getTransactionsForAccount: async (accId) => {
+        if (accId === "acc_cc_cycle_test") return [cyclePurchaseTx];
+        return [];
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const calendar = await service.getBillsCalendar("user_123", "2026-11", new Date("2026-11-10T12:00:00Z"));
+
+    expect(calendar.bills.length).toBe(1);
+    const novBill = calendar.bills[0];
+    expect(novBill.dueDate.startsWith("2026-11")).toBe(true);
+    // Calculated dynamically from cycle purchases instead of static current_balance (500)
+    expect(novBill.statementAmount).toBe(142.85);
+    expect(novBill.minimumAmountDue).toBe(25); // Math.max(25, 142.85 * 0.02)
+  });
+
+  it("calculates correct summary counts and amounts across multiple bill statuses", async () => {
+    const loanAccount: Account = {
+      ...mockLoanAccount,
+      id: "acc_loan_summary",
+      name: "Auto Loan",
+      official_name: "Tesla Auto Loan",
+      current_balance: 15000,
+      next_payment_due_date: null,
+    };
+
+    const prevLoanBill: Bill = {
+      id: "prev_loan",
+      userId: "user_123",
+      accountId: "acc_loan_summary",
+      name: "Auto Loan",
+      statementAmount: 350,
+      minimumAmountDue: 350,
+      dueDate: "2026-10-12",
+      dueDateOverride: null,
+      isPaid: true,
+      paidDate: "2026-10-12",
+      isPaidOverridden: false,
+      isDueDateOverridden: false,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      notes: null,
+      category: "Loans & Mortgages",
+      createdAt: "2026-10-01",
+      updatedAt: "2026-10-01",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [loanAccount],
+      getBills: async () => [prevLoanBill],
+      getTransactionsForAccount: async () => [],
+    });
+
+    const service = new BillsService(mockDb);
+    // Auto Loan resolves due date to 12th. When today is Nov 10th:
+    // Days remaining = 12 - 10 = 2 -> status = "due_soon"
+    const calendar = await service.getBillsCalendar("user_123", "2026-11", new Date("2026-11-10T12:00:00Z"));
+
+    expect(calendar.bills.length).toBe(1);
+    const bill = calendar.bills[0];
+    expect(bill.statementAmount).toBe(350);
+    expect(bill.status).toBe("due_soon");
+    expect(calendar.summary.totalStatementDue).toBe(350);
+    expect(calendar.summary.dueSoonCount).toBe(1);
+    expect(calendar.summary.nextBillDue?.id).toBe(bill.id);
+  });
 });
