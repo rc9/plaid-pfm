@@ -189,11 +189,22 @@ export class BenefitsService {
 
     const accountsToReload: Array<{ id: string; name: string }> = [];
 
+    // Pre-fetch all benefit states for the user's accounts to avoid N+1 queries
+    const allUserBenefitStates = await this.repository.getAccountBenefitStatesByUser(userId);
+    const statesByAccount = new Map<string, AccountBenefitStateRecord[]>();
+    for (const state of allUserBenefitStates) {
+      const list = statesByAccount.get(state.account_id) || [];
+      list.push(state);
+      statesByAccount.set(state.account_id, list);
+    }
+
     for (const acc of creditAccounts) {
       const cardConfig = matchCardConfig(acc.name, acc.official_name);
       if (!cardConfig) continue;
 
-      const states = await this.repository.getAccountBenefitStates(acc.id);
+      const states = statesByAccount.has(acc.id)
+        ? statesByAccount.get(acc.id)!
+        : await this.repository.getAccountBenefitStates(acc.id);
       const latestTx = await this.repository.getLatestTransactionForAccount(acc.id);
 
       const benefitStateTimestamps: BenefitStateTimestamp[] = states.map((s) => ({

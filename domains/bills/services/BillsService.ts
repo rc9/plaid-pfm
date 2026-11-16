@@ -3,7 +3,7 @@ import type {
   UpsertBillInput,
   BillNotificationSettings,
   UpsertBillNotificationSettingsInput,
-} from "../models/Bill";
+} from "@/lib/db";
 import type { Account } from "@/domains/accounts/models/Account";
 import type { Transaction } from "@/domains/transactions/models/Transaction";
 import type { BillRepositoryPort } from "../ports/BillRepositoryPort";
