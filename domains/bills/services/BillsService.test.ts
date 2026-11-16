@@ -12,7 +12,7 @@ import {
   isLoanBill,
   ValidationError,
   NotFoundError,
-} from "./BillsService";
+} from "@/domains";
 import {
   Account,
   Bill,
@@ -1995,4 +1995,3 @@ describe("BillsService - writeThroughBillStatus validates complete screen shape 
     assert.equal(reloaded.summary.totalPaidThisMonth, 500);
   });
 });
-
