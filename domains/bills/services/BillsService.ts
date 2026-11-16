@@ -348,6 +348,16 @@ export function guessBillPayment(
     };
   }
 
+  // If statement balance is 0 or less, automatically mark as paid
+  if (bill.statementAmount <= 0) {
+    return {
+      isPaid: true,
+      paidDate: bill.paidDate || bill.dueDate,
+      isGuessedPaid: true,
+      paidTransactionIds: [],
+    };
+  }
+
   // Only check transactions when an account is linked to the bill
   if (!bill.accountId || !transactions || transactions.length === 0) {
     return {
@@ -611,9 +621,9 @@ export class BillsService {
       let effectivePaidTxIds: string[] = effectiveBill.paidTransactionIds || [];
       let paidTransactions: Transaction[] = [];
 
-      // Guess paid status from transactions if unpaid and not overridden
-      if (!effectiveBill.isPaid && !effectiveBill.isPaidOverridden && effectiveBill.accountId) {
-        const txs = accountTransactionsMap.get(effectiveBill.accountId) || [];
+      // Guess paid status from transactions or zero balance if unpaid and not overridden
+      if (!effectiveBill.isPaid && !effectiveBill.isPaidOverridden) {
+        const txs = effectiveBill.accountId ? (accountTransactionsMap.get(effectiveBill.accountId) || []) : [];
         const guess = guessBillPayment(effectiveBill, acc || null, txs, usedPaymentTxIds);
         if (guess && guess.isPaid) {
           effectiveBill.isPaid = true;
