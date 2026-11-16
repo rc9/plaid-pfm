@@ -1219,6 +1219,26 @@ export function normalizeCardName(str?: string | null): string {
 }
 
 /**
+ * Returns a Map of prioritized card configs keyed by card name and matchName variations.
+ */
+export function getCardConfigMap(): Map<string, CardConfig> {
+  const map = new Map<string, CardConfig>();
+  for (const card of getCardConfigs()) {
+    map.set(card.name, card);
+    map.set(card.id, card);
+    if (card.shortName) {
+      map.set(card.shortName, card);
+    }
+    for (const matchName of card.matchNames) {
+      if (!map.has(matchName)) {
+        map.set(matchName, card);
+      }
+    }
+  }
+  return map;
+}
+
+/**
  * Finds a matching card configuration given account name or official name.
  * Evaluates against both raw and normalized variations, including and excluding "SM".
  */
