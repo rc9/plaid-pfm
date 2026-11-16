@@ -69,18 +69,19 @@ export function BillsNotificationModal({
 
         <div className="space-y-4 pt-2 border-t border-white/10">
           {/* Enable toggle */}
-          <div className="flex items-center justify-between p-3 rounded-2xl bg-white/[0.03] border border-white/10">
+          <label className="flex items-center justify-between p-3 rounded-2xl bg-white/[0.03] border border-white/10 cursor-pointer">
             <div>
               <div className="text-sm font-semibold text-white">Enable Bill Push Notifications</div>
               <div className="text-xs text-slate-400">Send alerts before statement due dates</div>
             </div>
             <input
               type="checkbox"
+              {...({ switch: "" } as any)}
               checked={enabled}
               onChange={(e) => onChangeEnabled(e.target.checked)}
               className="w-5 h-5 rounded accent-cyan-400 cursor-pointer"
             />
-          </div>
+          </label>
 
           {/* Lead days selector */}
           <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2">
@@ -106,18 +107,19 @@ export function BillsNotificationModal({
           </div>
 
           {/* Notify on due date checkbox */}
-          <div className="flex items-center justify-between p-3 rounded-2xl bg-white/[0.03] border border-white/10">
+          <label className="flex items-center justify-between p-3 rounded-2xl bg-white/[0.03] border border-white/10 cursor-pointer">
             <div>
               <div className="text-sm font-semibold text-white">Also Alert on Due Date</div>
               <div className="text-xs text-slate-400">Receive a final alert the morning the bill is due</div>
             </div>
             <input
               type="checkbox"
+              {...({ switch: "" } as any)}
               checked={notifyOnDueDate}
               onChange={(e) => onChangeNotifyOnDueDate(e.target.checked)}
               className="w-5 h-5 rounded accent-cyan-400 cursor-pointer"
             />
-          </div>
+          </label>
 
           {/* Browser permission info & test push */}
           <div className="p-3 rounded-2xl bg-white/[0.02] border border-white/10 space-y-2">

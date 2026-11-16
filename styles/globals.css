@@ -43,39 +43,54 @@ body {
 
 /* Scrollbars: Hidden by default, only visible during active scrolling */
 * {
+  --scrollbar-thumb: transparent;
+  --scrollbar-track: transparent;
   scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-}
-
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 9999px;
-  transition: background-color 0.25s ease;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
 /* Only show scroll bars when actively scrolling */
 html.is-scrolling *,
 html.is-scrolling,
 .is-scrolling {
-  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.25);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
-html.is-scrolling ::-webkit-scrollbar-thumb,
-.is-scrolling::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.25);
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 9999px;
+    transition: background-color 0.25s ease;
+  }
+
+  html.is-scrolling ::-webkit-scrollbar-thumb,
+  .is-scrolling::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.25);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.45) !important;
+  }
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.45) !important;
+/* Modal and dialog scroll containment (Modern Web Guidance: prevent-page-scroll-under-modal-dialog) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 /* Containers with no-scrollbar or scrollbar-none are always hidden */

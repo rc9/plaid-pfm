@@ -146,11 +146,37 @@ export function SlidingToggle<T extends string = string>({
       ? "flex-1 min-w-0 sm:flex-initial"
       : "";
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (disabled || options.length <= 1) return;
+    let nextIndex = -1;
+
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+      e.preventDefault();
+      nextIndex = activeIndex < options.length - 1 ? activeIndex + 1 : 0;
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      e.preventDefault();
+      nextIndex = activeIndex > 0 ? activeIndex - 1 : options.length - 1;
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      nextIndex = 0;
+    } else if (e.key === "End") {
+      e.preventDefault();
+      nextIndex = options.length - 1;
+    }
+
+    if (nextIndex >= 0 && nextIndex !== activeIndex) {
+      const nextOption = options[nextIndex];
+      onChange(nextOption.id);
+      buttonRefs.current.get(nextOption.id)?.focus();
+    }
+  };
+
   return (
     <div
       ref={containerRef}
       role="tablist"
       aria-label={ariaLabel}
+      onKeyDown={handleKeyDown}
       className={`relative items-center p-1 bg-[#15182b]/90 border border-white/10 shadow-inner backdrop-blur-md select-none ${shapeRadius} ${widthClasses} ${className}`}
     >
       {/* Sliding Active Pill */}
@@ -183,6 +209,7 @@ export function SlidingToggle<T extends string = string>({
             }}
             role="tab"
             aria-selected={isActive}
+            tabIndex={isActive ? 0 : -1}
             disabled={disabled}
             onClick={() => {
               if (option.id !== value) {
