@@ -675,7 +675,7 @@ export class BillsService {
     const queryEndDate = new Date(queryEndTime).toISOString().slice(0, 10);
 
     const accountTransactionsMap = new Map<string, Transaction[]>();
-    if (this.repository.getTransactionsForAccount && accountIdsToFetch.size > 0) {
+    if (accountIdsToFetch.size > 0) {
       await Promise.all(
         Array.from(accountIdsToFetch).map(async (accId) => {
           try {
@@ -979,7 +979,7 @@ export class BillsService {
     }
 
     let loadedTransactions: Transaction[] = [];
-    if (isPaid && paidTransactionIds && paidTransactionIds.length > 0 && updatedBill.accountId && this.repository.getTransactionsForAccount) {
+    if (isPaid && paidTransactionIds && paidTransactionIds.length > 0 && updatedBill.accountId) {
       try {
         const txs = await this.repository.getTransactionsForAccount(updatedBill.accountId);
         loadedTransactions = txs.filter((t) => paidTransactionIds.includes(t.id));
