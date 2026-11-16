@@ -112,6 +112,21 @@ function createMockBillRepository(overrides: Partial<BillRepositoryPort> = {}): 
       } as BillNotificationSettings)),
     getTransactionsForAccount: vi.fn().mockResolvedValue([]),
     getTransactions: vi.fn().mockResolvedValue({ transactions: [], total: 0 }),
+    getStatements: vi.fn().mockResolvedValue([]),
+    getStatement: vi.fn().mockResolvedValue(null),
+    upsertStatement: vi.fn().mockImplementation(async (s) => ({
+      id: s.id || `statement_${s.accountId}_${s.dueDate}`,
+      userId: s.userId,
+      accountId: s.accountId,
+      statementDate: s.statementDate,
+      dueDate: s.dueDate,
+      statementAmount: s.statementAmount,
+      minimumDue: s.minimumDue ?? null,
+      isFinalized: Boolean(s.isFinalized),
+      source: s.source || "transaction_derived",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    })),
     ...overrides,
   };
 }
@@ -494,23 +509,22 @@ describe("BillsService - getBillsCalendar", () => {
     assert.ok(sapphireBill);
     assert.equal(sapphireBill.dueDate, "2026-10-18");
     assert.equal(sapphireBill.statementAmount, 1450.75);
-    // Credit card statements have a 30-day window after statement date (2026-10-18 + 30d = 2026-11-17).
-    // On 2026-10-15, it is upcoming.
-    assert.equal(sapphireBill.status, "upcoming");
+    // On 2026-10-15, with due date on 2026-10-18 (3 days away), it is due_soon.
+    assert.equal(sapphireBill.status, "due_soon");
 
     // Summary calculations
     assert.equal(result.summary.totalStatementDue, 3900.75);
     assert.equal(result.summary.overdueCount, 1);
-    assert.equal(result.summary.dueSoonCount, 0);
-    assert.equal(result.summary.upcomingCount, 1);
+    assert.equal(result.summary.dueSoonCount, 1);
+    assert.equal(result.summary.upcomingCount, 0);
     assert.equal(result.summary.paidCount, 0);
     assert.equal(result.summary.nextBillDue?.id, mortgageBill.id); // Earliest unpaid bill
     assert.equal(result.notificationSettings.enabled, true);
     assert.equal(result.notificationSettings.leadDays, 3);
 
-    // Verify credit card overdue status triggers 30 days after statement date (e.g. 2026-11-20 > 2026-11-17)
+    // Verify overdue status triggers after due date has passed (e.g. 2026-10-20 > 2026-10-18)
     screenCache.clear();
-    const lateResult = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-11-20T12:00:00Z"));
+    const lateResult = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-20T12:00:00Z"));
     const lateSapphire = lateResult.bills.find((b) => b.accountId === "acc_sapphire");
     assert.equal(lateSapphire?.status, "overdue");
     assert.equal(lateResult.summary.overdueCount, 2); // Both mortgage and sapphire are now overdue
@@ -1082,7 +1096,7 @@ describe("BillsService - Payment Guessing Heuristics (guessBillPayment)", () => 
     name: "Chase Sapphire Preferred",
     statementAmount: 500,
     minimumAmountDue: 25,
-    dueDate: "2026-10-18",
+    dueDate: "2026-11-18",
     isPaid: false,
     paidDate: null,
     isPaidOverridden: false,
@@ -1147,7 +1161,7 @@ describe("BillsService - Payment Guessing Heuristics (guessBillPayment)", () => 
   });
 
   it("rejects payment transaction dated before statement date (applies to preceding statement)", () => {
-    // Statement date is 2026-10-18. A payment on 2026-10-10 preceded this statement and applied to September statement.
+    // Statement date is 2026-10-18 (for dueDate 2026-11-18). A payment on 2026-10-10 preceded this statement and applied to September statement.
     const preTx: Transaction = {
       id: "tx_pre",
       account_id: "acc_cc_1",

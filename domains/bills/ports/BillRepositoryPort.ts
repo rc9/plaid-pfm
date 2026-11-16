@@ -4,6 +4,7 @@ import type {
   BillNotificationSettings,
   UpsertBillNotificationSettingsInput,
 } from "../models/Bill";
+import type { Statement, UpsertStatementInput } from "@/lib/db/types";
 import type { Account } from "@/domains/accounts/models/Account";
 import type { Transaction, TransactionFilters } from "@/domains/transactions/models/Transaction";
 
@@ -20,4 +21,7 @@ export interface BillRepositoryPort {
   upsertBillNotificationSettings(settings: UpsertBillNotificationSettingsInput): Promise<BillNotificationSettings>;
   getTransactionsForAccount(accountId: string, options?: { startDate?: string; endDate?: string; orderByDate?: "asc" | "desc" }): Promise<Transaction[]>;
   getTransactions(filters: TransactionFilters): Promise<{ transactions: Transaction[]; total: number }>;
+  getStatements(userId: string, month?: string): Promise<Statement[]>;
+  getStatement(accountId: string, dueDate: string): Promise<Statement | null>;
+  upsertStatement(statement: UpsertStatementInput): Promise<Statement>;
 }

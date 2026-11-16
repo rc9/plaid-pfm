@@ -24,6 +24,7 @@ model User {
   plaidLinks               PlaidLink[]
   accounts                 Account[]
   bills                    Bill[]
+  statements               Statement[]
   billNotificationSettings BillNotificationSettings?
 
   @@map("users")
@@ -105,6 +106,7 @@ model Account {
   transactions  Transaction[]
   benefitStates AccountBenefitState[]
   bills         Bill[]
+  statements    Statement[]
 
   @@index([userId])
   @@index([itemId])
@@ -201,5 +203,28 @@ model BillNotificationSettings {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("bill_notification_settings")
+}
+
+model Statement {
+  id               String   @id @default(cuid())
+  userId           String   @map("user_id")
+  accountId        String   @map("account_id")
+  statementDate    String   @map("statement_date") // "YYYY-MM-DD"
+  dueDate          String   @map("due_date")       // "YYYY-MM-DD"
+  statementAmount  Float    @map("statement_amount")
+  minimumDue       Float?   @map("minimum_due")
+  isFinalized      Boolean  @default(false) @map("is_finalized")
+  source           String   @default("transaction_derived") @map("source") // "plaid_liability" | "transaction_derived" | "manual"
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, dueDate])
+  @@index([userId])
+  @@index([dueDate])
+  @@index([accountId])
+  @@map("statements")
 }
 

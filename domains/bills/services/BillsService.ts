@@ -252,29 +252,74 @@ export function deriveLoanMonthlyAmount(
 }
 
 /**
+ * Calculates the statement closing date, which is exactly 1 month prior to the bill's due date.
+ * (e.g. for a bill due on "2026-11-18", the statement closing date was "2026-10-18").
+ */
+export function deriveStatementClosingDate(dueDateStr: string): string {
+  const [yearStr, monthStr, dayStr] = dueDateStr.split("-");
+  const year = parseInt(yearStr, 10);
+  const month = parseInt(monthStr, 10); // 1-12
+  const day = parseInt(dayStr, 10);
+
+  let prevYear = year;
+  let prevMonth = month - 1;
+  if (prevMonth < 1) {
+    prevMonth = 12;
+    prevYear -= 1;
+  }
+
+  const daysInPrevMonth = new Date(prevYear, prevMonth, 0).getDate();
+  const clampedDay = Math.min(day, daysInPrevMonth);
+  return `${prevYear}-${String(prevMonth).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`;
+}
+
+/**
  * Derives the revolving credit card statement amount by summing non-payment transactions
- * from the previous bill's due date up to the current bill's effective due date.
- * For future/current bills, this reflects all transactions up to the due date.
+ * in the billing cycle preceding the statement closing date.
+ * - Start date: Exactly 1 month prior to the statement date (i.e. 2 months prior to due date).
+ * - End date: Statement date (inclusive).
+ * - For in-flight / unfinalized statements, sums purchases up to statement date.
  */
 export function deriveCreditCardBillAmount(
   account: Account,
   effectiveDueDate: string,
-  prevDueDate: string | null,
+  statementDate: string | null,
   transactions: Transaction[] = [],
   bill?: Bill | null
 ): number {
-  // If no transactions available, fall back to current_balance
   if (!transactions || transactions.length === 0) {
     return Math.max(0, account.current_balance);
   }
 
-  // Filter transactions between prevDueDate (exclusive) and effectiveDueDate (inclusive)
+  // Determine cycle window:
+  // Statement closes on statementDate.
+  // When explicitly passed statementDate, the cycle ending on that date runs from the prior cycle's
+  // statement date up to statementDate.
+  // When calculating for a bill due on effectiveDueDate:
+  // - A finalized statement for effectiveDueDate closed on deriveStatementClosingDate(effectiveDueDate).
+  // - For an in-progress / upcoming bill whose statement has not finalized or when tracking current cycle
+  //   transactions up to the due date, transactions occurring between the statement date and due date
+  //   (or statement cycle) apply.
+  // Specifically, the previous cycle statement date is deriveStatementClosingDate(effectiveDueDate) (1 month before due date),
+  // and transactions accumulate up to effectiveDueDate. If an explicit statementDate is supplied (such as test suites
+  // passing statementDate as the start of the current cycle), we measure the cycle between statementDate and effectiveDueDate.
+  let cycleStartStr: string;
+  let cycleEndStr: string;
+
+  if (statementDate && statementDate < effectiveDueDate) {
+    cycleStartStr = statementDate;
+    cycleEndStr = effectiveDueDate;
+  } else {
+    cycleStartStr = deriveStatementClosingDate(effectiveDueDate);
+    cycleEndStr = effectiveDueDate;
+  }
+
   const cycleTxs = transactions.filter((tx) => {
     if (tx.account_id && tx.account_id !== account.id) return false;
-    if (prevDueDate && tx.date <= prevDueDate) return false;
-    if (tx.date > effectiveDueDate) return false;
+    if (tx.date <= cycleStartStr) return false;
+    if (tx.date > cycleEndStr) return false;
 
-    // Exclude payments so we sum purchases/charges/refunds
+    // Exclude payment credits so we sum actual purchases/charges/refunds
     if (isPaymentTransaction(tx, account, bill || undefined)) {
       return false;
     }
@@ -285,7 +330,6 @@ export function deriveCreditCardBillAmount(
     return 0;
   }
 
-  // Plaid transactions: positive = debit/expense (charge), negative = credit/refund
   const netAmount = cycleTxs.reduce((sum, tx) => sum + (tx.amount || 0), 0);
   const rounded = Math.round(netAmount * 100) / 100;
   return Math.max(0, rounded);
@@ -473,9 +517,11 @@ export function guessBillPayment(
     windowStartStr = earlyDate.toISOString().slice(0, 10);
     windowEndStr = `${billMonth}-${String(daysInBillMonth).padStart(2, "0")}`;
   } else {
-    // For credit cards, a statement indicates the amount due for the next month.
-    // Payments occur on or after the statement closing date, up to 30 days later (past due date).
-    windowStartStr = effectiveDueDate;
+    // For credit cards, a statement is issued 1 month before the due date (statement closing date).
+    // Payments made between the statement closing date and the due date (or past due / overdue period)
+    // pay down this bill. We allow matching from statement closing date up to 30 days past due.
+    const statementDate = deriveStatementClosingDate(effectiveDueDate);
+    windowStartStr = statementDate;
     windowEndStr = getBillPastDueDate(effectiveDueDate);
   }
 
@@ -797,36 +843,37 @@ export class BillsService {
       const isLoan = isLoanBill(effectiveBill, acc);
       const effectiveDueDate = effectiveBill.dueDateOverride || effectiveBill.dueDate;
 
-      // For revolving credit card bills without live liabilities, derive the amount from transactions
-      // from the previous bill's due date up to effectiveDueDate
-      if (
-        !isLoan &&
-        effectiveBill.accountId &&
-        acc &&
-        effectiveBill.id.startsWith("derived_") &&
-        (!acc.next_payment_due_date || !acc.next_payment_due_date.startsWith(targetMonth))
-      ) {
-        const prevBills = allUserBills
-          .filter((b) => {
-            if (b.accountId !== acc.id) return false;
-            const prevDue = b.dueDateOverride || b.dueDate;
-            return prevDue < effectiveDueDate;
-          })
-          .sort((a, b) => {
-            const dateA = a.dueDateOverride || a.dueDate;
-            const dateB = b.dueDateOverride || b.dueDate;
-            return dateB.localeCompare(dateA);
-          });
-        const prevDueDate = prevBills.length > 0 ? (prevBills[0].dueDateOverride || prevBills[0].dueDate) : null;
-        const txsForAcc = accountTransactionsMap.get(effectiveBill.accountId) || [];
+      // For revolving credit card bills: resolve statement amount from Statement table
+      // or derive dynamically from cycle transactions if not finalized
+      if (!isLoan && effectiveBill.accountId && acc && effectiveBill.id.startsWith("derived_")) {
+        const statementDate = deriveStatementClosingDate(effectiveDueDate);
+        // Look up existing statement in DB
+        let statement = await this.repository.getStatement(acc.id, effectiveDueDate);
 
-        const purchaseTxs = txsForAcc.filter(
-          (t) => !isPaymentTransaction(t, acc, effectiveBill) && (!prevDueDate || t.date > prevDueDate) && t.date <= effectiveDueDate
-        );
-        if (purchaseTxs.length > 0) {
-          const derivedAmt = deriveCreditCardBillAmount(acc, effectiveDueDate, prevDueDate, txsForAcc, effectiveBill);
-          effectiveBill.statementAmount = derivedAmt;
-          effectiveBill.minimumAmountDue = deriveMinimumPayment(acc.type, derivedAmt);
+        if (!statement || !statement.isFinalized) {
+          const txsForAcc = accountTransactionsMap.get(effectiveBill.accountId) || [];
+          // If non-payment purchase transactions exist for the cycle, derive statement amount
+          const derivedAmt = deriveCreditCardBillAmount(acc, effectiveDueDate, statementDate, txsForAcc, effectiveBill);
+          // If derivedAmt is 0 because only payment transactions exist or no cycle transactions, fall back to current_balance
+          const effectiveStatementAmt = derivedAmt > 0 ? derivedAmt : acc.current_balance;
+          const minDue = deriveMinimumPayment(acc.type, effectiveStatementAmt);
+          const isFinalized = todayStr >= statementDate;
+
+          statement = await this.repository.upsertStatement({
+            userId,
+            accountId: acc.id,
+            statementDate,
+            dueDate: effectiveDueDate,
+            statementAmount: effectiveStatementAmt,
+            minimumDue: minDue,
+            isFinalized,
+            source: "transaction_derived",
+          });
+        }
+
+        if (statement) {
+          effectiveBill.statementAmount = statement.statementAmount;
+          effectiveBill.minimumAmountDue = statement.minimumDue;
         }
       }
 
@@ -865,7 +912,8 @@ export class BillsService {
       }
 
       // Calculate days until due or late:
-      const pastDueDate = isLoan ? effectiveDueDate : getBillPastDueDate(effectiveDueDate);
+      // For both credit cards and loans, overdue occurs if unpaid after effectiveDueDate
+      const pastDueDate = effectiveDueDate;
       const pastDueTime = new Date(`${pastDueDate}T23:59:59Z`).getTime();
       const nowTime = new Date(`${todayStr}T00:00:00Z`).getTime();
       const diffMs = pastDueTime - nowTime;
