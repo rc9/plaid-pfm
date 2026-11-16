@@ -29,6 +29,8 @@ import {
   UpsertBillInput,
   BillNotificationSettings,
   UpsertBillNotificationSettingsInput,
+  Statement,
+  UpsertStatementInput,
 } from "./types";
 
 const GRADIENT_PALETTES = [
@@ -1899,6 +1901,22 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     };
   }
 
+  private mapStatement(r: any): Statement {
+    return {
+      id: r.id,
+      userId: r.userId,
+      accountId: r.accountId,
+      statementDate: r.statementDate,
+      dueDate: r.dueDate,
+      statementAmount: Number(r.statementAmount),
+      minimumDue: r.minimumDue !== null ? Number(r.minimumDue) : null,
+      isFinalized: Boolean(r.isFinalized),
+      source: r.source || "transaction_derived",
+      createdAt: r.createdAt.toISOString(),
+      updatedAt: r.updatedAt.toISOString(),
+    };
+  }
+
   async getBills(userId: string, month?: string): Promise<Bill[]> {
     await this.init();
     const where: Prisma.BillWhereInput = { userId };
@@ -2060,5 +2078,59 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       },
     });
     return this.mapBillNotificationSettings(row);
+  }
+
+  // Statements
+  async getStatements(userId: string, month?: string): Promise<Statement[]> {
+    await this.init();
+    const where: Prisma.StatementWhereInput = { userId };
+    if (month) {
+      where.dueDate = { startsWith: month };
+    }
+    const rows = await this.prisma.statement.findMany({
+      where,
+      orderBy: { dueDate: "asc" },
+    });
+    return rows.map((r: any) => this.mapStatement(r));
+  }
+
+  async getStatement(accountId: string, dueDate: string): Promise<Statement | null> {
+    await this.init();
+    const row = await this.prisma.statement.findUnique({
+      where: {
+        accountId_dueDate: { accountId, dueDate },
+      },
+    });
+    return row ? this.mapStatement(row) : null;
+  }
+
+  async upsertStatement(statement: UpsertStatementInput): Promise<Statement> {
+    await this.init();
+    const row = await this.prisma.statement.upsert({
+      where: {
+        accountId_dueDate: {
+          accountId: statement.accountId,
+          dueDate: statement.dueDate,
+        },
+      },
+      create: {
+        userId: statement.userId,
+        accountId: statement.accountId,
+        statementDate: statement.statementDate,
+        dueDate: statement.dueDate,
+        statementAmount: statement.statementAmount,
+        minimumDue: statement.minimumDue ?? null,
+        isFinalized: statement.isFinalized ?? false,
+        source: statement.source || "transaction_derived",
+      },
+      update: {
+        statementDate: statement.statementDate,
+        statementAmount: statement.statementAmount,
+        minimumDue: statement.minimumDue !== undefined ? statement.minimumDue : undefined,
+        isFinalized: statement.isFinalized !== undefined ? statement.isFinalized : undefined,
+        source: statement.source !== undefined ? statement.source : undefined,
+      },
+    });
+    return this.mapStatement(row);
   }
 }

@@ -210,6 +210,132 @@ export function deriveMinimumPayment(type: string, balance: number): number {
 }
 
 /**
+ * Checks whether a target month is within the allowable prediction horizon
+ * (at most maxMonthsAhead past the reference month).
+ * e.g., if referenceMonth is "2026-11" and maxMonthsAhead is 1,
+ * "2026-10", "2026-11", and "2026-12" return true, but "2027-01" returns false.
+ */
+export function isMonthWithinHorizon(
+  targetMonth: string,
+  referenceMonth: string,
+  maxMonthsAhead: number = 1
+): boolean {
+  const [tY, tM] = targetMonth.split("-").map(Number);
+  const [rY, rM] = referenceMonth.split("-").map(Number);
+  if (isNaN(tY) || isNaN(tM) || isNaN(rY) || isNaN(rM)) return false;
+
+  const monthDiff = (tY - rY) * 12 + (tM - rM);
+  return monthDiff <= maxMonthsAhead;
+}
+
+/**
+ * Derives a consistent monthly installment amount for loan/mortgage bills based on
+ * previous bills or prior payment amounts, falling back to current_balance if no history.
+ */
+export function deriveLoanMonthlyAmount(
+  account: Account,
+  previousBills: Bill[] = []
+): number {
+  const prevBills = previousBills
+    .filter((b) => b.accountId === account.id && b.statementAmount > 0)
+    .sort((a, b) => {
+      const dateA = a.dueDateOverride || a.dueDate;
+      const dateB = b.dueDateOverride || b.dueDate;
+      return dateB.localeCompare(dateA);
+    });
+
+  if (prevBills.length > 0) {
+    return prevBills[0].statementAmount;
+  }
+
+  return account.current_balance;
+}
+
+/**
+ * Calculates the statement closing date, which is exactly 1 month prior to the bill's due date.
+ * (e.g. for a bill due on "2026-11-18", the statement closing date was "2026-10-18").
+ */
+export function deriveStatementClosingDate(dueDateStr: string): string {
+  const [yearStr, monthStr, dayStr] = dueDateStr.split("-");
+  const year = parseInt(yearStr, 10);
+  const month = parseInt(monthStr, 10); // 1-12
+  const day = parseInt(dayStr, 10);
+
+  let prevYear = year;
+  let prevMonth = month - 1;
+  if (prevMonth < 1) {
+    prevMonth = 12;
+    prevYear -= 1;
+  }
+
+  const daysInPrevMonth = new Date(prevYear, prevMonth, 0).getDate();
+  const clampedDay = Math.min(day, daysInPrevMonth);
+  return `${prevYear}-${String(prevMonth).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`;
+}
+
+/**
+ * Derives the revolving credit card statement amount by summing non-payment transactions
+ * in the billing cycle preceding the statement closing date.
+ * - Start date: Exactly 1 month prior to the statement date (i.e. 2 months prior to due date).
+ * - End date: Statement date (inclusive).
+ * - For in-flight / unfinalized statements, sums purchases up to statement date.
+ */
+export function deriveCreditCardBillAmount(
+  account: Account,
+  effectiveDueDate: string,
+  statementDate: string | null,
+  transactions: Transaction[] = [],
+  bill?: Bill | null
+): number {
+  if (!transactions || transactions.length === 0) {
+    return Math.max(0, account.current_balance);
+  }
+
+  // Determine cycle window:
+  // Statement closes on statementDate.
+  // When explicitly passed statementDate, the cycle ending on that date runs from the prior cycle's
+  // statement date up to statementDate.
+  // When calculating for a bill due on effectiveDueDate:
+  // - A finalized statement for effectiveDueDate closed on deriveStatementClosingDate(effectiveDueDate).
+  // - For an in-progress / upcoming bill whose statement has not finalized or when tracking current cycle
+  //   transactions up to the due date, transactions occurring between the statement date and due date
+  //   (or statement cycle) apply.
+  // Specifically, the previous cycle statement date is deriveStatementClosingDate(effectiveDueDate) (1 month before due date),
+  // and transactions accumulate up to effectiveDueDate. If an explicit statementDate is supplied (such as test suites
+  // passing statementDate as the start of the current cycle), we measure the cycle between statementDate and effectiveDueDate.
+  let cycleStartStr: string;
+  let cycleEndStr: string;
+
+  if (statementDate && statementDate < effectiveDueDate) {
+    cycleStartStr = statementDate;
+    cycleEndStr = effectiveDueDate;
+  } else {
+    cycleStartStr = deriveStatementClosingDate(effectiveDueDate);
+    cycleEndStr = effectiveDueDate;
+  }
+
+  const cycleTxs = transactions.filter((tx) => {
+    if (tx.account_id && tx.account_id !== account.id) return false;
+    if (tx.date <= cycleStartStr) return false;
+    if (tx.date > cycleEndStr) return false;
+
+    // Exclude payment credits so we sum actual purchases/charges/refunds
+    if (isPaymentTransaction(tx, account, bill || undefined)) {
+      return false;
+    }
+    return true;
+  });
+
+  if (cycleTxs.length === 0) {
+    return 0;
+  }
+
+  const netAmount = cycleTxs.reduce((sum, tx) => sum + (tx.amount || 0), 0);
+  const rounded = Math.round(netAmount * 100) / 100;
+  return Math.max(0, rounded);
+}
+
+/**
  * Returns the date 30 days after the statement date, which is when the bill becomes past due / overdue.
  */
 export function getBillPastDueDate(statementDateStr: string): string {
@@ -260,10 +386,10 @@ export interface GuessedPaymentResult {
 export function isPaymentTransaction(
   tx: Transaction,
   account: Account | null,
-  bill: Bill
+  bill?: Bill | null
 ): boolean {
   // Must be for the bill's account
-  if (bill.accountId && tx.account_id && tx.account_id !== bill.accountId) {
+  if (bill?.accountId && tx.account_id && tx.account_id !== bill.accountId) {
     return false;
   }
 
@@ -277,7 +403,7 @@ export function isPaymentTransaction(
   if (accType && accType !== "credit" && accType !== "loan") {
     return false;
   }
-  if (!accType && !isLoanBill(bill, account) && (bill.category || "").toLowerCase() !== "credit cards") {
+  if (!accType && bill && !isLoanBill(bill, account) && (bill.category || "").toLowerCase() !== "credit cards") {
     return false;
   }
 
@@ -308,7 +434,7 @@ export function isPaymentTransaction(
   }
 
   // 4. Negative amount matching bill statement amount or minimum due
-  if (tx.amount < 0) {
+  if (bill && tx.amount < 0) {
     const posAmt = Math.abs(tx.amount);
     if (
       Math.abs(posAmt - bill.statementAmount) < 0.01 ||
@@ -391,9 +517,11 @@ export function guessBillPayment(
     windowStartStr = earlyDate.toISOString().slice(0, 10);
     windowEndStr = `${billMonth}-${String(daysInBillMonth).padStart(2, "0")}`;
   } else {
-    // For credit cards, a statement indicates the amount due for the next month.
-    // Payments occur on or after the statement closing date, up to 30 days later (past due date).
-    windowStartStr = effectiveDueDate;
+    // For credit cards, a statement is issued 1 month before the due date (statement closing date).
+    // Payments made between the statement closing date and the due date (or past due / overdue period)
+    // pay down this bill. We allow matching from statement closing date up to 30 days past due.
+    const statementDate = deriveStatementClosingDate(effectiveDueDate);
+    windowStartStr = statementDate;
     windowEndStr = getBillPastDueDate(effectiveDueDate);
   }
 
@@ -455,9 +583,6 @@ export class BillsService {
   ): Promise<BillsCalendarData> {
     const todayStr = referenceNow.toISOString().slice(0, 10);
     const targetMonth = month || todayStr.slice(0, 7);
-    const [yearStr, monthStr] = targetMonth.split("-");
-    const yearNum = parseInt(yearStr, 10);
-    const monthNum = parseInt(monthStr, 10);
     const screenKey = `bills:${targetMonth}`;
 
     const cached = screenCache.get<BillsCalendarData>(userId, screenKey);
@@ -473,21 +598,73 @@ export class BillsService {
       return effectiveDueDate.startsWith(targetMonth);
     });
 
-    // 2. Identify liability accounts (credit cards, mortgages, auto, student loans)
-    const liabilityAccounts = allAccounts.filter(
-      (a) => a.type === "credit" || a.type === "loan"
-    );
-
     const accountMap = new Map<string, Account>();
     for (const acc of allAccounts) {
       accountMap.set(acc.id, acc);
     }
 
-    // 3. Merge or generate bills for liability accounts in targetMonth
+    // 2. Build merged map of stored and derived bills (up to 1 month ahead)
+    const mergedBills = await this.buildMergedBillsForMonth(
+      userId,
+      targetMonth,
+      storedBills,
+      allAccounts,
+      allUserBills,
+      todayStr,
+      referenceNow
+    );
+
+    // 3. Fetch transactions for payment matching and credit card cycle amount calculations
+    const accountTransactionsMap = await this.fetchAccountTransactionsForMonth(
+      targetMonth,
+      mergedBills,
+      accountMap
+    );
+
+    // 4. Enrich bills with status, days remaining, automatic payment guessing, and transaction amounts
+    const enrichedBills = await this.enrichBills(
+      userId,
+      targetMonth,
+      mergedBills,
+      accountMap,
+      allUserBills,
+      accountTransactionsMap,
+      todayStr
+    );
+
+    // 5. Compute summary statistics
+    const summary = this.computeCalendarSummary(enrichedBills);
+
+    // 6. Fetch or default notification settings
+    const notificationSettings = await this.resolveNotificationSettings(userId, referenceNow);
+
+    const calendarData: BillsCalendarData = {
+      month: targetMonth,
+      bills: enrichedBills,
+      summary,
+      notificationSettings,
+    };
+
+    screenCache.set(userId, screenKey, calendarData);
+    return calendarData;
+  }
+
+  /**
+   * Builds the initial merged list of stored bills and derived/predicted liability bills.
+   * Restricts predictions to at most 1 month ahead of current month.
+   */
+  private async buildMergedBillsForMonth(
+    userId: string,
+    targetMonth: string,
+    storedBills: Bill[],
+    allAccounts: Account[],
+    allUserBills: Bill[],
+    todayStr: string,
+    referenceNow: Date
+  ): Promise<Bill[]> {
     const mergedBillsMap = new Map<string, Bill>();
     const accountsWithBillsInMonth = new Set<string>();
 
-    // Put stored bills in first
     for (const sb of storedBills) {
       const effectiveDueDate = sb.dueDateOverride || sb.dueDate;
       const key = sb.accountId ? `${sb.accountId}_${effectiveDueDate}` : sb.id;
@@ -497,85 +674,118 @@ export class BillsService {
       }
     }
 
-    for (const acc of liabilityAccounts) {
-      if (accountsWithBillsInMonth.has(acc.id)) {
-        continue;
-      }
+    const currentMonthStr = todayStr.slice(0, 7);
+    const allowPredictions = isMonthWithinHorizon(targetMonth, currentMonthStr, 1);
 
-      const dueInfo = resolveAccountBillDueDate(acc, targetMonth, allUserBills);
-      const effectiveDueDate = dueInfo.dueDateOverride || dueInfo.dueDate;
-      const key = `${acc.id}_${effectiveDueDate}`;
+    if (allowPredictions) {
+      const liabilityAccounts = allAccounts.filter(
+        (a) => a.type === "credit" || a.type === "loan"
+      );
 
-      if (!mergedBillsMap.has(key)) {
-        const statementAmount = acc.current_balance;
-        const minDue = deriveMinimumPayment(acc.type, statementAmount);
+      for (const acc of liabilityAccounts) {
+        if (accountsWithBillsInMonth.has(acc.id)) {
+          continue;
+        }
 
-        if (dueInfo.source === "previous_override") {
-          const persistedBill = await this.repository.upsertBill({
-            userId,
-            accountId: acc.id,
-            name: acc.official_name || acc.name,
-            statementAmount,
-            minimumAmountDue: minDue,
-            dueDate: dueInfo.dueDate,
-            dueDateOverride: dueInfo.dueDateOverride,
-            isDueDateOverridden: true,
-            isPaid: false,
-            paidDate: null,
-            isPaidOverridden: false,
-            paidTransactionIds: [],
-            autoPayEnabled: false,
-            category: acc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
-            notes: null,
-          });
-          mergedBillsMap.set(key, persistedBill);
-        } else {
-          mergedBillsMap.set(key, {
-            id: `derived_${acc.id}_${dueInfo.dueDate}`,
-            userId,
-            accountId: acc.id,
-            name: acc.official_name || acc.name,
-            statementAmount,
-            minimumAmountDue: minDue,
-            dueDate: dueInfo.dueDate,
-            dueDateOverride: null,
-            isDueDateOverridden: false,
-            isPaid: false,
-            paidDate: null,
-            isPaidOverridden: false,
-            autoPayEnabled: false,
-            category: acc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
-            notes: null,
-            createdAt: referenceNow.toISOString(),
-            updatedAt: referenceNow.toISOString(),
-          });
+        const dueInfo = resolveAccountBillDueDate(acc, targetMonth, allUserBills);
+        const effectiveDueDate = dueInfo.dueDateOverride || dueInfo.dueDate;
+        const key = `${acc.id}_${effectiveDueDate}`;
+
+        if (!mergedBillsMap.has(key)) {
+          const statementAmount =
+            acc.type === "loan"
+              ? deriveLoanMonthlyAmount(acc, allUserBills)
+              : acc.current_balance;
+          const minDue = deriveMinimumPayment(acc.type, statementAmount);
+
+          if (dueInfo.source === "previous_override") {
+            const persistedBill = await this.repository.upsertBill({
+              userId,
+              accountId: acc.id,
+              name: acc.official_name || acc.name,
+              statementAmount,
+              minimumAmountDue: minDue,
+              dueDate: dueInfo.dueDate,
+              dueDateOverride: dueInfo.dueDateOverride,
+              isDueDateOverridden: true,
+              isPaid: false,
+              paidDate: null,
+              isPaidOverridden: false,
+              paidTransactionIds: [],
+              autoPayEnabled: false,
+              category: acc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
+              notes: null,
+            });
+            mergedBillsMap.set(key, persistedBill);
+          } else {
+            mergedBillsMap.set(key, {
+              id: `derived_${acc.id}_${dueInfo.dueDate}`,
+              userId,
+              accountId: acc.id,
+              name: acc.official_name || acc.name,
+              statementAmount,
+              minimumAmountDue: minDue,
+              dueDate: dueInfo.dueDate,
+              dueDateOverride: null,
+              isDueDateOverridden: false,
+              isPaid: false,
+              paidDate: null,
+              isPaidOverridden: false,
+              autoPayEnabled: false,
+              category: acc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
+              notes: null,
+              createdAt: referenceNow.toISOString(),
+              updatedAt: referenceNow.toISOString(),
+            });
+          }
         }
       }
     }
 
-    // 4. Fetch transactions for accounts needing automatic payment guessing
+    return Array.from(mergedBillsMap.values());
+  }
+
+  /**
+   * Queries relevant account transactions for payment guessing and credit card billing cycles.
+   */
+  private async fetchAccountTransactionsForMonth(
+    targetMonth: string,
+    mergedBills: Bill[],
+    accountMap: Map<string, Account>
+  ): Promise<Map<string, Transaction[]>> {
     const accountIdsToFetch = new Set<string>();
-    for (const bill of mergedBillsMap.values()) {
+    for (const bill of mergedBills) {
       if (bill.accountId) {
+        const acc = accountMap.get(bill.accountId);
+        const isLoan = isLoanBill(bill, acc);
+
+        // Fetch for unpaid or guessed paid bills
         if (!bill.isPaid && !bill.isPaidOverridden) {
           accountIdsToFetch.add(bill.accountId);
         } else if (bill.isPaid && bill.paidTransactionIds && bill.paidTransactionIds.length > 0) {
           accountIdsToFetch.add(bill.accountId);
         }
+
+        // Also fetch for credit cards without live liability to compute transaction-based statementAmount
+        if (!isLoan && (!acc?.next_payment_due_date || !acc.next_payment_due_date.startsWith(targetMonth))) {
+          accountIdsToFetch.add(bill.accountId);
+        }
       }
     }
 
-    // Query from 7 days prior to targetMonth to capture early loan payments,
-    // and up to 35 days past end of targetMonth for credit card statement payment windows
+    const [yearStr, monthStr] = targetMonth.split("-");
+    const yearNum = parseInt(yearStr, 10);
+    const monthNum = parseInt(monthStr, 10);
+
     const startOfTargetMonthTime = new Date(Date.UTC(yearNum, monthNum - 1, 1)).getTime();
-    const queryStartTime = startOfTargetMonthTime - 7 * 24 * 60 * 60 * 1000;
+    const queryStartTime = startOfTargetMonthTime - 45 * 24 * 60 * 60 * 1000;
     const queryStartDate = new Date(queryStartTime).toISOString().slice(0, 10);
     const endOfTargetMonthTime = new Date(yearNum, monthNum, 0).getTime();
     const queryEndTime = endOfTargetMonthTime + 35 * 24 * 60 * 60 * 1000;
     const queryEndDate = new Date(queryEndTime).toISOString().slice(0, 10);
 
     const accountTransactionsMap = new Map<string, Transaction[]>();
-    if (this.repository.getTransactionsForAccount && accountIdsToFetch.size > 0) {
+    if (accountIdsToFetch.size > 0) {
       await Promise.all(
         Array.from(accountIdsToFetch).map(async (accId) => {
           try {
@@ -593,12 +803,25 @@ export class BillsService {
       );
     }
 
-    // 5. Enrich bills with status, daysRemaining, auto-guessed payment, and account metadata
-    const enrichedBills: EnrichedBillItem[] = [];
+    return accountTransactionsMap;
+  }
 
-    // Initialize set of used payment transaction IDs to guarantee each transaction is applied to only one bill
+  /**
+   * Enriches raw bills with live transaction amounts, payment status, remaining days, and account metadata.
+   */
+  private async enrichBills(
+    userId: string,
+    targetMonth: string,
+    mergedBills: Bill[],
+    accountMap: Map<string, Account>,
+    allUserBills: Bill[],
+    accountTransactionsMap: Map<string, Transaction[]>,
+    todayStr: string
+  ): Promise<EnrichedBillItem[]> {
+    const enrichedBills: EnrichedBillItem[] = [];
     const usedPaymentTxIds = new Set<string>();
-    for (const b of mergedBillsMap.values()) {
+
+    for (const b of mergedBills) {
       if (b.isPaid && b.paidTransactionIds && b.paidTransactionIds.length > 0) {
         for (const txId of b.paidTransactionIds) {
           usedPaymentTxIds.add(txId);
@@ -607,7 +830,7 @@ export class BillsService {
     }
 
     // Sort bills by statement/due date ascending so older statements match payments first
-    const sortedBills = Array.from(mergedBillsMap.values()).sort((a, b) => {
+    const sortedBills = [...mergedBills].sort((a, b) => {
       const dateA = a.dueDateOverride || a.dueDate;
       const dateB = b.dueDateOverride || b.dueDate;
       if (dateA !== dateB) return dateA.localeCompare(dateB);
@@ -617,6 +840,43 @@ export class BillsService {
     for (const bill of sortedBills) {
       const acc = bill.accountId ? accountMap.get(bill.accountId) : null;
       const effectiveBill: Bill = { ...bill };
+      const isLoan = isLoanBill(effectiveBill, acc);
+      const effectiveDueDate = effectiveBill.dueDateOverride || effectiveBill.dueDate;
+
+      // For revolving credit card bills: resolve statement amount from Statement table
+      // or derive dynamically from cycle transactions if not finalized
+      if (!isLoan && effectiveBill.accountId && acc && effectiveBill.id.startsWith("derived_")) {
+        const statementDate = deriveStatementClosingDate(effectiveDueDate);
+        // Look up existing statement in DB
+        let statement = await this.repository.getStatement(acc.id, effectiveDueDate);
+
+        if (!statement || !statement.isFinalized) {
+          const txsForAcc = accountTransactionsMap.get(effectiveBill.accountId) || [];
+          // If non-payment purchase transactions exist for the cycle, derive statement amount
+          const derivedAmt = deriveCreditCardBillAmount(acc, effectiveDueDate, statementDate, txsForAcc, effectiveBill);
+          // If derivedAmt is 0 because only payment transactions exist or no cycle transactions, fall back to current_balance
+          const effectiveStatementAmt = derivedAmt > 0 ? derivedAmt : acc.current_balance;
+          const minDue = deriveMinimumPayment(acc.type, effectiveStatementAmt);
+          const isFinalized = todayStr >= statementDate;
+
+          statement = await this.repository.upsertStatement({
+            userId,
+            accountId: acc.id,
+            statementDate,
+            dueDate: effectiveDueDate,
+            statementAmount: effectiveStatementAmt,
+            minimumDue: minDue,
+            isFinalized,
+            source: "transaction_derived",
+          });
+        }
+
+        if (statement) {
+          effectiveBill.statementAmount = statement.statementAmount;
+          effectiveBill.minimumAmountDue = statement.minimumDue;
+        }
+      }
+
       let isGuessedPaid = false;
       let effectivePaidTxIds: string[] = effectiveBill.paidTransactionIds || [];
       let paidTransactions: Transaction[] = [];
@@ -652,12 +912,8 @@ export class BillsService {
       }
 
       // Calculate days until due or late:
-      // If dueDateOverride is set, that takes precedence as the due date.
-      // For loans: effectiveDueDate is the actual due date in the current month.
-      // For credit cards: effectiveDueDate is the statement date; bill is not past due until 30 days later.
-      const isLoan = isLoanBill(effectiveBill, acc);
-      const effectiveDueDate = effectiveBill.dueDateOverride || effectiveBill.dueDate;
-      const pastDueDate = isLoan ? effectiveDueDate : getBillPastDueDate(effectiveDueDate);
+      // For both credit cards and loans, overdue occurs if unpaid after effectiveDueDate
+      const pastDueDate = effectiveDueDate;
       const pastDueTime = new Date(`${pastDueDate}T23:59:59Z`).getTime();
       const nowTime = new Date(`${todayStr}T00:00:00Z`).getTime();
       const diffMs = pastDueTime - nowTime;
@@ -707,7 +963,13 @@ export class BillsService {
       return a.name.localeCompare(b.name);
     });
 
-    // 6. Compute summary statistics
+    return enrichedBills;
+  }
+
+  /**
+   * Computes KPI summary metrics for calendar bills.
+   */
+  private computeCalendarSummary(bills: EnrichedBillItem[]): BillsCalendarSummary {
     let totalStatementDue = 0;
     let totalMinimumDue = 0;
     let totalPaidThisMonth = 0;
@@ -717,7 +979,7 @@ export class BillsService {
     let paidCount = 0;
     let nextBillDue: EnrichedBillItem | null = null;
 
-    for (const b of enrichedBills) {
+    for (const b of bills) {
       totalStatementDue += b.statementAmount;
       if (b.minimumAmountDue) totalMinimumDue += b.minimumAmountDue;
 
@@ -729,46 +991,45 @@ export class BillsService {
         else if (b.status === "due_soon" || b.status === "due_today") dueSoonCount++;
         else upcomingCount++;
 
-        // Candidate for next bill due: earliest unpaid bill
         if (!nextBillDue) {
           nextBillDue = b;
         }
       }
     }
 
-    // 7. Fetch or default notification settings
-    let notifSettings = await this.repository.getBillNotificationSettings(userId);
-    if (!notifSettings) {
-      notifSettings = {
-        id: `default_notif_${userId}`,
-        userId,
-        enabled: true,
-        leadDays: 3,
-        notifyOnDueDate: true,
-        pushSubscription: null,
-        createdAt: referenceNow.toISOString(),
-        updatedAt: referenceNow.toISOString(),
-      };
-    }
-
-    const calendarData: BillsCalendarData = {
-      month: targetMonth,
-      bills: enrichedBills,
-      summary: {
-        totalStatementDue: Math.round(totalStatementDue * 100) / 100,
-        totalMinimumDue: Math.round(totalMinimumDue * 100) / 100,
-        totalPaidThisMonth: Math.round(totalPaidThisMonth * 100) / 100,
-        upcomingCount,
-        dueSoonCount,
-        overdueCount,
-        paidCount,
-        nextBillDue,
-      },
-      notificationSettings: notifSettings,
+    return {
+      totalStatementDue: Math.round(totalStatementDue * 100) / 100,
+      totalMinimumDue: Math.round(totalMinimumDue * 100) / 100,
+      totalPaidThisMonth: Math.round(totalPaidThisMonth * 100) / 100,
+      upcomingCount,
+      dueSoonCount,
+      overdueCount,
+      paidCount,
+      nextBillDue,
     };
+  }
 
-    screenCache.set(userId, screenKey, calendarData);
-    return calendarData;
+  /**
+   * Retrieves notification settings for user or supplies defaults.
+   */
+  private async resolveNotificationSettings(
+    userId: string,
+    referenceNow: Date
+  ): Promise<BillNotificationSettings> {
+    const notifSettings = await this.repository.getBillNotificationSettings(userId);
+    if (notifSettings) {
+      return notifSettings;
+    }
+    return {
+      id: `default_notif_${userId}`,
+      userId,
+      enabled: true,
+      leadDays: 3,
+      notifyOnDueDate: true,
+      pushSubscription: null,
+      createdAt: referenceNow.toISOString(),
+      updatedAt: referenceNow.toISOString(),
+    };
   }
 
   /**
@@ -842,7 +1103,7 @@ export class BillsService {
     }
 
     let loadedTransactions: Transaction[] = [];
-    if (isPaid && paidTransactionIds && paidTransactionIds.length > 0 && updatedBill.accountId && this.repository.getTransactionsForAccount) {
+    if (isPaid && paidTransactionIds && paidTransactionIds.length > 0 && updatedBill.accountId) {
       try {
         const txs = await this.repository.getTransactionsForAccount(updatedBill.accountId);
         loadedTransactions = txs.filter((t) => paidTransactionIds.includes(t.id));

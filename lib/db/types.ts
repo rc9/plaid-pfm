@@ -280,6 +280,11 @@ export interface DatabaseAdapter {
   updateBillDueDate(id: string, userId: string, dueDateOverride: string | null): Promise<Bill>;
   deleteBill(id: string, userId: string): Promise<void>;
 
+  // Statements
+  getStatements(userId: string, month?: string): Promise<Statement[]>;
+  getStatement(accountId: string, dueDate: string): Promise<Statement | null>;
+  upsertStatement(statement: UpsertStatementInput): Promise<Statement>;
+
   // Bill Notification Settings
   getBillNotificationSettings(userId: string): Promise<BillNotificationSettings | null>;
   upsertBillNotificationSettings(settings: UpsertBillNotificationSettingsInput): Promise<BillNotificationSettings>;
@@ -390,6 +395,32 @@ export interface BillNotificationSettings {
   pushSubscription: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface Statement {
+  id: string;
+  userId: string;
+  accountId: string;
+  statementDate: string; // "YYYY-MM-DD"
+  dueDate: string;       // "YYYY-MM-DD"
+  statementAmount: number;
+  minimumDue: number | null;
+  isFinalized: boolean;
+  source: string; // "plaid_liability" | "transaction_derived" | "manual"
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertStatementInput {
+  id?: string;
+  userId: string;
+  accountId: string;
+  statementDate: string;
+  dueDate: string;
+  statementAmount: number;
+  minimumDue?: number | null;
+  isFinalized?: boolean;
+  source?: string;
 }
 
 export interface UpsertBillNotificationSettingsInput {
