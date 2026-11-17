@@ -2346,4 +2346,117 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
     expect(calendar.summary.dueSoonCount).toBe(1);
     expect(calendar.summary.nextBillDue?.id).toBe(bill.id);
   });
+
+  it("synchronizes Statement when user updates due date for an account bill", async () => {
+    let upsertedStatement: any = null;
+    const mockDb = createMockDb({
+      getAccount: async () => mockCreditAccount,
+      getBill: async () => null,
+      upsertStatement: async (stmt) => {
+        upsertedStatement = stmt;
+        return stmt as any;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    // User updates due date on a derived bill for mockCreditAccount
+    const derivedBillId = `derived_${mockCreditAccount.id}_2026-11-18`;
+    await service.updateBillDueDate("user_123", derivedBillId, "2026-11-25");
+
+    expect(upsertedStatement).toBeTruthy();
+    expect(upsertedStatement.accountId).toBe(mockCreditAccount.id);
+    expect(upsertedStatement.dueDate).toBe("2026-11-25");
+    expect(upsertedStatement.statementDate).toBe("2026-10-25");
+    expect(upsertedStatement.source).toBe("manual");
+  });
+
+  it("deprecates isFinalized reliance by treating past statementDate as finalized regardless of DB flag", async () => {
+    let statementUpsertCount = 0;
+    // Statement has statementDate in the past (e.g. 2026-09-18), but legacy DB row had isFinalized: false
+    const existingPastStatement = {
+      id: "stmt_past",
+      userId: "user_123",
+      accountId: mockCreditAccount.id,
+      statementDate: "2026-09-18",
+      dueDate: "2026-10-18",
+      statementAmount: 320.5,
+      minimumDue: 25,
+      isFinalized: false, // Legacy unfinalized flag
+      source: "transaction_derived",
+      createdAt: "2026-09-18T00:00:00Z",
+      updatedAt: "2026-09-18T00:00:00Z",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [mockCreditAccount],
+      getBills: async () => [],
+      getStatement: async () => existingPastStatement,
+      upsertStatement: async (s) => {
+        statementUpsertCount++;
+        return s as any;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    // Viewed with reference date in October (2026-10-15 >= statementDate 2026-09-18)
+    const calendar = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-15T12:00:00Z"));
+
+    expect(calendar.bills.length).toBe(1);
+    expect(calendar.bills[0].statementAmount).toBe(320.5);
+    // Since today >= statementDate, it considers the statement finalized and does NOT trigger an upsert
+    expect(statementUpsertCount).toBe(0);
+  });
+
+  it("stored unpaid account bills dynamically resolve statement amount from Statement table", async () => {
+    // Stored bill has a stale/inaccurate frozen amount (e.g. 50000) from past carry-forward
+    const storedBillWithStaleAmount: Bill = {
+      id: "stored_bill_stale",
+      userId: "user_123",
+      accountId: mockCreditAccount.id,
+      name: "Chase Sapphire",
+      statementAmount: 50000, // Inaccurate frozen amount
+      minimumAmountDue: 1000,
+      dueDate: "2026-10-18",
+      dueDateOverride: null,
+      isPaid: false, // Unpaid
+      paidDate: null,
+      isPaidOverridden: false,
+      isDueDateOverridden: false,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-10-01T00:00:00Z",
+      updatedAt: "2026-10-01T00:00:00Z",
+    };
+
+    const finalizedStatement = {
+      id: "stmt_correct",
+      userId: "user_123",
+      accountId: mockCreditAccount.id,
+      statementDate: "2026-09-18",
+      dueDate: "2026-10-18",
+      statementAmount: 412.35, // Accurate statement cycle amount
+      minimumDue: 25,
+      isFinalized: true,
+      source: "transaction_derived",
+      createdAt: "2026-09-18T00:00:00Z",
+      updatedAt: "2026-09-18T00:00:00Z",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [mockCreditAccount],
+      getBills: async () => [storedBillWithStaleAmount],
+      getStatement: async () => finalizedStatement,
+    });
+
+    const service = new BillsService(mockDb);
+    const calendar = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-15T12:00:00Z"));
+
+    expect(calendar.bills.length).toBe(1);
+    const bill = calendar.bills[0];
+    // Dynamic resolution supersedes the stale stored amount (50000) with the accurate statement amount (412.35)
+    expect(bill.statementAmount).toBe(412.35);
+    expect(bill.minimumAmountDue).toBe(25);
+  });
 });
