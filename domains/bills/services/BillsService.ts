@@ -844,13 +844,18 @@ export class BillsService {
       const effectiveDueDate = effectiveBill.dueDateOverride || effectiveBill.dueDate;
 
       // For revolving credit card bills: resolve statement amount from Statement table
-      // or derive dynamically from cycle transactions if not finalized
-      if (!isLoan && effectiveBill.accountId && acc && effectiveBill.id.startsWith("derived_")) {
+      // or derive dynamically from cycle transactions if not finalized.
+      // Explicitly stored bills that are already marked paid retain their confirmed paid statement amount.
+      const isExplicitPaidBill = !effectiveBill.id.startsWith("derived_") && effectiveBill.isPaid;
+      if (!isLoan && effectiveBill.accountId && acc && !isExplicitPaidBill) {
         const statementDate = deriveStatementClosingDate(effectiveDueDate);
         // Look up existing statement in DB
         let statement = await this.repository.getStatement(acc.id, effectiveDueDate);
 
-        if (!statement || !statement.isFinalized) {
+        // A statement is considered finalized when today has reached or passed its statement closing date
+        const isStatementFinalized = statement ? (todayStr >= statement.statementDate) : false;
+
+        if (!statement || !isStatementFinalized) {
           const txsForAcc = accountTransactionsMap.get(effectiveBill.accountId) || [];
           // If non-payment purchase transactions exist for the cycle, derive statement amount
           const derivedAmt = deriveCreditCardBillAmount(acc, effectiveDueDate, statementDate, txsForAcc, effectiveBill);
@@ -1185,6 +1190,29 @@ export class BillsService {
         throw new NotFoundError("Bill not found");
       }
       updatedBill = await this.repository.updateBillDueDate(billId, userId, dueDateOverride);
+    }
+
+    // When updating due date for an account bill, also update or create the Statement
+    // so that the statement closing date and due date align immediately with the user's preferred date
+    if (updatedBill.accountId) {
+      const effectiveDueDate = updatedBill.dueDateOverride || updatedBill.dueDate;
+      const statementDate = deriveStatementClosingDate(effectiveDueDate);
+      const isStatementFinalized = new Date().toISOString().slice(0, 10) >= statementDate;
+
+      try {
+        await this.repository.upsertStatement({
+          userId,
+          accountId: updatedBill.accountId,
+          statementDate,
+          dueDate: effectiveDueDate,
+          statementAmount: updatedBill.statementAmount,
+          minimumDue: updatedBill.minimumAmountDue ?? null,
+          isFinalized: isStatementFinalized,
+          source: "manual",
+        });
+      } catch (err) {
+        console.warn("Failed to synchronize statement with due date override:", err);
+      }
     }
 
     // Invalidate screen cache for bills so next request gets fresh calendar data
