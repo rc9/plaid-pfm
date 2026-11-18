@@ -234,10 +234,20 @@ export function isMonthWithinHorizon(
  */
 export function deriveLoanMonthlyAmount(
   account: Account,
-  previousBills: Bill[] = []
+  previousBills: Bill[] = [],
+  transactions: Transaction[] = []
 ): number {
+  // 1. Look for valid previous bills for this account whose statementAmount is a realistic installment
+  // (i.e. not storing the entire principal loan balance >= 50% of current_balance, unless the account balance is tiny)
   const prevBills = previousBills
-    .filter((b) => b.accountId === account.id && b.statementAmount > 0)
+    .filter((b) => {
+      if (b.accountId !== account.id || b.statementAmount <= 0) return false;
+      // If current balance is substantial (> $500), reject previous bills that stored the full balance (>= 50% of balance)
+      if (account.current_balance > 500 && b.statementAmount >= account.current_balance * 0.5) {
+        return false;
+      }
+      return true;
+    })
     .sort((a, b) => {
       const dateA = a.dueDateOverride || a.dueDate;
       const dateB = b.dueDateOverride || b.dueDate;
@@ -246,6 +256,59 @@ export function deriveLoanMonthlyAmount(
 
   if (prevBills.length > 0) {
     return prevBills[0].statementAmount;
+  }
+
+  // 2. Look for past payment transactions matching this loan
+  if (transactions && transactions.length > 0) {
+    const loanNameTokens = (account.official_name || account.name || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, " ")
+      .split(/\s+/)
+      .filter((t) => t.length > 2 && t !== "the" && t !== "and" && t !== "plaid");
+
+    const subtype = (account.subtype || "").toLowerCase();
+
+    const matchingTx = transactions
+      .filter((t) => {
+        const amt = Math.abs(t.amount);
+        if (amt <= 0) return false;
+        // Don't match transactions that equal or exceed the total principal balance
+        if (account.current_balance > 500 && amt >= account.current_balance * 0.5) return false;
+
+        // Condition A: direct transaction on the loan account (credit or payment)
+        if (t.account_id === account.id) {
+          return true;
+        }
+
+        // Condition B: payment transaction by category matching loan subtype
+        const cat = (t.category || "").toUpperCase();
+        const catDet = (t.category_detailed || "").toUpperCase();
+        const isLoanCat = cat.includes("LOAN") || catDet.includes("LOAN");
+
+        if (subtype.includes("mortgage") && (catDet.includes("MORTGAGE") || isLoanCat)) {
+          if (catDet.includes("MORTGAGE")) return true;
+        }
+        if ((subtype.includes("auto") || subtype.includes("car")) && (catDet.includes("CAR") || catDet.includes("AUTO") || isLoanCat)) {
+          if (catDet.includes("CAR") || catDet.includes("AUTO")) return true;
+        }
+        if (subtype.includes("student") && (catDet.includes("STUDENT") || isLoanCat)) {
+          if (catDet.includes("STUDENT")) return true;
+        }
+
+        // Condition C: description / name matching loan account keywords
+        const txName = (t.name || "").toLowerCase();
+        const matchesName = loanNameTokens.length > 0 && loanNameTokens.some((tok) => txName.includes(tok));
+        if (matchesName && isLoanCat) return true;
+
+        if (account.mask && t.name?.includes(account.mask)) return true;
+
+        return false;
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    if (matchingTx.length > 0) {
+      return Math.abs(matchingTx[0].amount);
+    }
   }
 
   return account.current_balance;
@@ -770,6 +833,18 @@ export class BillsService {
         if (!isLoan && (!acc?.next_payment_due_date || !acc.next_payment_due_date.startsWith(targetMonth))) {
           accountIdsToFetch.add(bill.accountId);
         }
+
+        // Also fetch for loans to look up previous installment payments
+        if (isLoan) {
+          accountIdsToFetch.add(bill.accountId);
+        }
+      }
+    }
+
+    // Always fetch depository/checking accounts so loan payments made from checking can be discovered
+    for (const acc of accountMap.values()) {
+      if (acc.type === "depository") {
+        accountIdsToFetch.add(acc.id);
       }
     }
 
@@ -879,6 +954,25 @@ export class BillsService {
         if (statement) {
           effectiveBill.statementAmount = statement.statementAmount;
           effectiveBill.minimumAmountDue = statement.minimumDue;
+        }
+      }
+
+      // For loan bills: if a bill (derived or previously stored) reflects the entire total loan balance
+      // (statementAmount >= 50% of current_balance for substantial loans), attempt to derive the monthly
+      // installment from previous payment transactions or valid prior payments.
+      if (isLoan && effectiveBill.accountId && acc && !effectiveBill.isPaid) {
+        const isStoringFullBalance = acc.current_balance > 500 && effectiveBill.statementAmount >= acc.current_balance * 0.5;
+        if (isStoringFullBalance) {
+          // Flatten all transactions available across accounts (including checking accounts)
+          const allTxs: Transaction[] = [];
+          for (const txList of accountTransactionsMap.values()) {
+            allTxs.push(...txList);
+          }
+          const monthlyInstallment = deriveLoanMonthlyAmount(acc, allUserBills, allTxs);
+          if (monthlyInstallment > 0 && monthlyInstallment < effectiveBill.statementAmount) {
+            effectiveBill.statementAmount = monthlyInstallment;
+            effectiveBill.minimumAmountDue = deriveMinimumPayment(acc.type, monthlyInstallment);
+          }
         }
       }
 

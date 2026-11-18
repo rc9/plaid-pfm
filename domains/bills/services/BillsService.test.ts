@@ -2124,6 +2124,152 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
     expect(monthlyAmt).toBe(2450.75);
   });
 
+  it("derives loan monthly amount from past payment transactions when previous bills store full balance", () => {
+    const mortgageAccount: Account = {
+      ...mockLoanAccount,
+      id: "acc_loan_mortgage",
+      name: "Plaid Mortgage",
+      subtype: "mortgage",
+      current_balance: 56302.06, // Total mortgage balance
+      next_payment_due_date: "2026-11-01",
+    };
+
+    // Stored bill erroneously saved the entire mortgage balance
+    const badBills: Bill[] = [
+      {
+        id: "bill_old_mortgage",
+        userId: "user_123",
+        accountId: "acc_loan_mortgage",
+        name: "Plaid Mortgage",
+        statementAmount: 56302.06,
+        minimumAmountDue: 56302.06,
+        dueDate: "2026-10-01",
+        dueDateOverride: null,
+        isPaid: false,
+        paidDate: null,
+        isPaidOverridden: false,
+        isDueDateOverridden: false,
+        paidTransactionIds: [],
+        autoPayEnabled: false,
+        notes: null,
+        category: "Loans & Mortgages",
+        createdAt: "2026-10-01",
+        updatedAt: "2026-10-01",
+      },
+    ];
+
+    const pastTransactions: Transaction[] = [
+      {
+        id: "tx_mortgage_pmt",
+        account_id: "acc_checking_1",
+        amount: 1840,
+        date: "2026-07-15",
+        authorized_date: null,
+        name: "PORTFOLIO LINE PAYMENT",
+        merchant_name: null,
+        category: "LOAN_PAYMENTS",
+        category_detailed: "LOAN_PAYMENTS_MORTGAGE_PAYMENT",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+        created_at: "2026-07-15",
+        updated_at: "2026-07-15",
+      },
+    ];
+
+    const monthlyAmt = deriveLoanMonthlyAmount(mortgageAccount, badBills, pastTransactions);
+    expect(monthlyAmt).toBe(1840);
+  });
+
+  it("getBillsCalendar corrects loan bills with full principal balance using payment transactions", async () => {
+    const mortgageAccount: Account = {
+      ...mockLoanAccount,
+      id: "acc_loan_mortgage",
+      name: "Plaid Mortgage",
+      subtype: "mortgage",
+      current_balance: 56302.06,
+      next_payment_due_date: "2026-11-01",
+    };
+
+    const checkingAccount: Account = {
+      id: "acc_checking_1",
+      user_id: "user_123",
+      item_id: "item_chk",
+      name: "Cash Management",
+      official_name: "Checking",
+      mask: "1234",
+      type: "depository",
+      subtype: "checking",
+      current_balance: 10000,
+      available_balance: 10000,
+      limit_amount: null,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-01-01",
+      updated_at: "2026-01-01",
+    };
+
+    // Stored bill with full principal balance
+    const storedMortgageBill: Bill = {
+      id: "bill_mortgage_nov",
+      userId: "user_123",
+      accountId: "acc_loan_mortgage",
+      name: "Plaid Mortgage",
+      statementAmount: 56302.06,
+      minimumAmountDue: 56302.06,
+      dueDate: "2026-11-01",
+      dueDateOverride: null,
+      isPaid: false,
+      paidDate: null,
+      isPaidOverridden: false,
+      isDueDateOverridden: false,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      notes: null,
+      category: "Loans & Mortgages",
+      createdAt: "2026-10-01",
+      updatedAt: "2026-10-01",
+    };
+
+    const pastTransactions: Transaction[] = [
+      {
+        id: "tx_mortgage_pmt",
+        account_id: "acc_checking_1",
+        amount: 1840,
+        date: "2026-07-15",
+        authorized_date: null,
+        name: "PORTFOLIO LINE PAYMENT",
+        merchant_name: null,
+        category: "LOAN_PAYMENTS",
+        category_detailed: "LOAN_PAYMENTS_MORTGAGE_PAYMENT",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+        created_at: "2026-07-15",
+        updated_at: "2026-07-15",
+      },
+    ];
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [mortgageAccount, checkingAccount],
+      getBills: async () => [storedMortgageBill],
+      getTransactionsForAccount: async (accId) => {
+        if (accId === "acc_checking_1") return pastTransactions;
+        return [];
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const calendar = await service.getBillsCalendar("user_123", "2026-11", new Date("2026-11-15T12:00:00Z"));
+
+    expect(calendar.bills.length).toBe(1);
+    const loanBill = calendar.bills[0];
+    expect(loanBill.statementAmount).toBe(1840);
+    expect(loanBill.minimumAmountDue).toBe(1840);
+  });
+
   it("derives revolving credit card bill amount by summing non-payment transactions in the billing cycle", () => {
     const ccAccount: Account = {
       ...mockCreditAccount,
