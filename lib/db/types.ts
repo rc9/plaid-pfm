@@ -16,6 +16,7 @@ export interface PlaidLink {
 
 export interface Account {
   id: string;
+  stable_id?: string | null;
   user_id: string;
   item_id: string | null;
   name: string;

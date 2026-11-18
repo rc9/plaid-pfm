@@ -396,8 +396,10 @@ export class PlaidService {
     const accessToken = exchangeData.access_token;
     const itemId = exchangeData.item_id;
 
-    // 2. Remove duplicate link if reconnecting same institution
+    // 2. Query existing accounts and links for signature matching on reconnect
     const existingLinks = await this.repository.getPlaidLinks(userId);
+    const existingAccounts = await this.repository.getAccounts({ userId });
+
     const duplicateLink = existingLinks.find(
       (link) =>
         link.id !== "item_demo_1" &&
@@ -435,40 +437,101 @@ export class PlaidService {
     }
 
     const accountsData = await this.plaidApi.fetchPlaidAccounts(accessToken, credentials);
+    const existingAccountMap = new Map(existingAccounts.map((ea) => [ea.id, ea]));
+    const matchedAccountIds = new Set<string>();
+
     const accountsToSave: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a: any, idx: number) => {
       const type = (a.type || "").toLowerCase();
       const subtype = (a.subtype || "").toLowerCase();
-      let gradient = "from-cyan-400 via-teal-500 to-emerald-500";
+      const mask = a.mask || null;
 
-      if (type === "depository") {
-        gradient = "from-emerald-400 via-teal-500 to-cyan-600";
-      } else if (type === "investment") {
-        gradient = "from-blue-500 via-indigo-600 to-violet-700";
-      } else if (type === "loan") {
-        if (subtype.includes("mortgage") || a.name.toLowerCase().includes("mortgage")) {
-          gradient = "from-rose-600 via-red-600 to-orange-700";
+      // Inbound Account Signature Matching:
+      // Match by same userId, same institution, same mask (last 4 digits), and same type/subtype.
+      let matchedExisting: Account | undefined = undefined;
+
+      // Direct ID match first
+      if (existingAccountMap.has(a.account_id)) {
+        matchedExisting = existingAccountMap.get(a.account_id);
+      }
+
+      // Signature matching if no direct ID match
+      if (!matchedExisting && mask) {
+        matchedExisting = existingAccounts.find((ea) => {
+          if (matchedAccountIds.has(ea.id)) return false;
+          const maskMatches = ea.mask === mask;
+          const typeMatches = ea.type.toLowerCase() === type;
+          const subtypeMatches =
+            (!ea.subtype && !subtype) ||
+            (ea.subtype && subtype && ea.subtype.toLowerCase() === subtype);
+
+          let instMatches = false;
+          if (duplicateLink) {
+            instMatches = ea.item_id === duplicateLink.id || ea.item_id === duplicateLink.item_id;
+          } else {
+            // Find link corresponding to ea.item_id
+            const eaLink = existingLinks.find((l) => l.id === ea.item_id || l.item_id === ea.item_id);
+            if (eaLink) {
+              instMatches = Boolean(
+                (institution?.institution_id && eaLink.institution_id === institution.institution_id) ||
+                (institution?.name && eaLink.institution_name === institution.name)
+              );
+            }
+          }
+
+          return maskMatches && typeMatches && subtypeMatches && instMatches;
+        });
+      }
+
+      if (matchedExisting) {
+        matchedAccountIds.add(matchedExisting.id);
+      }
+
+      let gradient = matchedExisting?.color_gradient || "from-cyan-400 via-teal-500 to-emerald-500";
+
+      if (!matchedExisting?.color_gradient) {
+        if (type === "depository") {
+          gradient = "from-emerald-400 via-teal-500 to-cyan-600";
+        } else if (type === "investment") {
+          gradient = "from-blue-500 via-indigo-600 to-violet-700";
+        } else if (type === "loan") {
+          if (subtype.includes("mortgage") || a.name.toLowerCase().includes("mortgage")) {
+            gradient = "from-rose-600 via-red-600 to-orange-700";
+          } else {
+            gradient = "from-orange-500 via-amber-600 to-stone-700";
+          }
         } else {
-          gradient = "from-orange-500 via-amber-600 to-stone-700";
+          const creditGradients = [
+            "from-cyan-400 via-teal-500 to-emerald-500",
+            "from-amber-400 via-orange-500 to-rose-500",
+            "from-purple-500 via-indigo-500 to-blue-600",
+            "from-pink-500 via-rose-500 to-yellow-400",
+          ];
+          gradient = creditGradients[idx % creditGradients.length];
         }
-      } else {
-        const creditGradients = [
-          "from-cyan-400 via-teal-500 to-emerald-500",
-          "from-amber-400 via-orange-500 to-rose-500",
-          "from-purple-500 via-indigo-500 to-blue-600",
-          "from-pink-500 via-rose-500 to-yellow-400",
-        ];
-        gradient = creditGradients[idx % creditGradients.length];
       }
 
       const liability = liabilitiesMap.get(a.account_id);
+      const isCustomName = Boolean(matchedExisting && matchedExisting.name && matchedExisting.name !== a.name);
+      const resolvedName = matchedExisting?.name || a.name;
+      const resolvedOfficialName = isCustomName
+        ? matchedExisting?.official_name || matchedExisting?.name || a.official_name || null
+        : matchedExisting?.official_name || a.official_name || null;
+
+      const nextPaymentDueDate =
+        liability?.nextPaymentDueDate || matchedExisting?.next_payment_due_date || null;
+
+      // Preserve stable account identity when matched
+      const resolvedId = matchedExisting ? matchedExisting.id : a.account_id;
+      const resolvedStableId = matchedExisting ? (matchedExisting.stable_id || matchedExisting.id) : a.account_id;
 
       return {
-        id: a.account_id,
+        id: resolvedId,
+        stable_id: resolvedStableId,
         user_id: userId,
         item_id: plaidLink.id,
-        name: a.name,
-        official_name: a.official_name || null,
-        mask: a.mask || null,
+        name: resolvedName,
+        official_name: resolvedOfficialName,
+        mask: mask,
         type: a.type,
         subtype: a.subtype || null,
         current_balance: a.balances.current ?? 0,
@@ -476,7 +539,7 @@ export class PlaidService {
         limit_amount: a.balances.limit ?? null,
         iso_currency_code: a.balances.iso_currency_code || "USD",
         color_gradient: gradient,
-        next_payment_due_date: liability?.nextPaymentDueDate || null,
+        next_payment_due_date: nextPaymentDueDate,
       };
     });
 
@@ -523,10 +586,19 @@ export class PlaidService {
     const syncRes = await this.plaidApi.syncPlaidTransactions(accessToken, null, credentials);
 
     if (syncRes.added.length > 0 || syncRes.modified.length > 0) {
+      // Map inbound Plaid account IDs to resolved account IDs (for matched accounts)
+      const plaidToResolvedAccountId = new Map<string, string>();
+      for (const rawAcc of accountsData.accounts) {
+        const savedAcc = accountsToSave.find((s) => s.mask === (rawAcc.mask || null) && s.type.toLowerCase() === (rawAcc.type || "").toLowerCase());
+        if (savedAcc) {
+          plaidToResolvedAccountId.set(rawAcc.account_id, savedAcc.id);
+        }
+      }
+
       const allTx = [...syncRes.added, ...syncRes.modified];
       const transactionsToSave: Omit<Transaction, "created_at" | "updated_at">[] = allTx.map((tx: any) => ({
         id: tx.transaction_id,
-        account_id: tx.account_id,
+        account_id: plaidToResolvedAccountId.get(tx.account_id) || tx.account_id,
         amount: tx.amount,
         date: tx.date,
         authorized_date: tx.authorized_date || null,

@@ -714,6 +714,134 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
     expect(savedAccounts[0].id).toBe("acc_new_1");
     expect(upsertedTxs.length).toBe(0);
   });
+
+  it("preserves stable account identity, custom name, and bills when reconnecting an institution", async () => {
+    let savedAccounts: any[] = [];
+    const upsertedBills: any[] = [];
+
+    const existingOldAccount = {
+      id: "acc_existing_chase_checking",
+      stable_id: "cuid_stable_chase_checking",
+      user_id: "user_1",
+      item_id: "link_old",
+      name: "My Custom Checking Name",
+      official_name: "Chase Total Checking",
+      mask: "1234",
+      type: "depository",
+      subtype: "checking",
+      current_balance: 1500,
+      available_balance: 1500,
+      limit_amount: null,
+      iso_currency_code: "USD",
+      color_gradient: "from-emerald-400 via-teal-500 to-cyan-600",
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    };
+
+    const mockRepo = createMockPlaidRepository({
+      getPlaidLinks: vi.fn().mockResolvedValue([
+        {
+          id: "link_old",
+          item_id: "itm_old",
+          access_token: "tok_old",
+          institution_id: "ins_chase",
+          institution_name: "Chase",
+          sync_cursor: null,
+          status: "good",
+          client_id: "client_1",
+          user_id: "user_1",
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        },
+      ]),
+      getAccounts: vi.fn().mockResolvedValue([existingOldAccount]),
+      saveAccounts: vi.fn().mockImplementation(async (accs) => {
+        savedAccounts = accs;
+      }),
+      getBills: vi.fn().mockResolvedValue([
+        {
+          id: "bill_1",
+          userId: "user_1",
+          accountId: "acc_existing_chase_checking",
+          name: "My Custom Checking Name",
+          statementAmount: 0,
+          dueDate: "2026-11-20",
+          dueDateOverride: null,
+          isPaid: false,
+        },
+      ]),
+      upsertBill: vi.fn().mockImplementation(async (b) => {
+        upsertedBills.push(b);
+        return b as any;
+      }),
+    });
+
+    // Inbound account from Plaid with brand new account_id ("acc_plaid_brand_new_id")
+    // but same mask ("1234"), type ("depository"), and subtype ("checking")
+    const mockApi = createMockPlaidApi({
+      exchangePlaidPublicToken: vi.fn().mockResolvedValue({
+        access_token: "access_token_relinked",
+        item_id: "item_relinked_456",
+      }),
+      fetchPlaidAccounts: vi.fn().mockResolvedValue({
+        accounts: [
+          {
+            account_id: "acc_plaid_brand_new_id",
+            name: "Chase Total Checking (Refreshed)",
+            official_name: "Chase Total Checking",
+            mask: "1234",
+            type: "depository",
+            subtype: "checking",
+            balances: { current: 2500, available: 2500, iso_currency_code: "USD" },
+          },
+        ],
+      }),
+      syncPlaidTransactions: vi.fn().mockResolvedValue({
+        added: [
+          {
+            transaction_id: "tx_new_1",
+            account_id: "acc_plaid_brand_new_id",
+            amount: 50.0,
+            date: "2026-11-18",
+            name: "Grocery Store",
+          },
+        ],
+        modified: [],
+        removed: [],
+        nextCursor: "cursor_new",
+      }),
+    });
+
+    let upsertedTxs: any[] = [];
+    mockRepo.upsertTransactions = vi.fn().mockImplementation(async (txs) => {
+      upsertedTxs = txs;
+    });
+
+    const service = new PlaidService(mockRepo, undefined, mockApi);
+    const result = await service.exchangeAndLinkAccount("user_1", {
+      publicToken: "public-sandbox-token-2",
+      institution: { institution_id: "ins_chase", name: "Chase" },
+      credentials: { clientId: "client_1", secret: "sec_1", env: "sandbox" },
+    });
+
+    expect(result.success).toBe(true);
+    expect(savedAccounts.length).toBe(1);
+
+    // CRITICAL: ID and stable ID continuity preserved
+    expect(savedAccounts[0].id).toBe("acc_existing_chase_checking");
+    expect(savedAccounts[0].stable_id).toBe("cuid_stable_chase_checking");
+
+    // Custom user name preserved
+    expect(savedAccounts[0].name).toBe("My Custom Checking Name");
+
+    // Balances and link item updated
+    expect(savedAccounts[0].current_balance).toBe(2500);
+    expect(savedAccounts[0].item_id).toBe("item_item_relinked_456");
+
+    // Ingested transactions mapped to the persistent account ID
+    expect(upsertedTxs.length).toBe(1);
+    expect(upsertedTxs[0].account_id).toBe("acc_existing_chase_checking");
+  });
 });
 
 describe("PlaidService - getPlaidConfigSummary", () => {
