@@ -422,9 +422,8 @@ export class PlaidService {
 
     const duplicateLink = existingLinks.find(
       (link) =>
-        link.id !== "item_demo_1" &&
-        ((institution?.institution_id && link.institution_id === institution.institution_id) ||
-         (institution?.name && link.institution_name === institution.name))
+        (institution?.institution_id && link.institution_id === institution.institution_id) ||
+        (institution?.name && link.institution_name === institution.name)
     );
 
     if (duplicateLink) {
@@ -467,7 +466,7 @@ export class PlaidService {
     const matchedAccountIds = new Set<string>();
 
     const accountsToSave: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a: any, idx: number) => {
-      const type = (a.type || "").toLowerCase();
+      const accountType = (a.type || "").toLowerCase();
       const subtype = (a.subtype || "").toLowerCase();
       const mask = a.mask || null;
 
@@ -484,17 +483,13 @@ export class PlaidService {
       if (!matchedExisting && mask) {
         matchedExisting = existingAccounts.find((ea) => {
           if (matchedAccountIds.has(ea.id)) return false;
-          const maskMatches = ea.mask === mask;
-          const typeMatches = ea.type.toLowerCase() === type;
-          const subtypeMatches =
-            (!ea.subtype && !subtype) ||
-            (ea.subtype && subtype && ea.subtype.toLowerCase() === subtype);
 
+          // Institution matching:
+          // The account must belong to the institution being reconnected (via duplicateLink or institution metadata)
           let instMatches = false;
           if (duplicateLink) {
             instMatches = ea.item_id === duplicateLink.id || ea.item_id === duplicateLink.item_id;
           } else {
-            // Find link corresponding to ea.item_id
             const eaLink = existingLinks.find((l) => l.id === ea.item_id || l.item_id === ea.item_id);
             if (eaLink) {
               instMatches = Boolean(
@@ -504,7 +499,13 @@ export class PlaidService {
             }
           }
 
-          return maskMatches && typeMatches && subtypeMatches && instMatches;
+          const maskMatches = ea.mask === mask;
+          const typeMatches = ea.type.toLowerCase() === accountType;
+          const subtypeMatches =
+            (!ea.subtype && !subtype) ||
+            (ea.subtype && subtype && ea.subtype.toLowerCase() === subtype);
+
+          return instMatches && maskMatches && typeMatches && subtypeMatches;
         });
       }
 
@@ -515,11 +516,11 @@ export class PlaidService {
       let gradient = matchedExisting?.color_gradient || "from-cyan-400 via-teal-500 to-emerald-500";
 
       if (!matchedExisting?.color_gradient) {
-        if (type === "depository") {
+        if (accountType === "depository") {
           gradient = "from-emerald-400 via-teal-500 to-cyan-600";
-        } else if (type === "investment") {
+        } else if (accountType === "investment") {
           gradient = "from-blue-500 via-indigo-600 to-violet-700";
-        } else if (type === "loan") {
+        } else if (accountType === "loan") {
           if (subtype.includes("mortgage") || a.name.toLowerCase().includes("mortgage")) {
             gradient = "from-rose-600 via-red-600 to-orange-700";
           } else {
@@ -573,8 +574,9 @@ export class PlaidService {
     // Initial bill generation for newly linked liabilities
     if (liabilitiesMap.size > 0) {
       for (const acc of accountsToSave) {
-        const rawPlaidId = acc.plaid_account_id || acc.id;
-        const liability = liabilitiesMap.get(rawPlaidId) || liabilitiesMap.get(acc.id);
+        // Look up by Plaid's external account ID, falling back to internal ID only for legacy data
+        const plaidAccountId = acc.plaid_account_id || acc.id;
+        const liability = liabilitiesMap.get(plaidAccountId) || liabilitiesMap.get(acc.id);
         if (liability && liability.nextPaymentDueDate) {
           const existingBills = await this.repository.getBills(userId, liability.nextPaymentDueDate.slice(0, 7));
           const existingBill = existingBills.find((b) => b.accountId === acc.id);
