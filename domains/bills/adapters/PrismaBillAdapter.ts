@@ -60,16 +60,4 @@ export class PrismaBillAdapter implements BillRepositoryPort {
   async getTransactions(filters: TransactionFilters): Promise<{ transactions: Transaction[]; total: number }> {
     return this.db.getTransactions(filters);
   }
-
-  async getStatements(userId: string, month?: string) {
-    return this.db.getStatements(userId, month);
-  }
-
-  async getStatement(accountId: string, dueDate: string) {
-    return this.db.getStatement(accountId, dueDate);
-  }
-
-  async upsertStatement(statement: any) {
-    return this.db.upsertStatement(statement);
-  }
 }
