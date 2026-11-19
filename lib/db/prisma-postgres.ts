@@ -1,11 +1,5 @@
 import { screenCache } from "@/lib/cache/screen-cache";
 import { PrismaClient, Prisma } from "@prisma/client";
-
-if (typeof (BigInt.prototype as any).toJSON === "undefined") {
-  (BigInt.prototype as any).toJSON = function () {
-    return Number(this);
-  };
-}
 import { getPrismaClient } from "@/lib/prisma";
 import crypto from "crypto";
 import { getCategoryMeta } from "../categories";

@@ -37,9 +37,6 @@ export interface BillsCalendarData {
   month: string; // "YYYY-MM"
   bills: EnrichedBillItem[];
   summary: BillsCalendarSummary;
-  allowedMonths?: string[];
-  minMonth?: string;
-  maxMonth?: string;
 }
 
 export type {

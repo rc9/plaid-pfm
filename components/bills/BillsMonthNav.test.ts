@@ -44,10 +44,10 @@ describe("BillsMonthNav FE component", () => {
     expect(html).toMatch(/<button[^>]*aria-label="Next month"[^>]*aria-disabled="false"/);
   });
 
-  it("disables next month button when canNextMonth is false (limited to known future statements from liabilities)", () => {
+  it("disables next month button when canNextMonth is false (limited to 1 month forward)", () => {
     const html = renderToString(
       React.createElement(BillsMonthNav, {
-        formattedMonthTitle: "November 2026",
+        formattedMonthTitle: "December 2026",
         onPrevMonth: () => {},
         onNextMonth: () => {},
         onToday: () => {},
@@ -56,7 +56,7 @@ describe("BillsMonthNav FE component", () => {
       })
     );
 
-    expect(html).toContain("November 2026");
+    expect(html).toContain("December 2026");
     // Next month button should be disabled
     expect(html).toMatch(/<button[^>]*aria-label="Next month"[^>]*disabled/);
     expect(html).toContain('aria-disabled="true"');

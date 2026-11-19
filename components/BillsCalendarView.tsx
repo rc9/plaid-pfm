@@ -116,15 +116,18 @@ export function BillsCalendarView({
     fetchCalendar();
   }, [fetchCalendar, refreshTrigger]);
 
-  // Earliest allowed month is 3 months back from the current month (e.g. 2026-11 -> 2026-08)
-  const defaultMinMonth = useMemo(() => {
+  // Hardcoded navigation limits: strictly 3 months back and 1 month forward from current month
+  const minMonth = useMemo(() => {
     const [y, m] = currentMonthStr.split("-").map(Number);
     const d = new Date(Date.UTC(y, m - 1 - 3, 1));
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
   }, [currentMonthStr]);
 
-  const minMonth = data?.minMonth || defaultMinMonth;
-  const maxMonth = data?.maxMonth || currentMonthStr;
+  const maxMonth = useMemo(() => {
+    const [y, m] = currentMonthStr.split("-").map(Number);
+    const d = new Date(Date.UTC(y, m - 1 + 1, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  }, [currentMonthStr]);
 
   const prevMonthStr = useMemo(() => {
     const [year, month] = selectedMonth.split("-").map(Number);
@@ -148,30 +151,19 @@ export function BillsCalendarView({
     return `${nextYear}-${String(nextMonth).padStart(2, "0")}`;
   }, [selectedMonth]);
 
-  const canPrevMonth = useMemo(() => {
-    if (data?.allowedMonths) {
-      return data.allowedMonths.includes(prevMonthStr);
-    }
-    return prevMonthStr >= minMonth;
-  }, [data?.allowedMonths, prevMonthStr, minMonth]);
+  const canPrevMonth = prevMonthStr >= minMonth;
+  const canNextMonth = nextMonthStr <= maxMonth;
 
-  const canNextMonth = useMemo(() => {
-    if (data?.allowedMonths) {
-      return data.allowedMonths.includes(nextMonthStr);
-    }
-    return nextMonthStr <= maxMonth;
-  }, [data?.allowedMonths, nextMonthStr, maxMonth]);
-
-  // Clamp selectedMonth if out of bounds from returned API metadata
+  // Clamp selectedMonth if out of bounds
   useEffect(() => {
-    if (data?.minMonth && selectedMonth < data.minMonth) {
-      setSelectedMonth(data.minMonth);
-      setSelectedDate(`${data.minMonth}-01`);
-    } else if (data?.maxMonth && selectedMonth > data.maxMonth) {
-      setSelectedMonth(data.maxMonth);
-      setSelectedDate(`${data.maxMonth}-01`);
+    if (selectedMonth < minMonth) {
+      setSelectedMonth(minMonth);
+      setSelectedDate(`${minMonth}-01`);
+    } else if (selectedMonth > maxMonth) {
+      setSelectedMonth(maxMonth);
+      setSelectedDate(`${maxMonth}-01`);
     }
-  }, [data?.minMonth, data?.maxMonth, selectedMonth]);
+  }, [minMonth, maxMonth, selectedMonth]);
 
   // Month navigation helpers
   const handlePrevMonth = () => {
