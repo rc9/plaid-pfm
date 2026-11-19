@@ -19,6 +19,7 @@ import {
 import {
   Account,
   Bill,
+  UpsertBillInput,
   BillNotificationSettings,
   Transaction,
 } from "@/lib/db/types";
@@ -3118,5 +3119,120 @@ describe("BillsService - Consolidated Billing Domain Model (Option 3)", () => {
     expect(storedStatement).toBeTruthy();
     expect(storedStatement.statementDate).toBe("2026-10-25");
     expect(storedStatement.dueDate).toBe("2026-11-25");
+  });
+});
+
+describe("BillsService - Persist Statement Data on Bills (Option 1)", () => {
+  it("persists statement metadata directly onto bill row during carryover and override", async () => {
+    const account: Account = {
+      ...mockCreditAccount,
+      id: "acc_opt1_persist",
+      name: "Chase Sapphire",
+      current_balance: 1200,
+    };
+
+    let savedBillPayload: UpsertBillInput | null = null;
+    const previousBill: Bill = {
+      id: "bill_prev_opt1",
+      userId: "user_123",
+      accountId: "acc_opt1_persist",
+      name: "Chase Sapphire",
+      statementAmount: 1200,
+      minimumAmountDue: 40,
+      dueDate: "2026-10-15",
+      dueDateOverride: "2026-10-22",
+      isDueDateOverridden: true,
+      statementDate: "2026-09-22",
+      source: "manual",
+      isFinalized: true,
+      isPaid: true,
+      paidDate: "2026-10-20",
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-10-01T00:00:00Z",
+      updatedAt: "2026-10-01T00:00:00Z",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [account],
+      getBills: async () => [previousBill],
+      upsertBill: async (b) => {
+        savedBillPayload = b;
+        return {
+          ...b,
+          id: b.id || "bill_new_opt1",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        } as Bill;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const now = new Date("2026-11-10T12:00:00Z");
+
+    const cal = await service.getBillsCalendar("user_123", "2026-11", now);
+    expect(cal.bills.length).toBe(1);
+
+    // Verify upsertBill was called with statementDate, source, and isFinalized directly
+    expect(savedBillPayload).toBeTruthy();
+    expect(savedBillPayload!.accountId).toBe("acc_opt1_persist");
+    expect(savedBillPayload!.dueDateOverride).toBe("2026-11-22");
+    expect(savedBillPayload!.statementDate).toBe("2026-10-22");
+    expect(savedBillPayload!.source).toBe("manual");
+    expect(savedBillPayload!.isFinalized).toBe(true);
+  });
+
+  it("updateBillDueDate persists statementDate, source, and isFinalized on bills table", async () => {
+    let persistedBill: Bill = {
+      id: "bill_opt1_due_update",
+      userId: "user_123",
+      accountId: "acc_opt1_test",
+      name: "Amex Gold",
+      statementAmount: 600,
+      minimumAmountDue: 30,
+      dueDate: "2026-11-15",
+      dueDateOverride: null,
+      isDueDateOverridden: false,
+      isPaid: false,
+      paidDate: null,
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-11-01T00:00:00Z",
+      updatedAt: "2026-11-01T00:00:00Z",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [],
+      getBills: async () => [persistedBill],
+      getBill: async () => persistedBill,
+      updateBillDueDate: async (id, userId, override) => {
+        persistedBill = {
+          ...persistedBill,
+          dueDateOverride: override,
+          isDueDateOverridden: Boolean(override),
+        };
+        return persistedBill;
+      },
+      upsertBill: async (b) => {
+        persistedBill = {
+          ...persistedBill,
+          ...b,
+        } as Bill;
+        return persistedBill;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const updated = await service.updateBillDueDate("bill_opt1_due_update", "user_123", "2026-11-28");
+
+    expect(updated.dueDate).toBe("2026-11-28");
+    expect(updated.isDueDateOverridden).toBe(true);
+    expect(updated.statementDate).toBe("2026-10-28");
+    expect(updated.source).toBe("manual");
+
+    expect(persistedBill.statementDate).toBe("2026-10-28");
+    expect(persistedBill.source).toBe("manual");
   });
 });

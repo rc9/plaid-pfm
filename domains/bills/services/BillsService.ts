@@ -886,6 +886,8 @@ export class BillsService {
 
       if (!mergedBillsMap.has(key)) {
         if (dueInfo.source === "previous_override") {
+          const statementDate = deriveStatementClosingDate(effectiveDueDate);
+          const isFinalized = todayStr >= statementDate;
           const persistedBill = await this.repository.upsertBill({
             userId,
             accountId: acc.id,
@@ -895,6 +897,9 @@ export class BillsService {
             dueDate,
             dueDateOverride,
             isDueDateOverridden: true,
+            statementDate,
+            source: "manual",
+            isFinalized,
             isPaid,
             paidDate,
             isPaidOverridden: false,
@@ -905,6 +910,14 @@ export class BillsService {
           });
           mergedBillsMap.set(key, persistedBill);
         } else {
+          const statementDate = hasLiveLiability
+            ? (liabilityDue.statementDate || deriveStatementClosingDate(effectiveDueDate))
+            : deriveStatementClosingDate(effectiveDueDate);
+          const isFinalized = todayStr >= statementDate;
+          const source = hasLiveLiability
+            ? "plaid_liability"
+            : (paymentTxsInTargetMonth.length > 0 ? "transaction_derived" : "transaction_derived");
+
           mergedBillsMap.set(key, {
             id: `derived_${acc.id}_${dueDate}`,
             userId,
@@ -915,6 +928,9 @@ export class BillsService {
             dueDate,
             dueDateOverride,
             isDueDateOverridden,
+            statementDate,
+            source,
+            isFinalized,
             isPaid,
             paidDate,
             isPaidOverridden: false,
@@ -1465,19 +1481,37 @@ export class BillsService {
 
     // When updating due date for an account bill, also update or create the Statement
     // so that the statement closing date and due date align immediately with the user's preferred date
-    if (updatedBill.accountId) {
+    const billAccountId = updatedBill.accountId;
+    if (billAccountId) {
       const effectiveDueDate = updatedBill.dueDateOverride || updatedBill.dueDate;
       const statementDate = deriveStatementClosingDate(effectiveDueDate);
       const isStatementFinalized = new Date().toISOString().slice(0, 10) >= statementDate;
 
-      updatedBill.statementDate = statementDate;
-      updatedBill.source = "manual";
-      updatedBill.isFinalized = isStatementFinalized;
+      updatedBill = await this.repository.upsertBill({
+        id: updatedBill.id,
+        userId,
+        accountId: billAccountId,
+        name: updatedBill.name,
+        statementAmount: updatedBill.statementAmount,
+        minimumAmountDue: updatedBill.minimumAmountDue ?? null,
+        dueDate: updatedBill.dueDate,
+        dueDateOverride: updatedBill.dueDateOverride,
+        statementDate,
+        source: "manual",
+        isFinalized: isStatementFinalized,
+        isPaid: updatedBill.isPaid,
+        paidDate: updatedBill.paidDate,
+        isPaidOverridden: updatedBill.isPaidOverridden,
+        paidTransactionIds: updatedBill.paidTransactionIds,
+        autoPayEnabled: updatedBill.autoPayEnabled,
+        category: updatedBill.category,
+        notes: updatedBill.notes,
+      });
 
       try {
         await this.repository.upsertStatement({
           userId,
-          accountId: updatedBill.accountId,
+          accountId: billAccountId,
           statementDate,
           dueDate: effectiveDueDate,
           statementAmount: updatedBill.statementAmount,
