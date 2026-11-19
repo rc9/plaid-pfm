@@ -85,7 +85,6 @@ model PlaidLink {
 
 model Account {
   id               String   @id
-  stableId         String?  @default(cuid()) @map("stable_id")
   plaidAccountId   String?  @map("plaid_account_id")
   userId           String   @map("user_id")
   itemId           String?  @map("item_id")
@@ -112,7 +111,6 @@ model Account {
 
   @@index([userId])
   @@index([itemId])
-  @@index([stableId])
   @@index([plaidAccountId])
   @@map("accounts")
 }

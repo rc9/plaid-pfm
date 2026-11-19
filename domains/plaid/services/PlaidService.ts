@@ -259,7 +259,6 @@ export class PlaidService {
 
           return {
             id: existing ? existing.id : a.account_id,
-            stable_id: existing ? (existing.stable_id || existing.id) : a.account_id,
             plaid_account_id: a.account_id,
             user_id: userId,
             item_id: link.id,
@@ -547,13 +546,11 @@ export class PlaidService {
       const nextPaymentDueDate =
         liability?.nextPaymentDueDate || matchedExisting?.next_payment_due_date || null;
 
-      // Preserve stable account identity when matched, or generate a new internal cuid
+      // Preserve stable account identity (Account.id) when matched, or generate a new internal cuid
       const resolvedId = matchedExisting ? matchedExisting.id : generateStableAccountId();
-      const resolvedStableId = matchedExisting ? (matchedExisting.stable_id || matchedExisting.id) : resolvedId;
 
       return {
         id: resolvedId,
-        stable_id: resolvedStableId,
         plaid_account_id: a.account_id,
         user_id: userId,
         item_id: plaidLink.id,

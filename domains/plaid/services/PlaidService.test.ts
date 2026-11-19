@@ -722,7 +722,6 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
 
     const existingOldAccount = {
       id: "acc_existing_chase_checking",
-      stable_id: "cuid_stable_chase_checking",
       user_id: "user_1",
       item_id: "link_old",
       name: "My Custom Checking Name",
@@ -828,9 +827,8 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
     expect(result.success).toBe(true);
     expect(savedAccounts.length).toBe(1);
 
-    // CRITICAL: ID and stable ID continuity preserved
+    // CRITICAL: ID continuity preserved as the stable internal key
     expect(savedAccounts[0].id).toBe("acc_existing_chase_checking");
-    expect(savedAccounts[0].stable_id).toBe("cuid_stable_chase_checking");
     expect(savedAccounts[0].plaid_account_id).toBe("acc_plaid_brand_new_id");
 
     // Custom user name preserved
