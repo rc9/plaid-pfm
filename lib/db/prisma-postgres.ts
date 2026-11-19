@@ -261,6 +261,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         where: { id: a.id },
         create: {
           id: a.id,
+          plaidAccountId: a.plaid_account_id || a.id,
           userId: resolvedUserId,
           itemId: a.item_id || null,
           name: a.name,
@@ -276,6 +277,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           nextPaymentDueDate: a.next_payment_due_date || null,
         },
         update: {
+          plaidAccountId: a.plaid_account_id || undefined,
           userId: resolvedUserId,
           itemId: a.item_id || null,
           name: nameToPreserve,
@@ -1263,6 +1265,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
   private mapAccount(raw: any): Account {
     return {
       id: raw.id,
+      plaid_account_id: raw.plaidAccountId ?? raw.plaid_account_id ?? raw.id,
       user_id: raw.userId ?? raw.user_id,
       item_id: raw.itemId ?? raw.item_id ?? null,
       name: raw.name,

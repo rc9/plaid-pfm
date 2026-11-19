@@ -20,6 +20,12 @@ import {
 import { benefitsService as defaultBenefitsService, BenefitsService } from "@/domains/benefits/services/BenefitsService";
 import { deriveMinimumPayment } from "@/domains/bills/services/BillsService";
 import { screenCache } from "@/lib/cache/screen-cache";
+import crypto from "crypto";
+
+export function generateStableAccountId(): string {
+  // cuid-compatible format (lowercase c followed by random hex)
+  return "c" + crypto.randomBytes(12).toString("hex");
+}
 
 export interface SyncStatusResult {
   lastRefreshedAt: string | null;
@@ -236,7 +242,9 @@ export class PlaidService {
       try {
         const accountsData = await this.plaidApi.fetchPlaidAccounts(link.access_token, credentials);
         const existingAccounts = await this.repository.getAccounts({ userId, itemId: link.id });
-        const existingMap = new Map(existingAccounts.map((ea) => [ea.id, ea]));
+        const existingMap = new Map(
+          existingAccounts.map((ea) => [ea.plaid_account_id || ea.id, ea])
+        );
 
         const updatedAccounts: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a: any) => {
           const existing = existingMap.get(a.account_id);
@@ -250,7 +258,8 @@ export class PlaidService {
           const nextPaymentDueDate = liability?.nextPaymentDueDate || existing?.next_payment_due_date || null;
 
           return {
-            id: a.account_id,
+            id: existing ? existing.id : a.account_id,
+            plaid_account_id: a.account_id,
             user_id: userId,
             item_id: link.id,
             name: resolvedName,
@@ -271,7 +280,8 @@ export class PlaidService {
         // Sync bills for accounts with accurate due dates from liabilities
         if (liabilitiesMap.size > 0) {
           for (const updatedAcc of updatedAccounts) {
-            const liability = liabilitiesMap.get(updatedAcc.id);
+            const rawPlaidId = updatedAcc.plaid_account_id || updatedAcc.id;
+            const liability = liabilitiesMap.get(rawPlaidId) || liabilitiesMap.get(updatedAcc.id);
             if (liability && liability.nextPaymentDueDate) {
               const targetMonth = liability.nextPaymentDueDate.slice(0, 7);
               const existingBills = await this.repository.getBills(userId, targetMonth);
@@ -326,9 +336,19 @@ export class PlaidService {
 
         const allUpserts = [...syncResult.added, ...syncResult.modified];
         if (allUpserts.length > 0) {
+          // Map inbound Plaid account IDs to our internal account IDs
+          const currentAccounts = await this.repository.getAccounts({ userId, itemId: link.id });
+          const plaidToInternalMap = new Map<string, string>();
+          for (const ca of currentAccounts) {
+            if (ca.plaid_account_id) {
+              plaidToInternalMap.set(ca.plaid_account_id, ca.id);
+            }
+            plaidToInternalMap.set(ca.id, ca.id);
+          }
+
           const transactionsToSave: Omit<Transaction, "created_at" | "updated_at">[] = allUpserts.map((tx: any) => ({
             id: tx.transaction_id,
-            account_id: tx.account_id,
+            account_id: plaidToInternalMap.get(tx.account_id) || tx.account_id,
             amount: tx.amount,
             date: tx.date,
             authorized_date: tx.authorized_date || null,
@@ -396,13 +416,14 @@ export class PlaidService {
     const accessToken = exchangeData.access_token;
     const itemId = exchangeData.item_id;
 
-    // 2. Remove duplicate link if reconnecting same institution
+    // 2. Query existing accounts and links for signature matching on reconnect
     const existingLinks = await this.repository.getPlaidLinks(userId);
+    const existingAccounts = await this.repository.getAccounts({ userId });
+
     const duplicateLink = existingLinks.find(
       (link) =>
-        link.id !== "item_demo_1" &&
-        ((institution?.institution_id && link.institution_id === institution.institution_id) ||
-         (institution?.name && link.institution_name === institution.name))
+        (institution?.institution_id && link.institution_id === institution.institution_id) ||
+        (institution?.name && link.institution_name === institution.name)
     );
 
     if (duplicateLink) {
@@ -435,40 +456,108 @@ export class PlaidService {
     }
 
     const accountsData = await this.plaidApi.fetchPlaidAccounts(accessToken, credentials);
-    const accountsToSave: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a: any, idx: number) => {
-      const type = (a.type || "").toLowerCase();
-      const subtype = (a.subtype || "").toLowerCase();
-      let gradient = "from-cyan-400 via-teal-500 to-emerald-500";
+    const existingAccountMap = new Map<string, Account>();
+    for (const ea of existingAccounts) {
+      existingAccountMap.set(ea.id, ea);
+      if (ea.plaid_account_id) {
+        existingAccountMap.set(ea.plaid_account_id, ea);
+      }
+    }
+    const matchedAccountIds = new Set<string>();
 
-      if (type === "depository") {
-        gradient = "from-emerald-400 via-teal-500 to-cyan-600";
-      } else if (type === "investment") {
-        gradient = "from-blue-500 via-indigo-600 to-violet-700";
-      } else if (type === "loan") {
-        if (subtype.includes("mortgage") || a.name.toLowerCase().includes("mortgage")) {
-          gradient = "from-rose-600 via-red-600 to-orange-700";
+    const accountsToSave: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a: any, idx: number) => {
+      const accountType = (a.type || "").toLowerCase();
+      const subtype = (a.subtype || "").toLowerCase();
+      const mask = a.mask || null;
+
+      // Inbound Account Signature Matching:
+      // Match by same userId, same institution, same mask (last 4 digits), and same type/subtype.
+      let matchedExisting: Account | undefined = undefined;
+
+      // Direct ID or Plaid account ID match first
+      if (existingAccountMap.has(a.account_id)) {
+        matchedExisting = existingAccountMap.get(a.account_id);
+      }
+
+      // Signature matching if no direct ID match
+      if (!matchedExisting && mask) {
+        matchedExisting = existingAccounts.find((ea) => {
+          if (matchedAccountIds.has(ea.id)) return false;
+
+          // Institution matching:
+          // The account must belong to the institution being reconnected (via duplicateLink or institution metadata)
+          let instMatches = false;
+          if (duplicateLink) {
+            instMatches = ea.item_id === duplicateLink.id || ea.item_id === duplicateLink.item_id;
+          } else {
+            const eaLink = existingLinks.find((l) => l.id === ea.item_id || l.item_id === ea.item_id);
+            if (eaLink) {
+              instMatches = Boolean(
+                (institution?.institution_id && eaLink.institution_id === institution.institution_id) ||
+                (institution?.name && eaLink.institution_name === institution.name)
+              );
+            }
+          }
+
+          const maskMatches = ea.mask === mask;
+          const typeMatches = ea.type.toLowerCase() === accountType;
+          const subtypeMatches =
+            (!ea.subtype && !subtype) ||
+            (ea.subtype && subtype && ea.subtype.toLowerCase() === subtype);
+
+          return instMatches && maskMatches && typeMatches && subtypeMatches;
+        });
+      }
+
+      if (matchedExisting) {
+        matchedAccountIds.add(matchedExisting.id);
+      }
+
+      let gradient = matchedExisting?.color_gradient || "from-cyan-400 via-teal-500 to-emerald-500";
+
+      if (!matchedExisting?.color_gradient) {
+        if (accountType === "depository") {
+          gradient = "from-emerald-400 via-teal-500 to-cyan-600";
+        } else if (accountType === "investment") {
+          gradient = "from-blue-500 via-indigo-600 to-violet-700";
+        } else if (accountType === "loan") {
+          if (subtype.includes("mortgage") || a.name.toLowerCase().includes("mortgage")) {
+            gradient = "from-rose-600 via-red-600 to-orange-700";
+          } else {
+            gradient = "from-orange-500 via-amber-600 to-stone-700";
+          }
         } else {
-          gradient = "from-orange-500 via-amber-600 to-stone-700";
+          const creditGradients = [
+            "from-cyan-400 via-teal-500 to-emerald-500",
+            "from-amber-400 via-orange-500 to-rose-500",
+            "from-purple-500 via-indigo-500 to-blue-600",
+            "from-pink-500 via-rose-500 to-yellow-400",
+          ];
+          gradient = creditGradients[idx % creditGradients.length];
         }
-      } else {
-        const creditGradients = [
-          "from-cyan-400 via-teal-500 to-emerald-500",
-          "from-amber-400 via-orange-500 to-rose-500",
-          "from-purple-500 via-indigo-500 to-blue-600",
-          "from-pink-500 via-rose-500 to-yellow-400",
-        ];
-        gradient = creditGradients[idx % creditGradients.length];
       }
 
       const liability = liabilitiesMap.get(a.account_id);
+      const isCustomName = Boolean(matchedExisting && matchedExisting.name && matchedExisting.name !== a.name);
+      const resolvedName = matchedExisting?.name || a.name;
+      const resolvedOfficialName = isCustomName
+        ? matchedExisting?.official_name || matchedExisting?.name || a.official_name || null
+        : matchedExisting?.official_name || a.official_name || null;
+
+      const nextPaymentDueDate =
+        liability?.nextPaymentDueDate || matchedExisting?.next_payment_due_date || null;
+
+      // Preserve stable account identity (Account.id) when matched, or generate a new internal cuid
+      const resolvedId = matchedExisting ? matchedExisting.id : generateStableAccountId();
 
       return {
-        id: a.account_id,
+        id: resolvedId,
+        plaid_account_id: a.account_id,
         user_id: userId,
         item_id: plaidLink.id,
-        name: a.name,
-        official_name: a.official_name || null,
-        mask: a.mask || null,
+        name: resolvedName,
+        official_name: resolvedOfficialName,
+        mask: mask,
         type: a.type,
         subtype: a.subtype || null,
         current_balance: a.balances.current ?? 0,
@@ -476,7 +565,7 @@ export class PlaidService {
         limit_amount: a.balances.limit ?? null,
         iso_currency_code: a.balances.iso_currency_code || "USD",
         color_gradient: gradient,
-        next_payment_due_date: liability?.nextPaymentDueDate || null,
+        next_payment_due_date: nextPaymentDueDate,
       };
     });
 
@@ -485,7 +574,9 @@ export class PlaidService {
     // Initial bill generation for newly linked liabilities
     if (liabilitiesMap.size > 0) {
       for (const acc of accountsToSave) {
-        const liability = liabilitiesMap.get(acc.id);
+        // Look up by Plaid's external account ID, falling back to internal ID only for legacy data
+        const plaidAccountId = acc.plaid_account_id || acc.id;
+        const liability = liabilitiesMap.get(plaidAccountId) || liabilitiesMap.get(acc.id);
         if (liability && liability.nextPaymentDueDate) {
           const existingBills = await this.repository.getBills(userId, liability.nextPaymentDueDate.slice(0, 7));
           const existingBill = existingBills.find((b) => b.accountId === acc.id);
@@ -523,10 +614,19 @@ export class PlaidService {
     const syncRes = await this.plaidApi.syncPlaidTransactions(accessToken, null, credentials);
 
     if (syncRes.added.length > 0 || syncRes.modified.length > 0) {
+      // Map inbound Plaid account IDs to resolved account IDs (for matched accounts)
+      const plaidToResolvedAccountId = new Map<string, string>();
+      for (const rawAcc of accountsData.accounts) {
+        const savedAcc = accountsToSave.find((s) => s.plaid_account_id === rawAcc.account_id);
+        if (savedAcc) {
+          plaidToResolvedAccountId.set(rawAcc.account_id, savedAcc.id);
+        }
+      }
+
       const allTx = [...syncRes.added, ...syncRes.modified];
       const transactionsToSave: Omit<Transaction, "created_at" | "updated_at">[] = allTx.map((tx: any) => ({
         id: tx.transaction_id,
-        account_id: tx.account_id,
+        account_id: plaidToResolvedAccountId.get(tx.account_id) || tx.account_id,
         amount: tx.amount,
         date: tx.date,
         authorized_date: tx.authorized_date || null,
