@@ -1136,8 +1136,8 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     assert.equal(updated?.next_payment_due_date, "2026-11-14");
   });
 
-  await t.test("Account liability_data: persists and retrieves structured liabilities data", async () => {
-    const accWithLiabilityData: Omit<Account, "created_at" | "updated_at"> = {
+  await t.test("Account liability fields: persists and retrieves next_payment_amount, last_payment_amount, last_payment_date, and minimum_payment_amount", async () => {
+    const accWithLiabilityFields: Omit<Account, "created_at" | "updated_at"> = {
       id: "acc_pg_test_liability_data",
       user_id: testUser.id,
       item_id: "link_test_pg_bills",
@@ -1152,62 +1152,50 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       iso_currency_code: "USD",
       color_gradient: null,
       next_payment_due_date: "2026-11-14",
-      liability_data: {
-        lastStatementBalance: 1450.0,
-        minimumPaymentAmount: 35.0,
-        lastPaymentAmount: 120.0,
-        lastPaymentDate: "2026-10-15",
-        nextPaymentDueDate: "2026-11-14",
-        lastStatementIssueDate: "2026-10-20",
-      },
+      next_payment_amount: 1450.0,
+      last_payment_amount: 120.0,
+      last_payment_date: "2026-10-15",
+      minimum_payment_amount: 35.0,
     };
 
-    await adapter.saveAccounts([accWithLiabilityData]);
+    await adapter.saveAccounts([accWithLiabilityFields]);
     const fetched = await adapter.getAccount("acc_pg_test_liability_data", testUser.id);
     assert.ok(fetched);
-    assert.deepEqual(fetched.liability_data, {
-      lastStatementBalance: 1450.0,
-      minimumPaymentAmount: 35.0,
-      lastPaymentAmount: 120.0,
-      lastPaymentDate: "2026-10-15",
-      nextPaymentDueDate: "2026-11-14",
-      lastStatementIssueDate: "2026-10-20",
-    });
+    assert.equal(fetched.next_payment_due_date, "2026-11-14");
+    assert.equal(fetched.next_payment_amount, 1450.0);
+    assert.equal(fetched.last_payment_amount, 120.0);
+    assert.equal(fetched.last_payment_date, "2026-10-15");
+    assert.equal(fetched.minimum_payment_amount, 35.0);
 
-    // Updating account preserves liability_data when not provided
+    // Updating account preserves liability fields when not provided
     await adapter.saveAccounts([
       {
-        ...accWithLiabilityData,
+        ...accWithLiabilityFields,
         current_balance: 1550.0,
-        liability_data: undefined,
+        next_payment_amount: undefined,
+        minimum_payment_amount: undefined,
       },
     ]);
     const updated = await adapter.getAccount("acc_pg_test_liability_data", testUser.id);
     assert.equal(updated?.current_balance, 1550.0);
-    assert.deepEqual(updated?.liability_data, {
-      lastStatementBalance: 1450.0,
-      minimumPaymentAmount: 35.0,
-      lastPaymentAmount: 120.0,
-      lastPaymentDate: "2026-10-15",
-      nextPaymentDueDate: "2026-11-14",
-      lastStatementIssueDate: "2026-10-20",
-    });
+    assert.equal(updated?.next_payment_amount, 1450.0);
+    assert.equal(updated?.minimum_payment_amount, 35.0);
 
-    // Overwriting liability_data updates it
+    // Overwriting liability fields updates them
     await adapter.saveAccounts([
       {
-        ...accWithLiabilityData,
-        liability_data: {
-          lastStatementBalance: 500.0,
-          minimumPaymentAmount: 25.0,
-        },
+        ...accWithLiabilityFields,
+        next_payment_amount: 500.0,
+        minimum_payment_amount: 25.0,
+        last_payment_amount: 75.0,
+        last_payment_date: "2026-11-01",
       },
     ]);
     const overwritten = await adapter.getAccount("acc_pg_test_liability_data", testUser.id);
-    assert.deepEqual(overwritten?.liability_data, {
-      lastStatementBalance: 500.0,
-      minimumPaymentAmount: 25.0,
-    });
+    assert.equal(overwritten?.next_payment_amount, 500.0);
+    assert.equal(overwritten?.minimum_payment_amount, 25.0);
+    assert.equal(overwritten?.last_payment_amount, 75.0);
+    assert.equal(overwritten?.last_payment_date, "2026-11-01");
   });
 });
 

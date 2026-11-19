@@ -2226,10 +2226,8 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
       subtype: "mortgage",
       current_balance: 56302.06,
       next_payment_due_date: "2026-11-01",
-      liability_data: {
-        minimumPaymentAmount: 1840,
-        nextPaymentDueDate: "2026-11-01",
-      },
+      next_payment_amount: 1840,
+      minimum_payment_amount: 1840,
     };
 
     const checkingAccount: Account = {
@@ -2421,11 +2419,8 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
       name: "Sapphire Card",
       current_balance: 500,
       next_payment_due_date: "2026-11-18",
-      liability_data: {
-        lastStatementBalance: 142.85,
-        minimumPaymentAmount: 25,
-        nextPaymentDueDate: "2026-11-18",
-      },
+      next_payment_amount: 142.85,
+      minimum_payment_amount: 25,
     };
 
     const previousOctBill: Bill = {
@@ -2495,10 +2490,8 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
       official_name: "Tesla Auto Loan",
       current_balance: 15000,
       next_payment_due_date: "2026-11-12",
-      liability_data: {
-        minimumPaymentAmount: 350,
-        nextPaymentDueDate: "2026-11-12",
-      },
+      next_payment_amount: 350,
+      minimum_payment_amount: 350,
     };
 
     const prevLoanBill: Bill = {
@@ -2744,12 +2737,10 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
       name: "Chase Sapphire Preferred",
       current_balance: 1500,
       next_payment_due_date: "2026-11-20",
-      liability_data: {
-        lastStatementBalance: 1200.5,
-        minimumPaymentAmount: 35.0,
-        nextPaymentDueDate: "2026-11-20",
-        lastStatementIssueDate: "2026-10-25",
-      },
+      next_payment_amount: 1200.5,
+      minimum_payment_amount: 35.0,
+      last_payment_amount: 200.0,
+      last_payment_date: "2026-10-18",
     };
 
     const mockDb = createMockDb({
@@ -2773,12 +2764,10 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
     currentAccount = {
       ...currentAccount,
       next_payment_due_date: "2026-11-23",
-      liability_data: {
-        lastStatementBalance: 1450.75,
-        minimumPaymentAmount: 40.0,
-        nextPaymentDueDate: "2026-11-23",
-        lastStatementIssueDate: "2026-10-28",
-      },
+      next_payment_amount: 1450.75,
+      minimum_payment_amount: 40.0,
+      last_payment_amount: 250.0,
+      last_payment_date: "2026-10-20",
     };
 
     screenCache.clear();
@@ -2797,12 +2786,10 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
       name: "Amex Gold",
       current_balance: 3200,
       next_payment_due_date: "2026-11-15",
-      liability_data: {
-        lastStatementBalance: 2850.25,
-        minimumPaymentAmount: 50.0,
-        nextPaymentDueDate: "2026-11-15",
-        lastStatementIssueDate: "2026-10-20",
-      },
+      next_payment_amount: 2850.25,
+      minimum_payment_amount: 50.0,
+      last_payment_amount: 300.0,
+      last_payment_date: "2026-10-15",
     };
 
     const mockDb = createMockDb({
@@ -2828,7 +2815,6 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
     expect(upsertedStatement.statementAmount).toBe(2850.25);
     expect(upsertedStatement.minimumDue).toBe(50.0);
     expect(upsertedStatement.dueDate).toBe("2026-11-15");
-    expect(upsertedStatement.statementDate).toBe("2026-10-20");
     expect(upsertedStatement.source).toBe("plaid_liability");
   });
 
@@ -2842,10 +2828,8 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
       subtype: "mortgage",
       current_balance: 320000,
       next_payment_due_date: "2026-11-01",
-      liability_data: {
-        minimumPaymentAmount: 2150.0,
-        nextPaymentDueDate: "2026-11-01",
-      },
+      next_payment_amount: 2150.0,
+      minimum_payment_amount: 2150.0,
     };
 
     const mockDb = createMockDb({
@@ -2882,11 +2866,8 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
       name: "Chase Sapphire",
       current_balance: 1000,
       next_payment_due_date: "2026-11-18",
-      liability_data: {
-        lastStatementBalance: 1000,
-        minimumPaymentAmount: 35,
-        nextPaymentDueDate: "2026-11-18",
-      },
+      next_payment_amount: 1000.0,
+      minimum_payment_amount: 35,
     };
 
     const octoberPaymentTx: Transaction = {
@@ -2946,11 +2927,8 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
       name: "Apple Card",
       current_balance: 600,
       next_payment_due_date: "2026-11-20", // Liability only for Nov 2026
-      liability_data: {
-        lastStatementBalance: 600,
-        minimumPaymentAmount: 25,
-        nextPaymentDueDate: "2026-11-20",
-      },
+      next_payment_amount: 600.0,
+      minimum_payment_amount: 25,
     };
 
     const accountWithFutureReportedLiability: Account = {
@@ -2959,11 +2937,8 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
       name: "Capital One Venture",
       current_balance: 850,
       next_payment_due_date: "2026-12-05", // Liability reported for Dec 2026!
-      liability_data: {
-        lastStatementBalance: 850,
-        minimumPaymentAmount: 30,
-        nextPaymentDueDate: "2026-12-05",
-      },
+      next_payment_amount: 850.0,
+      minimum_payment_amount: 30,
     };
 
     const mockDb = createMockDb({

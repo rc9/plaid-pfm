@@ -102,31 +102,30 @@ export function getAccountLiabilityAmountDue(account: Account): {
   dueDate: string | null;
   statementDate: string | null;
 } {
-  const lib = account.liability_data;
-  const dueDate = lib?.nextPaymentDueDate || account.next_payment_due_date || null;
-  const statementDate = lib?.lastStatementIssueDate || (dueDate ? deriveStatementClosingDate(dueDate) : null);
+  const dueDate = account.next_payment_due_date || null;
+  const statementDate = dueDate ? deriveStatementClosingDate(dueDate) : null;
 
-  if (lib) {
-    if (typeof lib.lastStatementBalance === "number") {
-      const minDue =
-        typeof lib.minimumPaymentAmount === "number"
-          ? lib.minimumPaymentAmount
-          : deriveMinimumPayment(account.type, lib.lastStatementBalance);
-      return {
-        statementAmount: lib.lastStatementBalance,
-        minimumAmountDue: minDue,
-        dueDate,
-        statementDate,
-      };
-    }
-    if (typeof lib.minimumPaymentAmount === "number") {
-      return {
-        statementAmount: lib.minimumPaymentAmount,
-        minimumAmountDue: lib.minimumPaymentAmount,
-        dueDate,
-        statementDate,
-      };
-    }
+  if (account.next_payment_amount !== null && account.next_payment_amount !== undefined) {
+    const nextPaymentDollars = Number(account.next_payment_amount);
+    const minDue =
+      typeof account.minimum_payment_amount === "number"
+        ? account.minimum_payment_amount
+        : deriveMinimumPayment(account.type, nextPaymentDollars);
+    return {
+      statementAmount: nextPaymentDollars,
+      minimumAmountDue: minDue,
+      dueDate,
+      statementDate,
+    };
+  }
+
+  if (typeof account.minimum_payment_amount === "number") {
+    return {
+      statementAmount: account.minimum_payment_amount,
+      minimumAmountDue: account.minimum_payment_amount,
+      dueDate,
+      statementDate,
+    };
   }
 
   return {
@@ -155,7 +154,7 @@ export function resolveAccountBillDueDate(
   const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
 
   // 1. attempt to use the nextPaymentDueDate from the liability like is done now
-  const liabilityDueDate = account.liability_data?.nextPaymentDueDate || account.next_payment_due_date;
+  const liabilityDueDate = account.next_payment_due_date;
   if (liabilityDueDate && liabilityDueDate.startsWith(targetMonth)) {
     return {
       dueDate: liabilityDueDate,
@@ -1022,10 +1021,8 @@ export class BillsService {
           // Month in question is the month from liability:
           // "the statement should pull from that when the month in question is the month from the liability."
           const hasExplicitLiability = Boolean(
-            acc.liability_data && (
-              typeof acc.liability_data.lastStatementBalance === "number" ||
-              typeof acc.liability_data.minimumPaymentAmount === "number"
-            )
+            (acc.next_payment_amount !== null && acc.next_payment_amount !== undefined) ||
+            typeof acc.minimum_payment_amount === "number"
           );
 
           if (hasExplicitLiability || !existingStatement) {

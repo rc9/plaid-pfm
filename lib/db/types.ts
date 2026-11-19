@@ -14,19 +14,6 @@ export interface PlaidLink {
 }
 
 
-export interface AccountLiabilityData {
-  accountId?: string;
-  nextPaymentDueDate?: string | null;
-  lastStatementIssueDate?: string | null;
-  lastStatementBalance?: number | null;
-  minimumPaymentAmount?: number | null;
-  isOverdue?: boolean | null;
-  lastPaymentDate?: string | null;
-  lastPaymentAmount?: number | null;
-  aprs?: any[];
-  [key: string]: any;
-}
-
 export interface Account {
   id: string;
   plaid_account_id?: string | null;
@@ -43,7 +30,10 @@ export interface Account {
   iso_currency_code: string | null;
   color_gradient: string | null; // gradient preset for UI card
   next_payment_due_date?: string | null;
-  liability_data?: AccountLiabilityData | null;
+  next_payment_amount?: number | null;
+  last_payment_amount?: number | null;
+  last_payment_date?: string | null;
+  minimum_payment_amount?: number | null;
   created_at: string;
   updated_at: string;
 }

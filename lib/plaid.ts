@@ -231,12 +231,13 @@ export async function fetchPlaidAccounts(
 export interface NormalizedAccountLiability {
   accountId: string;
   nextPaymentDueDate: string | null;
-  lastStatementIssueDate: string | null;
-  lastStatementBalance: number | null;
-  minimumPaymentAmount: number | null;
-  isOverdue: boolean | null;
-  lastPaymentDate: string | null;
+  nextPaymentAmount: number | null;
   lastPaymentAmount: number | null;
+  lastPaymentDate: string | null;
+  minimumPaymentAmount: number | null;
+  lastStatementIssueDate?: string | null;
+  lastStatementBalance?: number | null;
+  isOverdue?: boolean | null;
   aprs?: any[];
 }
 
@@ -259,15 +260,23 @@ export function extractNormalizedLiabilities(liabilities?: any): Map<string, Nor
   if (Array.isArray(liabilities.credit)) {
     for (const c of liabilities.credit) {
       if (!c?.account_id) continue;
+      const nextPaymentAmount =
+        typeof c.last_statement_balance === "number"
+          ? c.last_statement_balance
+          : typeof c.minimum_payment_amount === "number"
+          ? c.minimum_payment_amount
+          : null;
+
       map.set(c.account_id, {
         accountId: c.account_id,
         nextPaymentDueDate: c.next_payment_due_date || null,
+        nextPaymentAmount,
+        lastPaymentAmount: typeof c.last_payment_amount === "number" ? c.last_payment_amount : null,
+        lastPaymentDate: c.last_payment_date || null,
+        minimumPaymentAmount: typeof c.minimum_payment_amount === "number" ? c.minimum_payment_amount : null,
         lastStatementIssueDate: c.last_statement_issue_date || null,
         lastStatementBalance: typeof c.last_statement_balance === "number" ? c.last_statement_balance : null,
-        minimumPaymentAmount: typeof c.minimum_payment_amount === "number" ? c.minimum_payment_amount : null,
         isOverdue: typeof c.is_overdue === "boolean" ? c.is_overdue : null,
-        lastPaymentDate: c.last_payment_date || null,
-        lastPaymentAmount: typeof c.last_payment_amount === "number" ? c.last_payment_amount : null,
         aprs: Array.isArray(c.aprs) ? c.aprs : undefined,
       });
     }
@@ -276,15 +285,23 @@ export function extractNormalizedLiabilities(liabilities?: any): Map<string, Nor
   if (Array.isArray(liabilities.mortgage)) {
     for (const m of liabilities.mortgage) {
       if (!m?.account_id) continue;
+      const nextPaymentAmount =
+        typeof m.next_monthly_payment === "number"
+          ? m.next_monthly_payment
+          : null;
+      const minimumPaymentAmount =
+        typeof m.next_monthly_payment === "number" ? m.next_monthly_payment : null;
+
       map.set(m.account_id, {
         accountId: m.account_id,
         nextPaymentDueDate: m.next_payment_due_date || null,
+        nextPaymentAmount,
+        lastPaymentAmount: typeof m.last_payment_amount === "number" ? m.last_payment_amount : null,
+        lastPaymentDate: m.last_payment_date || null,
+        minimumPaymentAmount,
         lastStatementIssueDate: null,
         lastStatementBalance: null,
-        minimumPaymentAmount: typeof m.next_monthly_payment === "number" ? m.next_monthly_payment : null,
         isOverdue: typeof m.past_due_amount === "number" ? m.past_due_amount > 0 : null,
-        lastPaymentDate: m.last_payment_date || null,
-        lastPaymentAmount: typeof m.last_payment_amount === "number" ? m.last_payment_amount : null,
       });
     }
   }
@@ -292,15 +309,29 @@ export function extractNormalizedLiabilities(liabilities?: any): Map<string, Nor
   if (Array.isArray(liabilities.student)) {
     for (const s of liabilities.student) {
       if (!s?.account_id) continue;
+      const nextPaymentAmount =
+        typeof s.minimum_payment_amount === "number"
+          ? s.minimum_payment_amount
+          : typeof s.last_statement_balance === "number"
+          ? s.last_statement_balance
+          : null;
+      const minimumPaymentAmount =
+        typeof s.minimum_payment_amount === "number"
+          ? s.minimum_payment_amount
+          : typeof s.last_statement_balance === "number"
+          ? s.last_statement_balance
+          : null;
+
       map.set(s.account_id, {
         accountId: s.account_id,
         nextPaymentDueDate: s.next_payment_due_date || null,
+        nextPaymentAmount,
+        lastPaymentAmount: typeof s.last_payment_amount === "number" ? s.last_payment_amount : null,
+        lastPaymentDate: s.last_payment_date || null,
+        minimumPaymentAmount,
         lastStatementIssueDate: s.last_statement_issue_date || null,
         lastStatementBalance: typeof s.last_statement_balance === "number" ? s.last_statement_balance : null,
-        minimumPaymentAmount: typeof s.minimum_payment_amount === "number" ? s.minimum_payment_amount : null,
         isOverdue: typeof s.is_overdue === "boolean" ? s.is_overdue : null,
-        lastPaymentDate: s.last_payment_date || null,
-        lastPaymentAmount: typeof s.last_payment_amount === "number" ? s.last_payment_amount : null,
       });
     }
   }
@@ -308,15 +339,23 @@ export function extractNormalizedLiabilities(liabilities?: any): Map<string, Nor
   if (Array.isArray(liabilities.loan)) {
     for (const l of liabilities.loan) {
       if (!l?.account_id) continue;
+      const nextPaymentAmount =
+        typeof l.next_payment_amount === "number"
+          ? l.next_payment_amount
+          : null;
+      const minimumPaymentAmount =
+        typeof l.next_payment_amount === "number" ? l.next_payment_amount : null;
+
       map.set(l.account_id, {
         accountId: l.account_id,
         nextPaymentDueDate: l.next_payment_due_date || null,
+        nextPaymentAmount,
+        lastPaymentAmount: typeof l.last_payment_amount === "number" ? l.last_payment_amount : null,
+        lastPaymentDate: l.last_payment_date || null,
+        minimumPaymentAmount,
         lastStatementIssueDate: null,
         lastStatementBalance: null,
-        minimumPaymentAmount: typeof l.next_payment_amount === "number" ? l.next_payment_amount : null,
         isOverdue: null,
-        lastPaymentDate: l.last_payment_date || null,
-        lastPaymentAmount: typeof l.last_payment_amount === "number" ? l.last_payment_amount : null,
       });
     }
   }
@@ -324,20 +363,31 @@ export function extractNormalizedLiabilities(liabilities?: any): Map<string, Nor
   if (Array.isArray(liabilities.line_of_credit)) {
     for (const loc of liabilities.line_of_credit) {
       if (!loc?.account_id) continue;
+      const nextPaymentAmount =
+        typeof loc.next_payment_amount === "number"
+          ? loc.next_payment_amount
+          : typeof loc.last_statement_balance === "number"
+          ? loc.last_statement_balance
+          : typeof loc.minimum_payment_amount === "number"
+          ? loc.minimum_payment_amount
+          : null;
+      const minimumPaymentAmount =
+        typeof loc.minimum_payment_amount === "number"
+          ? loc.minimum_payment_amount
+          : typeof loc.next_payment_amount === "number"
+          ? loc.next_payment_amount
+          : null;
+
       map.set(loc.account_id, {
         accountId: loc.account_id,
         nextPaymentDueDate: loc.next_payment_due_date || null,
+        nextPaymentAmount,
+        lastPaymentAmount: typeof loc.last_payment_amount === "number" ? loc.last_payment_amount : null,
+        lastPaymentDate: loc.last_payment_date || null,
+        minimumPaymentAmount,
         lastStatementIssueDate: loc.last_statement_issue_date || null,
         lastStatementBalance: typeof loc.last_statement_balance === "number" ? loc.last_statement_balance : null,
-        minimumPaymentAmount:
-          typeof loc.minimum_payment_amount === "number"
-            ? loc.minimum_payment_amount
-            : typeof loc.next_payment_amount === "number"
-            ? loc.next_payment_amount
-            : null,
         isOverdue: typeof loc.past_due_amount === "number" ? loc.past_due_amount > 0 : null,
-        lastPaymentDate: loc.last_payment_date || null,
-        lastPaymentAmount: typeof loc.last_payment_amount === "number" ? loc.last_payment_amount : null,
         aprs: Array.isArray(loc.aprs) ? loc.aprs : undefined,
       });
     }

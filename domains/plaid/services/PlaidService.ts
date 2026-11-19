@@ -256,7 +256,14 @@ export class PlaidService {
 
           const liability = liabilitiesMap.get(a.account_id);
           const nextPaymentDueDate = liability?.nextPaymentDueDate || existing?.next_payment_due_date || null;
-          const liabilityData = liability ?? existing?.liability_data ?? null;
+          const nextPaymentAmount =
+            liability?.nextPaymentAmount !== undefined ? liability.nextPaymentAmount : (existing?.next_payment_amount ?? null);
+          const lastPaymentAmount =
+            liability?.lastPaymentAmount !== undefined ? liability.lastPaymentAmount : (existing?.last_payment_amount ?? null);
+          const lastPaymentDate =
+            liability?.lastPaymentDate !== undefined ? liability.lastPaymentDate : (existing?.last_payment_date ?? null);
+          const minimumPaymentAmount =
+            liability?.minimumPaymentAmount !== undefined ? liability.minimumPaymentAmount : (existing?.minimum_payment_amount ?? null);
 
           return {
             id: existing ? existing.id : a.account_id,
@@ -274,7 +281,10 @@ export class PlaidService {
             iso_currency_code: a.balances.iso_currency_code || "USD",
             color_gradient: existing?.color_gradient || null,
             next_payment_due_date: nextPaymentDueDate,
-            liability_data: liabilityData,
+            next_payment_amount: nextPaymentAmount,
+            last_payment_amount: lastPaymentAmount,
+            last_payment_date: lastPaymentDate,
+            minimum_payment_amount: minimumPaymentAmount,
           };
         });
         await this.repository.saveAccounts(updatedAccounts);
@@ -300,7 +310,9 @@ export class PlaidService {
               const dueDateOverride = existingBill?.dueDateOverride ?? null;
 
               const statementAmount =
-                typeof liability.lastStatementBalance === "number"
+                typeof liability.nextPaymentAmount === "number"
+                  ? liability.nextPaymentAmount
+                  : typeof liability.lastStatementBalance === "number"
                   ? liability.lastStatementBalance
                   : typeof liability.minimumPaymentAmount === "number"
                   ? liability.minimumPaymentAmount
@@ -309,6 +321,8 @@ export class PlaidService {
               const minimumAmountDue =
                 typeof liability.minimumPaymentAmount === "number"
                   ? liability.minimumPaymentAmount
+                  : typeof liability.nextPaymentAmount === "number"
+                  ? liability.nextPaymentAmount
                   : deriveMinimumPayment(updatedAcc.type, statementAmount);
 
               await this.repository.upsertBill({
@@ -550,7 +564,14 @@ export class PlaidService {
 
       const nextPaymentDueDate =
         liability?.nextPaymentDueDate || matchedExisting?.next_payment_due_date || null;
-      const liabilityData = liability ?? matchedExisting?.liability_data ?? null;
+      const nextPaymentAmount =
+        liability?.nextPaymentAmount !== undefined ? liability.nextPaymentAmount : (matchedExisting?.next_payment_amount ?? null);
+      const lastPaymentAmount =
+        liability?.lastPaymentAmount !== undefined ? liability.lastPaymentAmount : (matchedExisting?.last_payment_amount ?? null);
+      const lastPaymentDate =
+        liability?.lastPaymentDate !== undefined ? liability.lastPaymentDate : (matchedExisting?.last_payment_date ?? null);
+      const minimumPaymentAmount =
+        liability?.minimumPaymentAmount !== undefined ? liability.minimumPaymentAmount : (matchedExisting?.minimum_payment_amount ?? null);
 
       // Preserve stable account identity (Account.id) when matched, or generate a new internal cuid
       const resolvedId = matchedExisting ? matchedExisting.id : generateStableAccountId();
@@ -571,7 +592,10 @@ export class PlaidService {
         iso_currency_code: a.balances.iso_currency_code || "USD",
         color_gradient: gradient,
         next_payment_due_date: nextPaymentDueDate,
-        liability_data: liabilityData,
+        next_payment_amount: nextPaymentAmount,
+        last_payment_amount: lastPaymentAmount,
+        last_payment_date: lastPaymentDate,
+        minimum_payment_amount: minimumPaymentAmount,
       };
     });
 
@@ -591,7 +615,9 @@ export class PlaidService {
           }
 
           const statementAmount =
-            typeof liability.lastStatementBalance === "number"
+            typeof liability.nextPaymentAmount === "number"
+              ? liability.nextPaymentAmount
+              : typeof liability.lastStatementBalance === "number"
               ? liability.lastStatementBalance
               : typeof liability.minimumPaymentAmount === "number"
               ? liability.minimumPaymentAmount
@@ -600,6 +626,8 @@ export class PlaidService {
           const minimumAmountDue =
             typeof liability.minimumPaymentAmount === "number"
               ? liability.minimumPaymentAmount
+              : typeof liability.nextPaymentAmount === "number"
+              ? liability.nextPaymentAmount
               : deriveMinimumPayment(acc.type, statementAmount);
 
           await this.repository.upsertBill({
