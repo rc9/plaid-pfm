@@ -116,8 +116,20 @@ export function BillsCalendarView({
     fetchCalendar();
   }, [fetchCalendar, refreshTrigger]);
 
-  // Month navigation helpers
-  const handlePrevMonth = () => {
+  // Hardcoded navigation limits: strictly 3 months back and 1 month forward from current month
+  const minMonth = useMemo(() => {
+    const [y, m] = currentMonthStr.split("-").map(Number);
+    const d = new Date(Date.UTC(y, m - 1 - 3, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  }, [currentMonthStr]);
+
+  const maxMonth = useMemo(() => {
+    const [y, m] = currentMonthStr.split("-").map(Number);
+    const d = new Date(Date.UTC(y, m - 1 + 1, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  }, [currentMonthStr]);
+
+  const prevMonthStr = useMemo(() => {
     const [year, month] = selectedMonth.split("-").map(Number);
     let prevYear = year;
     let prevMonth = month - 1;
@@ -125,12 +137,10 @@ export function BillsCalendarView({
       prevMonth = 12;
       prevYear -= 1;
     }
-    const formatted = `${prevYear}-${String(prevMonth).padStart(2, "0")}`;
-    setSelectedMonth(formatted);
-    setSelectedDate(`${formatted}-01`);
-  };
+    return `${prevYear}-${String(prevMonth).padStart(2, "0")}`;
+  }, [selectedMonth]);
 
-  const handleNextMonth = () => {
+  const nextMonthStr = useMemo(() => {
     const [year, month] = selectedMonth.split("-").map(Number);
     let nextYear = year;
     let nextMonth = month + 1;
@@ -138,9 +148,34 @@ export function BillsCalendarView({
       nextMonth = 1;
       nextYear += 1;
     }
-    const formatted = `${nextYear}-${String(nextMonth).padStart(2, "0")}`;
-    setSelectedMonth(formatted);
-    setSelectedDate(`${formatted}-01`);
+    return `${nextYear}-${String(nextMonth).padStart(2, "0")}`;
+  }, [selectedMonth]);
+
+  const canPrevMonth = prevMonthStr >= minMonth;
+  const canNextMonth = nextMonthStr <= maxMonth;
+
+  // Clamp selectedMonth if out of bounds
+  useEffect(() => {
+    if (selectedMonth < minMonth) {
+      setSelectedMonth(minMonth);
+      setSelectedDate(`${minMonth}-01`);
+    } else if (selectedMonth > maxMonth) {
+      setSelectedMonth(maxMonth);
+      setSelectedDate(`${maxMonth}-01`);
+    }
+  }, [minMonth, maxMonth, selectedMonth]);
+
+  // Month navigation helpers
+  const handlePrevMonth = () => {
+    if (!canPrevMonth) return;
+    setSelectedMonth(prevMonthStr);
+    setSelectedDate(`${prevMonthStr}-01`);
+  };
+
+  const handleNextMonth = () => {
+    if (!canNextMonth) return;
+    setSelectedMonth(nextMonthStr);
+    setSelectedDate(`${nextMonthStr}-01`);
   };
 
   const handleToday = () => {
@@ -558,6 +593,8 @@ export function BillsCalendarView({
         onPrevMonth={handlePrevMonth}
         onNextMonth={handleNextMonth}
         onToday={handleToday}
+        canPrevMonth={canPrevMonth}
+        canNextMonth={canNextMonth}
       />
 
       {/* Main View: Calendar or Agenda */}

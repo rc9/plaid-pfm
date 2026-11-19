@@ -94,6 +94,49 @@ export interface AccountBillDueDateResolution {
 }
 
 /**
+ * Resolves due date, statement date, and amounts due from an account's liability data.
+ */
+export function getAccountLiabilityAmountDue(account: Account): {
+  statementAmount: number;
+  minimumAmountDue: number | null;
+  dueDate: string | null;
+  statementDate: string | null;
+} {
+  const dueDate = account.next_payment_due_date || null;
+  const statementDate = dueDate ? deriveStatementClosingDate(dueDate) : null;
+
+  if (account.next_payment_amount !== null && account.next_payment_amount !== undefined) {
+    const nextPaymentDollars = Number(account.next_payment_amount);
+    const minDue =
+      typeof account.minimum_payment_amount === "number"
+        ? account.minimum_payment_amount
+        : deriveMinimumPayment(account.type, nextPaymentDollars);
+    return {
+      statementAmount: nextPaymentDollars,
+      minimumAmountDue: minDue,
+      dueDate,
+      statementDate,
+    };
+  }
+
+  if (typeof account.minimum_payment_amount === "number") {
+    return {
+      statementAmount: account.minimum_payment_amount,
+      minimumAmountDue: account.minimum_payment_amount,
+      dueDate,
+      statementDate,
+    };
+  }
+
+  return {
+    statementAmount: account.current_balance,
+    minimumAmountDue: deriveMinimumPayment(account.type, account.current_balance),
+    dueDate,
+    statementDate,
+  };
+}
+
+/**
  * Resolves the billing due date for an account in a target month, ordered by priority:
  * 1. attempt to use the nextPaymentDueDate from the liability for the target month
  * 2. check if this account's previous bill has been edited to manually set a due date and use that same date to guestimate for the new month in question. This can set the new bill's due date as a manual override so it can be used the next round too.
@@ -111,9 +154,10 @@ export function resolveAccountBillDueDate(
   const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
 
   // 1. attempt to use the nextPaymentDueDate from the liability like is done now
-  if (account.next_payment_due_date && account.next_payment_due_date.startsWith(targetMonth)) {
+  const liabilityDueDate = account.next_payment_due_date;
+  if (liabilityDueDate && liabilityDueDate.startsWith(targetMonth)) {
     return {
-      dueDate: account.next_payment_due_date,
+      dueDate: liabilityDueDate,
       dueDateOverride: null,
       isDueDateOverridden: false,
       source: "liability",
@@ -744,7 +788,6 @@ export class BillsService {
     }
 
     const currentMonthStr = todayStr.slice(0, 7);
-    const allowPredictions = isMonthWithinHorizon(targetMonth, currentMonthStr, 1);
 
     const liabilityAccounts = allAccounts.filter(
       (a) => a.type === "credit" || a.type === "loan"
@@ -755,9 +798,12 @@ export class BillsService {
         continue;
       }
 
+      const liabilityDue = getAccountLiabilityAmountDue(acc);
+      const liabilityDueDate = liabilityDue.dueDate;
+      const hasLiveLiability = Boolean(liabilityDueDate && liabilityDueDate.startsWith(targetMonth));
+
       const dueInfo = resolveAccountBillDueDate(acc, targetMonth, allUserBills);
-      const hasLiveLiabilityOrOverride =
-        dueInfo.source === "liability" || dueInfo.source === "previous_override";
+      const hasPreviousOverride = dueInfo.source === "previous_override";
 
       // Check if any payment transaction occurred for this account in targetMonth
       const accTxs = accountTransactionsMap.get(acc.id) || [];
@@ -767,39 +813,62 @@ export class BillsService {
       });
 
       // A bill should only be plotted if:
-      // - It has a live liability or previous user override (and targetMonth is within horizon)
-      // - OR it has an identified payment transaction in targetMonth
-      if (!((allowPredictions && hasLiveLiabilityOrOverride) || paymentTxsInTargetMonth.length > 0)) {
-        continue;
+      // 1. Live liability is reported matching targetMonth
+      // 2. Or (for current/near month) a previous user override exists
+      // 3. Or payment transaction occurred in targetMonth (e.g. for older months)
+      // Discontinue predicting future statement amounts without reported liability!
+      const isFutureMonth = targetMonth > currentMonthStr;
+      if (isFutureMonth) {
+        if (!hasLiveLiability || !isMonthWithinHorizon(targetMonth, currentMonthStr, 1)) {
+          continue;
+        }
+      } else {
+        if (!(hasLiveLiability || hasPreviousOverride || paymentTxsInTargetMonth.length > 0)) {
+          continue;
+        }
       }
 
       let dueDate: string;
       let dueDateOverride: string | null = null;
       let isDueDateOverridden = false;
-      const isPaid = false;
-      const paidDate: string | null = null;
-      const paidTransactionIds: string[] = [];
+      let isPaid = false;
+      let paidDate: string | null = null;
+      let paidTransactionIds: string[] = [];
+      let statementAmount: number;
+      let minDue: number | null;
 
-      if (hasLiveLiabilityOrOverride) {
+      if (hasLiveLiability) {
+        dueDate = liabilityDueDate!;
+        dueDateOverride = null;
+        isDueDateOverridden = false;
+        statementAmount = liabilityDue.statementAmount;
+        minDue = liabilityDue.minimumAmountDue;
+      } else if (hasPreviousOverride) {
         dueDate = dueInfo.dueDate;
         dueDateOverride = dueInfo.dueDateOverride;
         isDueDateOverridden = dueInfo.isDueDateOverridden;
+        statementAmount = liabilityDue.statementAmount;
+        minDue = liabilityDue.minimumAmountDue;
       } else {
-        // Derived from payment transaction: initial dueDate is transaction date
+        // Plotted from payment transaction:
+        // "For older months the statement should be built from the payment made."
         const primaryTx = paymentTxsInTargetMonth[0];
         dueDate = primaryTx.date;
+        const totalPayments = paymentTxsInTargetMonth.reduce(
+          (sum, tx) => sum + Math.abs(tx.amount),
+          0
+        );
+        statementAmount = totalPayments;
+        minDue = totalPayments;
+        isPaid = false;
+        paidDate = null;
+        paidTransactionIds = [];
       }
 
       const effectiveDueDate = dueDateOverride || dueDate;
       const key = `${acc.id}_${effectiveDueDate}`;
 
       if (!mergedBillsMap.has(key)) {
-        const statementAmount =
-          acc.type === "loan"
-            ? deriveLoanMonthlyAmount(acc, allUserBills, accTxs)
-            : acc.current_balance;
-        const minDue = deriveMinimumPayment(acc.type, statementAmount);
-
         if (dueInfo.source === "previous_override") {
           const persistedBill = await this.repository.upsertBill({
             userId,
@@ -907,6 +976,7 @@ export class BillsService {
     accountTransactionsMap: Map<string, Transaction[]>,
     todayStr: string
   ): Promise<EnrichedBillItem[]> {
+    const currentMonthStr = todayStr.slice(0, 7);
     const enrichedBills: EnrichedBillItem[] = [];
     const usedPaymentTxIds = new Set<string>();
 
@@ -932,60 +1002,84 @@ export class BillsService {
       const isLoan = isLoanBill(effectiveBill, acc);
       const effectiveDueDate = effectiveBill.dueDateOverride || effectiveBill.dueDate;
 
-      // For revolving credit card bills: resolve statement amount from Statement table
-      // or derive dynamically from cycle transactions if not finalized.
-      // Explicitly stored bills that are already marked paid retain their confirmed paid statement amount.
-      const isExplicitPaidBill = !effectiveBill.id.startsWith("derived_") && effectiveBill.isPaid;
-      if (!isLoan && effectiveBill.accountId && acc && !isExplicitPaidBill) {
-        const statementDate = deriveStatementClosingDate(effectiveDueDate);
-        // Look up existing statement in DB
-        let statement = await this.repository.getStatement(acc.id, effectiveDueDate);
+      // For account bills: synchronize statement and bill amount from liability or payments
+      if (effectiveBill.accountId && acc) {
+        const liabilityDue = getAccountLiabilityAmountDue(acc);
+        const isLiabilityMonth = Boolean(
+          liabilityDue.dueDate && liabilityDue.dueDate.startsWith(targetMonth)
+        );
 
-        // A statement is considered finalized when today has reached or passed its statement closing date
-        const isStatementFinalized = statement ? (todayStr >= statement.statementDate) : false;
+        const accTxs = accountTransactionsMap.get(effectiveBill.accountId) || [];
+        const paymentTxsInMonth = accTxs.filter(
+          (tx) => tx.date && tx.date.startsWith(targetMonth) && isPaymentTransaction(tx, acc)
+        );
 
-        if (!statement || !isStatementFinalized) {
-          const txsForAcc = accountTransactionsMap.get(effectiveBill.accountId) || [];
-          // If non-payment purchase transactions exist for the cycle, derive statement amount
-          const derivedAmt = deriveCreditCardBillAmount(acc, effectiveDueDate, statementDate, txsForAcc, effectiveBill);
-          // If derivedAmt is 0 because only payment transactions exist or no cycle transactions, fall back to current_balance
-          const effectiveStatementAmt = derivedAmt > 0 ? derivedAmt : acc.current_balance;
-          const minDue = deriveMinimumPayment(acc.type, effectiveStatementAmt);
-          const isFinalized = todayStr >= statementDate;
+        const isExplicitPaidBill = !effectiveBill.id.startsWith("derived_") && effectiveBill.isPaid;
+        const existingStatement = await this.repository.getStatement(acc.id, effectiveDueDate);
 
-          statement = await this.repository.upsertStatement({
+        if (isLiabilityMonth) {
+          // Month in question is the month from liability:
+          // "the statement should pull from that when the month in question is the month from the liability."
+          const hasExplicitLiability = Boolean(
+            (acc.next_payment_amount !== null && acc.next_payment_amount !== undefined) ||
+            typeof acc.minimum_payment_amount === "number"
+          );
+
+          if (hasExplicitLiability || !existingStatement) {
+            if (!isExplicitPaidBill && !effectiveBill.isPaidOverridden) {
+              effectiveBill.statementAmount = liabilityDue.statementAmount;
+              effectiveBill.minimumAmountDue = liabilityDue.minimumAmountDue;
+            }
+
+            const statementDate = liabilityDue.statementDate || deriveStatementClosingDate(effectiveDueDate);
+            const isFinalized = todayStr >= statementDate;
+
+            if (
+              !existingStatement ||
+              !existingStatement.isFinalized ||
+              existingStatement.statementAmount !== effectiveBill.statementAmount
+            ) {
+              await this.repository.upsertStatement({
+                userId,
+                accountId: acc.id,
+                statementDate,
+                dueDate: effectiveDueDate,
+                statementAmount: effectiveBill.statementAmount,
+                minimumDue: effectiveBill.minimumAmountDue,
+                isFinalized,
+                source: "plaid_liability",
+              });
+            }
+          } else if (existingStatement) {
+            effectiveBill.statementAmount = existingStatement.statementAmount;
+            effectiveBill.minimumAmountDue = existingStatement.minimumDue;
+          }
+        } else if (targetMonth < currentMonthStr && paymentTxsInMonth.length > 0) {
+          // "For older months the statement should be built from the payment made."
+          const totalPayments = paymentTxsInMonth.reduce(
+            (sum, tx) => sum + Math.abs(tx.amount),
+            0
+          );
+          if (!effectiveBill.isPaidOverridden) {
+            effectiveBill.statementAmount = totalPayments;
+            effectiveBill.minimumAmountDue = totalPayments;
+          }
+
+          const statementDate = deriveStatementClosingDate(effectiveDueDate);
+          await this.repository.upsertStatement({
             userId,
             accountId: acc.id,
             statementDate,
             dueDate: effectiveDueDate,
-            statementAmount: effectiveStatementAmt,
-            minimumDue: minDue,
-            isFinalized,
+            statementAmount: totalPayments,
+            minimumDue: totalPayments,
+            isFinalized: true,
             source: "transaction_derived",
           });
-        }
-
-        if (statement) {
-          effectiveBill.statementAmount = statement.statementAmount;
-          effectiveBill.minimumAmountDue = statement.minimumDue;
-        }
-      }
-
-      // For loan bills: if a bill (derived or previously stored) reflects the entire total loan balance
-      // (statementAmount >= 50% of current_balance for substantial loans), attempt to derive the monthly
-      // installment from previous payment transactions or valid prior payments.
-      if (isLoan && effectiveBill.accountId && acc && !effectiveBill.isPaid) {
-        const isStoringFullBalance = acc.current_balance > 500 && effectiveBill.statementAmount >= acc.current_balance * 0.5;
-        if (isStoringFullBalance) {
-          // Flatten all transactions available across accounts (including checking accounts)
-          const allTxs: Transaction[] = [];
-          for (const txList of accountTransactionsMap.values()) {
-            allTxs.push(...txList);
-          }
-          const monthlyInstallment = deriveLoanMonthlyAmount(acc, allUserBills, allTxs);
-          if (monthlyInstallment > 0 && monthlyInstallment < effectiveBill.statementAmount) {
-            effectiveBill.statementAmount = monthlyInstallment;
-            effectiveBill.minimumAmountDue = deriveMinimumPayment(acc.type, monthlyInstallment);
+        } else if (existingStatement) {
+          if (!isExplicitPaidBill && !effectiveBill.isPaidOverridden) {
+            effectiveBill.statementAmount = existingStatement.statementAmount;
+            effectiveBill.minimumAmountDue = existingStatement.minimumDue;
           }
         }
       }
@@ -1273,8 +1367,9 @@ export class BillsService {
       const accountId = parts.slice(1, parts.length - 1).join("_");
 
       const account = await this.repository.getAccount(accountId, userId);
-      const statementAmount = account?.current_balance ?? 0;
-      const minDue = account ? deriveMinimumPayment(account.type, statementAmount) : 0;
+      const liabilityDue = account ? getAccountLiabilityAmountDue(account) : null;
+      let statementAmount = liabilityDue?.statementAmount ?? account?.current_balance ?? 0;
+      let minDue = liabilityDue?.minimumAmountDue ?? (account ? deriveMinimumPayment(account.type, statementAmount) : 0);
 
       // Check if this derived bill was already matched with payment transactions in this month
       let isPaid = false;
@@ -1292,6 +1387,9 @@ export class BillsService {
           isPaid = true;
           paidDate = paymentTxs[0].date;
           paidTransactionIds = paymentTxs.map((t) => t.id);
+          const totalPaid = paymentTxs.reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
+          statementAmount = totalPaid;
+          minDue = totalPaid;
         }
       } catch {
         // Fall back to default unpaid if transaction lookup fails

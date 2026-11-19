@@ -30,6 +30,7 @@ describe("extractNormalizedLiabilities", () => {
     expect(item).toBeDefined();
     expect(item!.accountId).toBe("acc_cc_1");
     expect(item!.nextPaymentDueDate).toBe("2026-11-20");
+    expect(item!.nextPaymentAmount).toBe(1540.25);
     expect(item!.lastStatementBalance).toBe(1540.25);
     expect(item!.minimumPaymentAmount).toBe(35.0);
     expect(item!.lastStatementIssueDate).toBe("2026-10-25");
@@ -56,7 +57,10 @@ describe("extractNormalizedLiabilities", () => {
     const item = map.get("acc_mortgage_1");
     expect(item).toBeDefined();
     expect(item!.nextPaymentDueDate).toBe("2026-12-01");
+    expect(item!.nextPaymentAmount).toBe(2450.0);
     expect(item!.minimumPaymentAmount).toBe(2450.0);
+    expect(item!.lastPaymentDate).toBe("2026-11-01");
+    expect(item!.lastPaymentAmount).toBe(2450.0);
     expect(item!.isOverdue).toBe(false);
   });
 
@@ -78,6 +82,7 @@ describe("extractNormalizedLiabilities", () => {
     const item = map.get("acc_student_1");
     expect(item).toBeDefined();
     expect(item!.nextPaymentDueDate).toBe("2026-11-08");
+    expect(item!.nextPaymentAmount).toBe(185.0);
     expect(item!.minimumPaymentAmount).toBe(185.0);
     expect(item!.isOverdue).toBe(true);
   });
@@ -103,8 +108,10 @@ describe("extractNormalizedLiabilities", () => {
 
     const map = extractNormalizedLiabilities(raw);
     expect(map.size).toBe(2);
+    expect(map.get("acc_loan_1")?.nextPaymentAmount).toBe(450.0);
     expect(map.get("acc_loan_1")?.minimumPaymentAmount).toBe(450.0);
     expect(map.get("acc_loan_1")?.nextPaymentDueDate).toBe("2026-11-12");
+    expect(map.get("acc_loc_1")?.nextPaymentAmount).toBe(1200.0);
     expect(map.get("acc_loc_1")?.minimumPaymentAmount).toBe(50.0);
     expect(map.get("acc_loc_1")?.nextPaymentDueDate).toBe("2026-11-15");
   });

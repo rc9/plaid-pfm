@@ -14,6 +14,10 @@ export interface Account {
   iso_currency_code: string | null;
   color_gradient: string | null; // gradient preset for UI card
   next_payment_due_date?: string | null;
+  next_payment_amount?: number | null;
+  last_payment_amount?: number | null;
+  last_payment_date?: string | null;
+  minimum_payment_amount?: number | null;
   created_at: string;
   updated_at: string;
 }

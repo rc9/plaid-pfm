@@ -2218,7 +2218,7 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
     expect(monthlyAmt).toBe(1840);
   });
 
-  it("getBillsCalendar corrects loan bills with full principal balance using payment transactions", async () => {
+  it("getBillsCalendar corrects loan bills with full principal balance using liability data", async () => {
     const mortgageAccount: Account = {
       ...mockLoanAccount,
       id: "acc_loan_mortgage",
@@ -2226,6 +2226,8 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
       subtype: "mortgage",
       current_balance: 56302.06,
       next_payment_due_date: "2026-11-01",
+      next_payment_amount: 1840,
+      minimum_payment_amount: 1840,
     };
 
     const checkingAccount: Account = {
@@ -2410,13 +2412,15 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
     expect(amount).toBe(165.75); // 120.50 + 45.25
   });
 
-  it("updates credit card statement amount dynamically in getBillsCalendar when non-payment transactions exist", async () => {
+  it("updates credit card statement amount dynamically in getBillsCalendar from liability data", async () => {
     const ccAccount: Account = {
       ...mockCreditAccount,
       id: "acc_cc_cycle_test",
       name: "Sapphire Card",
       current_balance: 500,
       next_payment_due_date: "2026-11-18",
+      next_payment_amount: 142.85,
+      minimum_payment_amount: 25,
     };
 
     const previousOctBill: Bill = {
@@ -2473,7 +2477,7 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
     expect(calendar.bills.length).toBe(1);
     const novBill = calendar.bills[0];
     expect(novBill.dueDate.startsWith("2026-11")).toBe(true);
-    // Calculated dynamically from cycle purchases instead of static current_balance (500)
+    // Calculated dynamically from liability data
     expect(novBill.statementAmount).toBe(142.85);
     expect(novBill.minimumAmountDue).toBe(25); // Math.max(25, 142.85 * 0.02)
   });
@@ -2486,6 +2490,8 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
       official_name: "Tesla Auto Loan",
       current_balance: 15000,
       next_payment_due_date: "2026-11-12",
+      next_payment_amount: 350,
+      minimum_payment_amount: 350,
     };
 
     const prevLoanBill: Bill = {
@@ -2720,5 +2726,241 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
     expect(reloadedBill.isPaid).toBe(true);
     expect(reloadedBill.status).toBe("paid");
     expect(reloadedBill.paidTransactionIds).toEqual(["tx_apple_pay_1"]);
+  });
+});
+
+describe("BillsService - Simplified Statement & Bill Tracking from Liability Data (RYO-152)", () => {
+  it("account row includes liability data and updates when that value changes to recompute bills", async () => {
+    let currentAccount: Account = {
+      ...mockCreditAccount,
+      id: "acc_dynamic_liability",
+      name: "Chase Sapphire Preferred",
+      current_balance: 1500,
+      next_payment_due_date: "2026-11-20",
+      next_payment_amount: 1200.5,
+      minimum_payment_amount: 35.0,
+      last_payment_amount: 200.0,
+      last_payment_date: "2026-10-18",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [currentAccount],
+      getBills: async () => [],
+      getTransactionsForAccount: async () => [],
+      upsertStatement: async (stmt) => stmt as any,
+    });
+
+    const service = new BillsService(mockDb);
+    const now = new Date("2026-11-15T12:00:00Z");
+
+    // 1. Initial calendar pulls due_date and amount due from initial liability data
+    const cal1 = await service.getBillsCalendar("user_123", "2026-11", now);
+    expect(cal1.bills.length).toBe(1);
+    expect(cal1.bills[0].dueDate).toBe("2026-11-20");
+    expect(cal1.bills[0].statementAmount).toBe(1200.5);
+    expect(cal1.bills[0].minimumAmountDue).toBe(35.0);
+
+    // 2. Account liability data updates (e.g. statement updates from bank)
+    currentAccount = {
+      ...currentAccount,
+      next_payment_due_date: "2026-11-23",
+      next_payment_amount: 1450.75,
+      minimum_payment_amount: 40.0,
+      last_payment_amount: 250.0,
+      last_payment_date: "2026-10-20",
+    };
+
+    screenCache.clear();
+    const cal2 = await service.getBillsCalendar("user_123", "2026-11", now);
+    expect(cal2.bills.length).toBe(1);
+    expect(cal2.bills[0].dueDate).toBe("2026-11-23");
+    expect(cal2.bills[0].statementAmount).toBe(1450.75);
+    expect(cal2.bills[0].minimumAmountDue).toBe(40.0);
+  });
+
+  it("statement pulls from liability data when the month in question is the liability month", async () => {
+    let upsertedStatement: any = null;
+    const accountWithLiability: Account = {
+      ...mockCreditAccount,
+      id: "acc_stmt_liability",
+      name: "Amex Gold",
+      current_balance: 3200,
+      next_payment_due_date: "2026-11-15",
+      next_payment_amount: 2850.25,
+      minimum_payment_amount: 50.0,
+      last_payment_amount: 300.0,
+      last_payment_date: "2026-10-15",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [accountWithLiability],
+      getBills: async () => [],
+      getTransactionsForAccount: async () => [],
+      upsertStatement: async (stmt) => {
+        upsertedStatement = stmt;
+        return stmt as any;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const now = new Date("2026-11-10T12:00:00Z");
+
+    const cal = await service.getBillsCalendar("user_123", "2026-11", now);
+    expect(cal.bills.length).toBe(1);
+    expect(cal.bills[0].statementAmount).toBe(2850.25);
+    expect(cal.bills[0].dueDate).toBe("2026-11-15");
+
+    expect(upsertedStatement).toBeTruthy();
+    expect(upsertedStatement.accountId).toBe("acc_stmt_liability");
+    expect(upsertedStatement.statementAmount).toBe(2850.25);
+    expect(upsertedStatement.minimumDue).toBe(50.0);
+    expect(upsertedStatement.dueDate).toBe("2026-11-15");
+    expect(upsertedStatement.source).toBe("plaid_liability");
+  });
+
+  it("loan accounts use minimumPaymentAmount from liability for statement and bill tracking", async () => {
+    let upsertedStatement: any = null;
+    const loanWithLiability: Account = {
+      ...mockLoanAccount,
+      id: "acc_loan_liability_test",
+      name: "Mortgage Loan",
+      type: "loan",
+      subtype: "mortgage",
+      current_balance: 320000,
+      next_payment_due_date: "2026-11-01",
+      next_payment_amount: 2150.0,
+      minimum_payment_amount: 2150.0,
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [loanWithLiability],
+      getBills: async () => [],
+      getTransactionsForAccount: async () => [],
+      upsertStatement: async (stmt) => {
+        upsertedStatement = stmt;
+        return stmt as any;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const now = new Date("2026-11-05T12:00:00Z");
+
+    const cal = await service.getBillsCalendar("user_123", "2026-11", now);
+    expect(cal.bills.length).toBe(1);
+    const bill = cal.bills[0];
+    expect(bill.statementAmount).toBe(2150.0);
+    expect(bill.minimumAmountDue).toBe(2150.0);
+    expect(bill.dueDate).toBe("2026-11-01");
+
+    expect(upsertedStatement).toBeTruthy();
+    expect(upsertedStatement.statementAmount).toBe(2150.0);
+    expect(upsertedStatement.minimumDue).toBe(2150.0);
+    expect(upsertedStatement.source).toBe("plaid_liability");
+  });
+
+  it("for older months the statement is built from the payment made", async () => {
+    let upsertedStatement: any = null;
+    const accountWithNovemberLiability: Account = {
+      ...mockCreditAccount,
+      id: "acc_oct_older_test",
+      name: "Chase Sapphire",
+      current_balance: 1000,
+      next_payment_due_date: "2026-11-18",
+      next_payment_amount: 1000.0,
+      minimum_payment_amount: 35,
+    };
+
+    const octoberPaymentTx: Transaction = {
+      id: "tx_oct_pmt",
+      account_id: "acc_oct_older_test",
+      amount: -475.5,
+      date: "2026-10-18",
+      authorized_date: null,
+      name: "AUTOMATIC PAYMENT - THANK YOU",
+      merchant_name: "Chase",
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-18T00:00:00Z",
+      updated_at: "2026-10-18T00:00:00Z",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [accountWithNovemberLiability],
+      getBills: async () => [],
+      getTransactionsForAccount: async (accId) => {
+        if (accId === "acc_oct_older_test") return [octoberPaymentTx];
+        return [];
+      },
+      upsertStatement: async (stmt) => {
+        upsertedStatement = stmt;
+        return stmt as any;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    // Viewed with current date in November (so October 2026 is an older month)
+    const now = new Date("2026-11-15T12:00:00Z");
+    const cal = await service.getBillsCalendar("user_123", "2026-10", now);
+
+    expect(cal.bills.length).toBe(1);
+    const bill = cal.bills[0];
+    expect(bill.statementAmount).toBe(475.5); // Built from the payment made!
+    expect(bill.isPaid).toBe(true);
+    expect(bill.status).toBe("paid");
+    expect(bill.paidDate).toBe("2026-10-18");
+    expect(bill.paidTransactionIds).toEqual(["tx_oct_pmt"]);
+
+    expect(upsertedStatement).toBeTruthy();
+    expect(upsertedStatement.statementAmount).toBe(475.5);
+    expect(upsertedStatement.source).toBe("transaction_derived");
+    expect(upsertedStatement.dueDate).toBe("2026-10-18");
+  });
+
+  it("removes predicting future statement amounts and only has them once liability is reported", async () => {
+    const accountWithCurrentLiabilityOnly: Account = {
+      ...mockCreditAccount,
+      id: "acc_no_future_liability",
+      name: "Apple Card",
+      current_balance: 600,
+      next_payment_due_date: "2026-11-20", // Liability only for Nov 2026
+      next_payment_amount: 600.0,
+      minimum_payment_amount: 25,
+    };
+
+    const accountWithFutureReportedLiability: Account = {
+      ...mockCreditAccount,
+      id: "acc_with_future_liability",
+      name: "Capital One Venture",
+      current_balance: 850,
+      next_payment_due_date: "2026-12-05", // Liability reported for Dec 2026!
+      next_payment_amount: 850.0,
+      minimum_payment_amount: 30,
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [accountWithCurrentLiabilityOnly, accountWithFutureReportedLiability],
+      getBills: async () => [],
+      getTransactionsForAccount: async () => [],
+    });
+
+    const service = new BillsService(mockDb);
+    const now = new Date("2026-11-15T12:00:00Z");
+
+    // December 2026 (future month):
+    // acc_no_future_liability has NO liability reported for Dec 2026 -> NOT predicted
+    // acc_with_future_liability HAS liability reported for Dec 2026 -> plotted from reported liability
+    const decCal = await service.getBillsCalendar("user_123", "2026-12", now);
+    expect(decCal.bills.length).toBe(1);
+    expect(decCal.bills[0].accountId).toBe("acc_with_future_liability");
+    expect(decCal.bills[0].dueDate).toBe("2026-12-05");
+    expect(decCal.bills[0].statementAmount).toBe(850);
+
+    // January 2027 (beyond prediction horizon): NO bills predicted
+    const janCal = await service.getBillsCalendar("user_123", "2027-01", now);
+    expect(janCal.bills.length).toBe(0);
   });
 });

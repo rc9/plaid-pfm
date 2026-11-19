@@ -275,6 +275,14 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           isoCurrencyCode: a.iso_currency_code || "USD",
           colorGradient: gradient,
           nextPaymentDueDate: a.next_payment_due_date || null,
+          nextPaymentAmount:
+            a.next_payment_amount !== undefined ? (a.next_payment_amount ?? null) : null,
+          lastPaymentAmount:
+            a.last_payment_amount !== undefined ? (a.last_payment_amount ?? null) : null,
+          lastPaymentDate:
+            a.last_payment_date !== undefined ? (a.last_payment_date ?? null) : null,
+          minimumPaymentAmount:
+            a.minimum_payment_amount !== undefined ? (a.minimum_payment_amount ?? null) : null,
         },
         update: {
           plaidAccountId: a.plaid_account_id || undefined,
@@ -294,6 +302,22 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
             a.next_payment_due_date !== undefined
               ? (a.next_payment_due_date || null)
               : (matchedExisting?.nextPaymentDueDate || null),
+          nextPaymentAmount:
+            a.next_payment_amount !== undefined
+              ? (a.next_payment_amount ?? null)
+              : (matchedExisting?.nextPaymentAmount ?? null),
+          lastPaymentAmount:
+            a.last_payment_amount !== undefined
+              ? a.last_payment_amount
+              : (matchedExisting?.lastPaymentAmount ?? null),
+          lastPaymentDate:
+            a.last_payment_date !== undefined
+              ? a.last_payment_date
+              : (matchedExisting?.lastPaymentDate ?? null),
+          minimumPaymentAmount:
+            a.minimum_payment_amount !== undefined
+              ? a.minimum_payment_amount
+              : (matchedExisting?.minimumPaymentAmount ?? null),
         },
       });
     });
@@ -1279,6 +1303,25 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       iso_currency_code: raw.isoCurrencyCode ?? "USD",
       color_gradient: raw.colorGradient ?? null,
       next_payment_due_date: raw.nextPaymentDueDate ?? raw.next_payment_due_date ?? null,
+      next_payment_amount:
+        raw.nextPaymentAmount !== null && raw.nextPaymentAmount !== undefined
+          ? Number(raw.nextPaymentAmount)
+          : raw.next_payment_amount !== null && raw.next_payment_amount !== undefined
+          ? Number(raw.next_payment_amount)
+          : null,
+      last_payment_amount:
+        raw.lastPaymentAmount !== null && raw.lastPaymentAmount !== undefined
+          ? Number(raw.lastPaymentAmount)
+          : raw.last_payment_amount !== null && raw.last_payment_amount !== undefined
+          ? Number(raw.last_payment_amount)
+          : null,
+      last_payment_date: raw.lastPaymentDate ?? raw.last_payment_date ?? null,
+      minimum_payment_amount:
+        raw.minimumPaymentAmount !== null && raw.minimumPaymentAmount !== undefined
+          ? Number(raw.minimumPaymentAmount)
+          : raw.minimum_payment_amount !== null && raw.minimum_payment_amount !== undefined
+          ? Number(raw.minimum_payment_amount)
+          : null,
       created_at: raw.createdAt instanceof Date ? raw.createdAt.toISOString() : String(raw.createdAt),
       updated_at: raw.updatedAt instanceof Date ? raw.updatedAt.toISOString() : String(raw.updatedAt),
     };

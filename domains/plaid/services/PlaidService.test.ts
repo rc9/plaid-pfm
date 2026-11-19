@@ -442,6 +442,10 @@ describe("PlaidService - syncUserData", () => {
     expect(savedAccounts.length).toBe(1);
     expect(savedAccounts[0].id).toBe("acc_sapphire_1");
     expect(savedAccounts[0].next_payment_due_date).toBe("2026-11-20");
+    expect(savedAccounts[0].next_payment_amount).toBe(2400.0);
+    expect(savedAccounts[0].minimum_payment_amount).toBe(45.0);
+    expect(savedAccounts[0].last_payment_amount).toBe(500.0);
+    expect(savedAccounts[0].last_payment_date).toBe("2026-10-15");
 
     expect(upsertedBills.length).toBe(1);
     expect(upsertedBills[0].accountId).toBe("acc_sapphire_1");

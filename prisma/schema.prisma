@@ -99,6 +99,10 @@ model Account {
   isoCurrencyCode  String?  @default("USD") @map("iso_currency_code")
   colorGradient    String?  @map("color_gradient")
   nextPaymentDueDate String?  @map("next_payment_due_date")
+  nextPaymentAmount Float?   @map("next_payment_amount")
+  lastPaymentAmount Float?   @map("last_payment_amount")
+  lastPaymentDate  String?  @map("last_payment_date")
+  minimumPaymentAmount Float? @map("minimum_payment_amount")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
