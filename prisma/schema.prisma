@@ -99,6 +99,7 @@ model Account {
   isoCurrencyCode  String?  @default("USD") @map("iso_currency_code")
   colorGradient    String?  @map("color_gradient")
   nextPaymentDueDate String?  @map("next_payment_due_date")
+  liabilityData    Json?    @map("liability_data")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 

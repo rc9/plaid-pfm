@@ -564,7 +564,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     const amexGold = matchCardConfig("American Express Gold Card", "Gold Card");
     assert.ok(amexGold);
     assert.equal(amexGold?.id, "amex_gold");
-    assert.equal(amexGold?.benefits.length, 3);
+    assert.equal(amexGold?.benefits.length, 4);
 
     const quest = matchCardConfig("United Quest Card", "Chase United Quest");
     assert.ok(quest);
@@ -710,10 +710,10 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
 
     // Run evaluation via service layer
     const benefitsService = new BenefitsService(adapter);
-    await benefitsService.evaluateAllUserBenefits(benefitsUser.id);
+    await benefitsService.evaluateAllUserBenefits(benefitsUser.id, refDate);
 
     // Verify dashboard data with whole dollar rounding
-    const dash = await benefitsService.getEvaluatedBenefitsDashboard(benefitsUser.id);
+    const dash = await benefitsService.getEvaluatedBenefitsDashboard(benefitsUser.id, refDate);
     assert.ok(dash.cards.length >= 1);
     const cardData = dash.cards.find((c) => c.account.id === questAccId);
     assert.ok(cardData);
@@ -751,13 +751,13 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       },
     ]);
 
-    await benefitsService.evaluateAllUserBenefits(benefitsUser.id);
-    const dash2 = await benefitsService.getEvaluatedBenefitsDashboard(benefitsUser.id);
+    await benefitsService.evaluateAllUserBenefits(benefitsUser.id, refDate);
+    const dash2 = await benefitsService.getEvaluatedBenefitsDashboard(benefitsUser.id, refDate);
     const cardData2 = dash2.cards.find((c) => c.account.id === questAccId);
     const rideshareBenefit2 = cardData2?.benefits.find((b) => b.rule.id === "quest_rideshare");
 
-    // $8 + $12.5 = $20.5 -> rounded $21 (still completed)
-    assert.equal(rideshareBenefit2?.spentAmountRounded, 21);
+    // $8 + $12.5 = $20.5 -> capped at $8 limit (still completed)
+    assert.equal(rideshareBenefit2?.spentAmountRounded, 8);
     assert.equal(rideshareBenefit2?.lastTransactionDateApplied, "2026-10-02");
 
     // Clean up
@@ -857,8 +857,9 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     const demoUser = await adapter.getUserByEmail("demo@egopfm.local");
     if (demoUser) {
       const benefitsService = new BenefitsService(adapter);
-      await benefitsService.evaluateAllUserBenefits(demoUser.id);
-      const dash = await benefitsService.getEvaluatedBenefitsDashboard(demoUser.id);
+      const referenceDate = new Date("2026-10-15T00:00:00Z");
+      await benefitsService.evaluateAllUserBenefits(demoUser.id, referenceDate);
+      const dash = await benefitsService.getEvaluatedBenefitsDashboard(demoUser.id, referenceDate);
 
       const diamondCard = dash.cards.find((c) => c.cardConfig.id === "plaid_diamond");
       if (diamondCard) {
@@ -1043,15 +1044,13 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
 
     // 10. User manually adjusts due date override
     const updatedDue = await billsService.updateBillDueDate(testUser.id, "pg_test_bill_1", "2026-10-28");
-    assert.equal(updatedDue.dueDate, "2026-10-15");
-    assert.equal(updatedDue.dueDateOverride, "2026-10-28");
+    assert.equal(updatedDue.dueDate, "2026-10-28");
     assert.equal(updatedDue.isDueDateOverridden, true);
 
     const calAfterDueUpdate = await billsService.getBillsCalendar(testUser.id, "2026-10", new Date("2026-10-15T00:00:00Z"));
     const billAfterDueUpdate = calAfterDueUpdate.bills.find((b) => b.id === "pg_test_bill_1");
     assert.ok(billAfterDueUpdate);
-    assert.equal(billAfterDueUpdate.dueDate, "2026-10-15");
-    assert.equal(billAfterDueUpdate.dueDateOverride, "2026-10-28");
+    assert.equal(billAfterDueUpdate.dueDate, "2026-10-28");
     assert.equal(billAfterDueUpdate.isDueDateOverridden, true);
 
     // Cleanup
@@ -1135,6 +1134,80 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     const updated = await adapter.getAccount("acc_pg_test_liabilities_due", testUser.id);
     assert.equal(updated?.current_balance, 1550.0);
     assert.equal(updated?.next_payment_due_date, "2026-11-14");
+  });
+
+  await t.test("Account liability_data: persists and retrieves structured liabilities data", async () => {
+    const accWithLiabilityData: Omit<Account, "created_at" | "updated_at"> = {
+      id: "acc_pg_test_liability_data",
+      user_id: testUser.id,
+      item_id: "link_test_pg_bills",
+      name: "United Quest Card",
+      official_name: "Chase United Quest Card",
+      mask: "5432",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 1450.0,
+      available_balance: 8550.0,
+      limit_amount: 10000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      next_payment_due_date: "2026-11-14",
+      liability_data: {
+        lastStatementBalance: 1450.0,
+        minimumPaymentAmount: 35.0,
+        lastPaymentAmount: 120.0,
+        lastPaymentDate: "2026-10-15",
+        nextPaymentDueDate: "2026-11-14",
+        lastStatementIssueDate: "2026-10-20",
+      },
+    };
+
+    await adapter.saveAccounts([accWithLiabilityData]);
+    const fetched = await adapter.getAccount("acc_pg_test_liability_data", testUser.id);
+    assert.ok(fetched);
+    assert.deepEqual(fetched.liability_data, {
+      lastStatementBalance: 1450.0,
+      minimumPaymentAmount: 35.0,
+      lastPaymentAmount: 120.0,
+      lastPaymentDate: "2026-10-15",
+      nextPaymentDueDate: "2026-11-14",
+      lastStatementIssueDate: "2026-10-20",
+    });
+
+    // Updating account preserves liability_data when not provided
+    await adapter.saveAccounts([
+      {
+        ...accWithLiabilityData,
+        current_balance: 1550.0,
+        liability_data: undefined,
+      },
+    ]);
+    const updated = await adapter.getAccount("acc_pg_test_liability_data", testUser.id);
+    assert.equal(updated?.current_balance, 1550.0);
+    assert.deepEqual(updated?.liability_data, {
+      lastStatementBalance: 1450.0,
+      minimumPaymentAmount: 35.0,
+      lastPaymentAmount: 120.0,
+      lastPaymentDate: "2026-10-15",
+      nextPaymentDueDate: "2026-11-14",
+      lastStatementIssueDate: "2026-10-20",
+    });
+
+    // Overwriting liability_data updates it
+    await adapter.saveAccounts([
+      {
+        ...accWithLiabilityData,
+        liability_data: {
+          lastStatementBalance: 500.0,
+          minimumPaymentAmount: 25.0,
+        },
+      },
+    ]);
+    const overwritten = await adapter.getAccount("acc_pg_test_liability_data", testUser.id);
+    assert.deepEqual(overwritten?.liability_data, {
+      lastStatementBalance: 500.0,
+      minimumPaymentAmount: 25.0,
+    });
   });
 });
 

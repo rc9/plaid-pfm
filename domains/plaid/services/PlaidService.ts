@@ -256,6 +256,7 @@ export class PlaidService {
 
           const liability = liabilitiesMap.get(a.account_id);
           const nextPaymentDueDate = liability?.nextPaymentDueDate || existing?.next_payment_due_date || null;
+          const liabilityData = liability ?? existing?.liability_data ?? null;
 
           return {
             id: existing ? existing.id : a.account_id,
@@ -273,6 +274,7 @@ export class PlaidService {
             iso_currency_code: a.balances.iso_currency_code || "USD",
             color_gradient: existing?.color_gradient || null,
             next_payment_due_date: nextPaymentDueDate,
+            liability_data: liabilityData,
           };
         });
         await this.repository.saveAccounts(updatedAccounts);
@@ -300,6 +302,8 @@ export class PlaidService {
               const statementAmount =
                 typeof liability.lastStatementBalance === "number"
                   ? liability.lastStatementBalance
+                  : typeof liability.minimumPaymentAmount === "number"
+                  ? liability.minimumPaymentAmount
                   : updatedAcc.current_balance;
 
               const minimumAmountDue =
@@ -546,6 +550,7 @@ export class PlaidService {
 
       const nextPaymentDueDate =
         liability?.nextPaymentDueDate || matchedExisting?.next_payment_due_date || null;
+      const liabilityData = liability ?? matchedExisting?.liability_data ?? null;
 
       // Preserve stable account identity (Account.id) when matched, or generate a new internal cuid
       const resolvedId = matchedExisting ? matchedExisting.id : generateStableAccountId();
@@ -566,6 +571,7 @@ export class PlaidService {
         iso_currency_code: a.balances.iso_currency_code || "USD",
         color_gradient: gradient,
         next_payment_due_date: nextPaymentDueDate,
+        liability_data: liabilityData,
       };
     });
 
@@ -587,6 +593,8 @@ export class PlaidService {
           const statementAmount =
             typeof liability.lastStatementBalance === "number"
               ? liability.lastStatementBalance
+              : typeof liability.minimumPaymentAmount === "number"
+              ? liability.minimumPaymentAmount
               : acc.current_balance;
 
           const minimumAmountDue =
