@@ -483,9 +483,17 @@ describe("resolveAccountBillDueDate - 4-tier due date resolution", () => {
 });
 
 describe("BillsService - getBillsCalendar", () => {
-  it("discovers liability accounts and builds calendar items", async () => {
+  it("discovers liability accounts with live liability due dates and builds calendar items", async () => {
+    const creditWithLiability: Account = {
+      ...mockCreditAccount,
+      next_payment_due_date: "2026-10-18",
+    };
+    const loanWithLiability: Account = {
+      ...mockLoanAccount,
+      next_payment_due_date: "2026-10-01",
+    };
     const mockDb = createMockDb({
-      getAccounts: async () => [mockCreditAccount, mockLoanAccount, mockCheckingAccount],
+      getAccounts: async () => [creditWithLiability, loanWithLiability, mockCheckingAccount],
       getBills: async () => [],
     });
 
@@ -718,7 +726,7 @@ describe("BillsService - getBillsCalendar", () => {
     assert.equal(novResult.bills[0].isDueDateOverridden, true);
   });
 
-  it("Tier 3 integration: uses saved next_payment_due_date without modifying account", async () => {
+  it("does not generate derived bills for accounts with only saved liability dates from past months (requires live liability or transaction)", async () => {
     const accountWithOldLiability: Account = {
       ...mockCreditAccount,
       next_payment_due_date: "2026-08-21", // saved from previous pull
@@ -732,11 +740,8 @@ describe("BillsService - getBillsCalendar", () => {
     const service = new BillsService(mockDb);
     const result = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-01T12:00:00Z"));
 
-    assert.equal(result.bills.length, 1);
-    const bill = result.bills[0];
-    assert.equal(bill.dueDate, "2026-10-21");
-    assert.equal(bill.dueDateOverride, undefined);
-    assert.equal(bill.isDueDateOverridden, false);
+    // Account has no live liability for 2026-10, no override, and no payment transactions -> NOT plotted
+    assert.equal(result.bills.length, 0);
     assert.equal(accountWithOldLiability.next_payment_due_date, "2026-08-21");
   });
 });
@@ -1056,8 +1061,14 @@ describe("BillsService - notification settings & test payload", () => {
   });
 
   it("generates test notification payload with nearest bill", async () => {
+    const currentMonthStr = new Date().toISOString().slice(0, 7);
     const mockDb = createMockDb({
-      getAccounts: async () => [mockCreditAccount],
+      getAccounts: async () => [
+        {
+          ...mockCreditAccount,
+          next_payment_due_date: `${currentMonthStr}-18`,
+        },
+      ],
       getBills: async () => [],
     });
 
@@ -1772,6 +1783,7 @@ describe("BillsService - Automatic payment guessing in getBillsCalendar", () => 
       ...creditAccount,
       id: "acc_zero_bal",
       current_balance: 0,
+      next_payment_due_date: "2026-10-18",
     };
 
     const mockDb = createMockDb({
@@ -2065,7 +2077,7 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
           ...mockCreditAccount,
           id: "acc_cc_1",
           current_balance: 450,
-          next_payment_due_date: null,
+          next_payment_due_date: "2026-11-18",
         },
       ],
       getBills: async () => [],
@@ -2074,18 +2086,42 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
     const service = new BillsService(mockDb);
     const now = new Date("2026-11-15T12:00:00Z");
 
-    // Current month (Nov 2026): predicted bill generated
+    // Current month (Nov 2026): predicted bill generated from live liability
     const novCalendar = await service.getBillsCalendar("user_123", "2026-11", now);
     expect(novCalendar.bills.length).toBe(1);
     expect(novCalendar.bills[0].dueDate.startsWith("2026-11")).toBe(true);
 
-    // 1 Month ahead (Dec 2026): predicted bill generated
-    const decCalendar = await service.getBillsCalendar("user_123", "2026-12", now);
+    // 1 Month ahead (Dec 2026): predicted bill generated when liability matches
+    const mockDbDec = createMockDb({
+      getAccounts: async () => [
+        {
+          ...mockCreditAccount,
+          id: "acc_cc_1",
+          current_balance: 450,
+          next_payment_due_date: "2026-12-18",
+        },
+      ],
+      getBills: async () => [],
+    });
+    const serviceDec = new BillsService(mockDbDec);
+    const decCalendar = await serviceDec.getBillsCalendar("user_123", "2026-12", now);
     expect(decCalendar.bills.length).toBe(1);
     expect(decCalendar.bills[0].dueDate.startsWith("2026-12")).toBe(true);
 
     // 2 Months ahead (Jan 2027): NO predicted bills generated
-    const janCalendar = await service.getBillsCalendar("user_123", "2027-01", now);
+    const mockDbJan = createMockDb({
+      getAccounts: async () => [
+        {
+          ...mockCreditAccount,
+          id: "acc_cc_1",
+          current_balance: 450,
+          next_payment_due_date: "2027-01-18",
+        },
+      ],
+      getBills: async () => [],
+    });
+    const serviceJan = new BillsService(mockDbJan);
+    const janCalendar = await serviceJan.getBillsCalendar("user_123", "2027-01", now);
     expect(janCalendar.bills.length).toBe(0);
   });
 
@@ -2380,7 +2416,7 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
       id: "acc_cc_cycle_test",
       name: "Sapphire Card",
       current_balance: 500,
-      next_payment_due_date: null, // No live liability -> requires transaction calculation
+      next_payment_due_date: "2026-11-18",
     };
 
     const previousOctBill: Bill = {
@@ -2449,7 +2485,7 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
       name: "Auto Loan",
       official_name: "Tesla Auto Loan",
       current_balance: 15000,
-      next_payment_due_date: null,
+      next_payment_due_date: "2026-11-12",
     };
 
     const prevLoanBill: Bill = {
@@ -2534,7 +2570,12 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
     };
 
     const mockDb = createMockDb({
-      getAccounts: async () => [mockCreditAccount],
+      getAccounts: async () => [
+        {
+          ...mockCreditAccount,
+          next_payment_due_date: "2026-10-18",
+        },
+      ],
       getBills: async () => [],
       getStatement: async () => existingPastStatement,
       upsertStatement: async (s) => {
@@ -2604,5 +2645,80 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
     // Dynamic resolution supersedes the stale stored amount (50000) with the accurate statement amount (412.35)
     expect(bill.statementAmount).toBe(412.35);
     expect(bill.minimumAmountDue).toBe(25);
+  });
+
+  it("plots bill from payment transaction when no live liability exists, and allows editing due date while preserving payment transaction", async () => {
+    const ccAccountNoLiability: Account = {
+      ...mockCreditAccount,
+      id: "acc_payment_driven",
+      name: "Apple Card",
+      current_balance: 300,
+      next_payment_due_date: null, // No live liability!
+    };
+
+    const paymentTx: Transaction = {
+      id: "tx_apple_pay_1",
+      account_id: "acc_payment_driven",
+      amount: -150,
+      date: "2026-10-14",
+      authorized_date: null,
+      name: "APPLE CARD AUTOPAY PAYMENT",
+      merchant_name: "Apple",
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-14T00:00:00Z",
+      updated_at: "2026-10-14T00:00:00Z",
+    };
+
+    let storedBills: Bill[] = [];
+    const mockDb = createMockDb({
+      getAccounts: async () => [ccAccountNoLiability],
+      getAccount: async () => ccAccountNoLiability,
+      getBills: async () => storedBills,
+      getTransactionsForAccount: async (accId) => {
+        if (accId === "acc_payment_driven") return [paymentTx];
+        return [];
+      },
+      upsertBill: async (input) => {
+        const saved = {
+          ...input,
+          id: input.id || "persisted_apple_bill",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        } as Bill;
+        storedBills = [saved];
+        return saved;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    // 1. Initial calendar: plotted on payment transaction date (2026-10-14), auto-marked paid
+    const calendar = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-20T12:00:00Z"));
+    expect(calendar.bills.length).toBe(1);
+    const initialBill = calendar.bills[0];
+    expect(initialBill.dueDate).toBe("2026-10-14");
+    expect(initialBill.isPaid).toBe(true);
+    expect(initialBill.status).toBe("paid");
+    expect(initialBill.paidTransactionIds).toEqual(["tx_apple_pay_1"]);
+
+    // 2. User edits due date override to 2026-10-25 (actual statement due date)
+    const updated = await service.updateBillDueDate("user_123", initialBill.id, "2026-10-25");
+    expect(updated.dueDate).toBe("2026-10-25");
+    expect(updated.isPaid).toBe(true);
+    expect(updated.paidTransactionIds).toEqual(["tx_apple_pay_1"]);
+
+    // 3. Reload calendar: bill reflects the new override date, remains paid, and keeps linked transaction
+    screenCache.clear();
+    const reloadedCalendar = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-20T12:00:00Z"));
+    expect(reloadedCalendar.bills.length).toBe(1);
+    const reloadedBill = reloadedCalendar.bills[0];
+    expect(reloadedBill.dueDate).toBe("2026-10-25");
+    expect(reloadedBill.isPaid).toBe(true);
+    expect(reloadedBill.status).toBe("paid");
+    expect(reloadedBill.paidTransactionIds).toEqual(["tx_apple_pay_1"]);
   });
 });
