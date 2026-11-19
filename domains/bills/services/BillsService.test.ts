@@ -2958,9 +2958,38 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
     expect(decCal.bills[0].accountId).toBe("acc_with_future_liability");
     expect(decCal.bills[0].dueDate).toBe("2026-12-05");
     expect(decCal.bills[0].statementAmount).toBe(850);
+    expect(decCal.minMonth).toBe("2026-08"); // 3 months back
+    expect(decCal.maxMonth).toBe("2026-12"); // Known future statement from liability
+    expect(decCal.allowedMonths).toEqual(["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]);
 
     // January 2027 (beyond prediction horizon): NO bills predicted
     const janCal = await service.getBillsCalendar("user_123", "2027-01", now);
     expect(janCal.bills.length).toBe(0);
+  });
+
+  it("limits allowedMonths strictly to 3 months back and current month when no future liabilities exist", async () => {
+    const accountWithCurrentLiabilityOnly: Account = {
+      ...mockCreditAccount,
+      id: "acc_no_future",
+      name: "Chase Sapphire",
+      current_balance: 500,
+      next_payment_due_date: "2026-11-20",
+      next_payment_amount: 500.0,
+      minimum_payment_amount: 25,
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [accountWithCurrentLiabilityOnly],
+      getBills: async () => [],
+      getTransactionsForAccount: async () => [],
+    });
+
+    const service = new BillsService(mockDb);
+    const now = new Date("2026-11-15T12:00:00Z");
+
+    const cal = await service.getBillsCalendar("user_123", "2026-11", now);
+    expect(cal.minMonth).toBe("2026-08"); // strictly 3 months back
+    expect(cal.maxMonth).toBe("2026-11"); // limited to current month because no future statements exist
+    expect(cal.allowedMonths).toEqual(["2026-08", "2026-09", "2026-10", "2026-11"]);
   });
 });

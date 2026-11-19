@@ -8,6 +8,8 @@ interface BillsMonthNavProps {
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onToday: () => void;
+  canPrevMonth?: boolean;
+  canNextMonth?: boolean;
 }
 
 export function BillsMonthNav({
@@ -15,21 +17,35 @@ export function BillsMonthNav({
   onPrevMonth,
   onNextMonth,
   onToday,
+  canPrevMonth = true,
+  canNextMonth = true,
 }: BillsMonthNavProps) {
   return (
     <div className="flex items-center justify-between bg-[#151928]/80 backdrop-blur-md rounded-2xl p-3 border border-white/10">
       <div className="flex items-center gap-2">
         <button
-          onClick={onPrevMonth}
-          className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white transition-all cursor-pointer"
+          onClick={canPrevMonth ? onPrevMonth : undefined}
+          disabled={!canPrevMonth}
+          className={`p-2 rounded-xl transition-all ${
+            canPrevMonth
+              ? "bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white cursor-pointer"
+              : "bg-white/[0.02] text-slate-600 cursor-not-allowed opacity-30"
+          }`}
           aria-label="Previous month"
+          aria-disabled={!canPrevMonth}
         >
           <ChevronLeft className="w-5 h-5" />
         </button>
         <button
-          onClick={onNextMonth}
-          className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white transition-all cursor-pointer"
+          onClick={canNextMonth ? onNextMonth : undefined}
+          disabled={!canNextMonth}
+          className={`p-2 rounded-xl transition-all ${
+            canNextMonth
+              ? "bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white cursor-pointer"
+              : "bg-white/[0.02] text-slate-600 cursor-not-allowed opacity-30"
+          }`}
           aria-label="Next month"
+          aria-disabled={!canNextMonth}
         >
           <ChevronRight className="w-5 h-5" />
         </button>

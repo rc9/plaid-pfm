@@ -48,6 +48,9 @@ export interface BillsCalendarData {
   bills: EnrichedBillItem[];
   summary: BillsCalendarSummary;
   notificationSettings: BillNotificationSettings;
+  allowedMonths?: string[];
+  minMonth?: string;
+  maxMonth?: string;
 }
 
 /**
@@ -746,11 +749,62 @@ export class BillsService {
     // 6. Fetch or default notification settings
     const notificationSettings = await this.resolveNotificationSettings(userId, referenceNow);
 
+    // 7. Compute allowed month bounds: back up to 3 months, and forward limited to known future liabilities
+    const currentMonth = todayStr.slice(0, 7);
+    const pastMonths: string[] = [];
+    for (let i = 3; i >= 0; i--) {
+      const [y, m] = currentMonth.split("-").map(Number);
+      const d = new Date(Date.UTC(y, m - 1 - i, 1));
+      pastMonths.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`);
+    }
+
+    const futureMonthSet = new Set<string>();
+    for (const acc of allAccounts) {
+      if (acc.next_payment_due_date) {
+        const dueMonth = acc.next_payment_due_date.slice(0, 7);
+        if (dueMonth > currentMonth) {
+          const hasLiability =
+            (acc.next_payment_amount !== null && acc.next_payment_amount !== undefined) ||
+            typeof acc.minimum_payment_amount === "number";
+          if (hasLiability) {
+            futureMonthSet.add(dueMonth);
+          }
+        }
+      }
+    }
+    for (const bill of allUserBills) {
+      const effectiveDue = bill.dueDateOverride || bill.dueDate;
+      if (effectiveDue) {
+        const bMonth = effectiveDue.slice(0, 7);
+        if (bMonth > currentMonth) {
+          futureMonthSet.add(bMonth);
+        }
+      }
+    }
+
+    const sortedFuture = Array.from(futureMonthSet).sort();
+    const maxFutureMonth = sortedFuture.length > 0 ? sortedFuture[sortedFuture.length - 1] : currentMonth;
+
+    const allowedMonths: string[] = [];
+    let curCursor = pastMonths[0];
+    while (curCursor <= maxFutureMonth) {
+      allowedMonths.push(curCursor);
+      const [cy, cm] = curCursor.split("-").map(Number);
+      const nextD = new Date(Date.UTC(cy, cm, 1));
+      curCursor = `${nextD.getUTCFullYear()}-${String(nextD.getUTCMonth() + 1).padStart(2, "0")}`;
+    }
+
+    const minMonth = allowedMonths[0];
+    const maxMonth = allowedMonths[allowedMonths.length - 1];
+
     const calendarData: BillsCalendarData = {
       month: targetMonth,
       bills: enrichedBills,
       summary,
       notificationSettings,
+      allowedMonths,
+      minMonth,
+      maxMonth,
     };
 
     screenCache.set(userId, screenKey, calendarData);
