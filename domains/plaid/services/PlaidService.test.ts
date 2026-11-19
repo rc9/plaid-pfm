@@ -711,7 +711,8 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
     expect(result.accountsCount).toBe(1);
     expect(deletedLinkId).toBe("link_old");
     expect(savedLink?.item_id).toBe("item_new_123");
-    expect(savedAccounts[0].id).toBe("acc_new_1");
+    expect(savedAccounts[0].id).toBeDefined();
+    expect(savedAccounts[0].plaid_account_id).toBe("acc_new_1");
     expect(upsertedTxs.length).toBe(0);
   });
 
@@ -830,6 +831,7 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
     // CRITICAL: ID and stable ID continuity preserved
     expect(savedAccounts[0].id).toBe("acc_existing_chase_checking");
     expect(savedAccounts[0].stable_id).toBe("cuid_stable_chase_checking");
+    expect(savedAccounts[0].plaid_account_id).toBe("acc_plaid_brand_new_id");
 
     // Custom user name preserved
     expect(savedAccounts[0].name).toBe("My Custom Checking Name");

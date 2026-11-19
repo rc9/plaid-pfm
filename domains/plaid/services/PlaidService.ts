@@ -20,6 +20,12 @@ import {
 import { benefitsService as defaultBenefitsService, BenefitsService } from "@/domains/benefits/services/BenefitsService";
 import { deriveMinimumPayment } from "@/domains/bills/services/BillsService";
 import { screenCache } from "@/lib/cache/screen-cache";
+import crypto from "crypto";
+
+export function generateStableAccountId(): string {
+  // cuid-compatible format (lowercase c followed by random hex)
+  return "c" + crypto.randomBytes(12).toString("hex");
+}
 
 export interface SyncStatusResult {
   lastRefreshedAt: string | null;
@@ -236,7 +242,9 @@ export class PlaidService {
       try {
         const accountsData = await this.plaidApi.fetchPlaidAccounts(link.access_token, credentials);
         const existingAccounts = await this.repository.getAccounts({ userId, itemId: link.id });
-        const existingMap = new Map(existingAccounts.map((ea) => [ea.id, ea]));
+        const existingMap = new Map(
+          existingAccounts.map((ea) => [ea.plaid_account_id || ea.id, ea])
+        );
 
         const updatedAccounts: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a: any) => {
           const existing = existingMap.get(a.account_id);
@@ -250,7 +258,9 @@ export class PlaidService {
           const nextPaymentDueDate = liability?.nextPaymentDueDate || existing?.next_payment_due_date || null;
 
           return {
-            id: a.account_id,
+            id: existing ? existing.id : a.account_id,
+            stable_id: existing ? (existing.stable_id || existing.id) : a.account_id,
+            plaid_account_id: a.account_id,
             user_id: userId,
             item_id: link.id,
             name: resolvedName,
@@ -271,7 +281,8 @@ export class PlaidService {
         // Sync bills for accounts with accurate due dates from liabilities
         if (liabilitiesMap.size > 0) {
           for (const updatedAcc of updatedAccounts) {
-            const liability = liabilitiesMap.get(updatedAcc.id);
+            const rawPlaidId = updatedAcc.plaid_account_id || updatedAcc.id;
+            const liability = liabilitiesMap.get(rawPlaidId) || liabilitiesMap.get(updatedAcc.id);
             if (liability && liability.nextPaymentDueDate) {
               const targetMonth = liability.nextPaymentDueDate.slice(0, 7);
               const existingBills = await this.repository.getBills(userId, targetMonth);
@@ -326,9 +337,19 @@ export class PlaidService {
 
         const allUpserts = [...syncResult.added, ...syncResult.modified];
         if (allUpserts.length > 0) {
+          // Map inbound Plaid account IDs to our internal account IDs
+          const currentAccounts = await this.repository.getAccounts({ userId, itemId: link.id });
+          const plaidToInternalMap = new Map<string, string>();
+          for (const ca of currentAccounts) {
+            if (ca.plaid_account_id) {
+              plaidToInternalMap.set(ca.plaid_account_id, ca.id);
+            }
+            plaidToInternalMap.set(ca.id, ca.id);
+          }
+
           const transactionsToSave: Omit<Transaction, "created_at" | "updated_at">[] = allUpserts.map((tx: any) => ({
             id: tx.transaction_id,
-            account_id: tx.account_id,
+            account_id: plaidToInternalMap.get(tx.account_id) || tx.account_id,
             amount: tx.amount,
             date: tx.date,
             authorized_date: tx.authorized_date || null,
@@ -437,7 +458,13 @@ export class PlaidService {
     }
 
     const accountsData = await this.plaidApi.fetchPlaidAccounts(accessToken, credentials);
-    const existingAccountMap = new Map(existingAccounts.map((ea) => [ea.id, ea]));
+    const existingAccountMap = new Map<string, Account>();
+    for (const ea of existingAccounts) {
+      existingAccountMap.set(ea.id, ea);
+      if (ea.plaid_account_id) {
+        existingAccountMap.set(ea.plaid_account_id, ea);
+      }
+    }
     const matchedAccountIds = new Set<string>();
 
     const accountsToSave: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a: any, idx: number) => {
@@ -449,7 +476,7 @@ export class PlaidService {
       // Match by same userId, same institution, same mask (last 4 digits), and same type/subtype.
       let matchedExisting: Account | undefined = undefined;
 
-      // Direct ID match first
+      // Direct ID or Plaid account ID match first
       if (existingAccountMap.has(a.account_id)) {
         matchedExisting = existingAccountMap.get(a.account_id);
       }
@@ -520,13 +547,14 @@ export class PlaidService {
       const nextPaymentDueDate =
         liability?.nextPaymentDueDate || matchedExisting?.next_payment_due_date || null;
 
-      // Preserve stable account identity when matched
-      const resolvedId = matchedExisting ? matchedExisting.id : a.account_id;
-      const resolvedStableId = matchedExisting ? (matchedExisting.stable_id || matchedExisting.id) : a.account_id;
+      // Preserve stable account identity when matched, or generate a new internal cuid
+      const resolvedId = matchedExisting ? matchedExisting.id : generateStableAccountId();
+      const resolvedStableId = matchedExisting ? (matchedExisting.stable_id || matchedExisting.id) : resolvedId;
 
       return {
         id: resolvedId,
         stable_id: resolvedStableId,
+        plaid_account_id: a.account_id,
         user_id: userId,
         item_id: plaidLink.id,
         name: resolvedName,
@@ -548,7 +576,8 @@ export class PlaidService {
     // Initial bill generation for newly linked liabilities
     if (liabilitiesMap.size > 0) {
       for (const acc of accountsToSave) {
-        const liability = liabilitiesMap.get(acc.id);
+        const rawPlaidId = acc.plaid_account_id || acc.id;
+        const liability = liabilitiesMap.get(rawPlaidId) || liabilitiesMap.get(acc.id);
         if (liability && liability.nextPaymentDueDate) {
           const existingBills = await this.repository.getBills(userId, liability.nextPaymentDueDate.slice(0, 7));
           const existingBill = existingBills.find((b) => b.accountId === acc.id);
@@ -589,7 +618,7 @@ export class PlaidService {
       // Map inbound Plaid account IDs to resolved account IDs (for matched accounts)
       const plaidToResolvedAccountId = new Map<string, string>();
       for (const rawAcc of accountsData.accounts) {
-        const savedAcc = accountsToSave.find((s) => s.mask === (rawAcc.mask || null) && s.type.toLowerCase() === (rawAcc.type || "").toLowerCase());
+        const savedAcc = accountsToSave.find((s) => s.plaid_account_id === rawAcc.account_id);
         if (savedAcc) {
           plaidToResolvedAccountId.set(rawAcc.account_id, savedAcc.id);
         }
