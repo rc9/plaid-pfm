@@ -6,6 +6,7 @@ import type {
 } from "@/lib/db/types";
 
 export type BillStatus = "upcoming" | "due_soon" | "due_today" | "overdue" | "paid";
+export type BillStatementSource = "plaid_liability" | "transaction_derived" | "manual" | string;
 
 export interface EnrichedBillItem extends Bill {
   status: BillStatus;
@@ -21,6 +22,8 @@ export interface EnrichedBillItem extends Bill {
   daysRemaining: number;
   isGuessedPaid?: boolean;
 }
+
+export type BillingCycleItem = EnrichedBillItem;
 
 export interface BillsCalendarSummary {
   totalStatementDue: number;

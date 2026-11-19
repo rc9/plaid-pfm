@@ -368,6 +368,9 @@ export interface Bill {
   autoPayEnabled: boolean;
   category: string | null;
   notes: string | null;
+  statementDate?: string | null;
+  source?: string | null;
+  isFinalized?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -389,6 +392,9 @@ export interface UpsertBillInput {
   autoPayEnabled?: boolean;
   category?: string | null;
   notes?: string | null;
+  statementDate?: string | null;
+  source?: string | null;
+  isFinalized?: boolean;
 }
 
 export interface BillNotificationSettings {
