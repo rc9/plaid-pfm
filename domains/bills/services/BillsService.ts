@@ -15,6 +15,7 @@ import { ValidationError, NotFoundError } from "@/lib/errors";
 export { ValidationError, NotFoundError };
 
 export type BillStatus = "upcoming" | "due_soon" | "due_today" | "overdue" | "paid";
+export type BillStatementSource = "plaid_liability" | "transaction_derived" | "manual" | string;
 
 export interface EnrichedBillItem extends Bill {
   status: BillStatus;
@@ -31,6 +32,8 @@ export interface EnrichedBillItem extends Bill {
   isGuessedPaid?: boolean;
   paidTransactions?: Transaction[];
 }
+
+export type BillingCycleItem = EnrichedBillItem;
 
 export interface BillsCalendarSummary {
   totalStatementDue: number;
@@ -758,6 +761,19 @@ export class BillsService {
   }
 
   /**
+   * Retrieves unified billing cycle items for a user and month, consolidating
+   * statement dates, balances, sources, due dates, and payment states into a single contract.
+   */
+  async getBillingCycleItems(
+    userId: string,
+    month?: string,
+    referenceNow?: Date
+  ): Promise<BillingCycleItem[]> {
+    const calendarData = await this.getBillsCalendar(userId, month, referenceNow);
+    return calendarData.bills;
+  }
+
+  /**
    * Builds the initial merged list of stored bills, live liability bills, and payment transaction bills.
    * Only plots bills if:
    * 1. Stored bill exists in DB
@@ -870,6 +886,8 @@ export class BillsService {
 
       if (!mergedBillsMap.has(key)) {
         if (dueInfo.source === "previous_override") {
+          const statementDate = deriveStatementClosingDate(effectiveDueDate);
+          const isFinalized = todayStr >= statementDate;
           const persistedBill = await this.repository.upsertBill({
             userId,
             accountId: acc.id,
@@ -879,6 +897,9 @@ export class BillsService {
             dueDate,
             dueDateOverride,
             isDueDateOverridden: true,
+            statementDate,
+            source: "manual",
+            isFinalized,
             isPaid,
             paidDate,
             isPaidOverridden: false,
@@ -889,6 +910,14 @@ export class BillsService {
           });
           mergedBillsMap.set(key, persistedBill);
         } else {
+          const statementDate = hasLiveLiability
+            ? (liabilityDue.statementDate || deriveStatementClosingDate(effectiveDueDate))
+            : deriveStatementClosingDate(effectiveDueDate);
+          const isFinalized = todayStr >= statementDate;
+          const source = hasLiveLiability
+            ? "plaid_liability"
+            : (paymentTxsInTargetMonth.length > 0 ? "transaction_derived" : "transaction_derived");
+
           mergedBillsMap.set(key, {
             id: `derived_${acc.id}_${dueDate}`,
             userId,
@@ -899,6 +928,9 @@ export class BillsService {
             dueDate,
             dueDateOverride,
             isDueDateOverridden,
+            statementDate,
+            source,
+            isFinalized,
             isPaid,
             paidDate,
             isPaidOverridden: false,
@@ -1015,7 +1047,7 @@ export class BillsService {
         );
 
         const isExplicitPaidBill = !effectiveBill.id.startsWith("derived_") && effectiveBill.isPaid;
-        const existingStatement = await this.repository.getStatement(acc.id, effectiveDueDate);
+        const isStoredBill = !effectiveBill.id.startsWith("derived_");
 
         if (isLiabilityMonth) {
           // Month in question is the month from liability:
@@ -1025,7 +1057,7 @@ export class BillsService {
             typeof acc.minimum_payment_amount === "number"
           );
 
-          if (hasExplicitLiability || !existingStatement) {
+          if (hasExplicitLiability || !isStoredBill) {
             if (!isExplicitPaidBill && !effectiveBill.isPaidOverridden) {
               effectiveBill.statementAmount = liabilityDue.statementAmount;
               effectiveBill.minimumAmountDue = liabilityDue.minimumAmountDue;
@@ -1034,25 +1066,9 @@ export class BillsService {
             const statementDate = liabilityDue.statementDate || deriveStatementClosingDate(effectiveDueDate);
             const isFinalized = todayStr >= statementDate;
 
-            if (
-              !existingStatement ||
-              !existingStatement.isFinalized ||
-              existingStatement.statementAmount !== effectiveBill.statementAmount
-            ) {
-              await this.repository.upsertStatement({
-                userId,
-                accountId: acc.id,
-                statementDate,
-                dueDate: effectiveDueDate,
-                statementAmount: effectiveBill.statementAmount,
-                minimumDue: effectiveBill.minimumAmountDue,
-                isFinalized,
-                source: "plaid_liability",
-              });
-            }
-          } else if (existingStatement) {
-            effectiveBill.statementAmount = existingStatement.statementAmount;
-            effectiveBill.minimumAmountDue = existingStatement.minimumDue;
+            effectiveBill.statementDate = statementDate;
+            effectiveBill.source = "plaid_liability";
+            effectiveBill.isFinalized = isFinalized;
           }
         } else if (targetMonth < currentMonthStr && paymentTxsInMonth.length > 0) {
           // "For older months the statement should be built from the payment made."
@@ -1066,22 +1082,31 @@ export class BillsService {
           }
 
           const statementDate = deriveStatementClosingDate(effectiveDueDate);
-          await this.repository.upsertStatement({
-            userId,
-            accountId: acc.id,
-            statementDate,
-            dueDate: effectiveDueDate,
-            statementAmount: totalPayments,
-            minimumDue: totalPayments,
-            isFinalized: true,
-            source: "transaction_derived",
-          });
-        } else if (existingStatement) {
-          if (!isExplicitPaidBill && !effectiveBill.isPaidOverridden) {
-            effectiveBill.statementAmount = existingStatement.statementAmount;
-            effectiveBill.minimumAmountDue = existingStatement.minimumDue;
+          effectiveBill.statementDate = statementDate;
+          effectiveBill.source = "transaction_derived";
+          effectiveBill.isFinalized = true;
+        } else if (isStoredBill) {
+          // Stored bill in DB already has statementAmount, minimumAmountDue, statementDate, source, isFinalized
+          if (!effectiveBill.statementDate) {
+            effectiveBill.statementDate = deriveStatementClosingDate(effectiveDueDate);
           }
+          if (!effectiveBill.source) {
+            effectiveBill.source = "transaction_derived";
+          }
+          if (effectiveBill.isFinalized === undefined) {
+            effectiveBill.isFinalized = todayStr >= effectiveBill.statementDate;
+          }
+        } else {
+          const statementDate = deriveStatementClosingDate(effectiveDueDate);
+          effectiveBill.statementDate = statementDate;
+          effectiveBill.source = "transaction_derived";
+          effectiveBill.isFinalized = todayStr >= statementDate;
         }
+      } else {
+        const statementDate = deriveStatementClosingDate(effectiveDueDate);
+        effectiveBill.statementDate = effectiveBill.statementDate || statementDate;
+        effectiveBill.source = effectiveBill.source || "manual";
+        effectiveBill.isFinalized = effectiveBill.isFinalized ?? (todayStr >= (effectiveBill.statementDate || effectiveDueDate));
       }
 
       let isGuessedPaid = false;
@@ -1247,10 +1272,14 @@ export class BillsService {
     const effectiveDueDate = bill.dueDateOverride || bill.dueDate;
     const cleanBill = { ...bill };
     delete cleanBill.dueDateOverride;
+    const statementDate = cleanBill.statementDate || deriveStatementClosingDate(effectiveDueDate);
     return {
       ...cleanBill,
       dueDate: effectiveDueDate,
       isDueDateOverridden: Boolean(bill.dueDateOverride),
+      statementDate,
+      source: cleanBill.source || (cleanBill.accountId ? "transaction_derived" : "manual"),
+      isFinalized: cleanBill.isFinalized ?? (new Date().toISOString().slice(0, 10) >= statementDate),
     };
   }
 
@@ -1419,27 +1448,33 @@ export class BillsService {
       updatedBill = await this.repository.updateBillDueDate(billId, userId, dueDateOverride);
     }
 
-    // When updating due date for an account bill, also update or create the Statement
-    // so that the statement closing date and due date align immediately with the user's preferred date
-    if (updatedBill.accountId) {
+    // When updating due date for an account bill, persist the statement closing date and source directly on the bill
+    const billAccountId = updatedBill.accountId;
+    if (billAccountId) {
       const effectiveDueDate = updatedBill.dueDateOverride || updatedBill.dueDate;
       const statementDate = deriveStatementClosingDate(effectiveDueDate);
       const isStatementFinalized = new Date().toISOString().slice(0, 10) >= statementDate;
 
-      try {
-        await this.repository.upsertStatement({
-          userId,
-          accountId: updatedBill.accountId,
-          statementDate,
-          dueDate: effectiveDueDate,
-          statementAmount: updatedBill.statementAmount,
-          minimumDue: updatedBill.minimumAmountDue ?? null,
-          isFinalized: isStatementFinalized,
-          source: "manual",
-        });
-      } catch (err) {
-        console.warn("Failed to synchronize statement with due date override:", err);
-      }
+      updatedBill = await this.repository.upsertBill({
+        id: updatedBill.id,
+        userId,
+        accountId: billAccountId,
+        name: updatedBill.name,
+        statementAmount: updatedBill.statementAmount,
+        minimumAmountDue: updatedBill.minimumAmountDue ?? null,
+        dueDate: updatedBill.dueDate,
+        dueDateOverride: updatedBill.dueDateOverride,
+        statementDate,
+        source: "manual",
+        isFinalized: isStatementFinalized,
+        isPaid: updatedBill.isPaid,
+        paidDate: updatedBill.paidDate,
+        isPaidOverridden: updatedBill.isPaidOverridden,
+        paidTransactionIds: updatedBill.paidTransactionIds,
+        autoPayEnabled: updatedBill.autoPayEnabled,
+        category: updatedBill.category,
+        notes: updatedBill.notes,
+      });
     }
 
     // Invalidate screen cache for bills so next request gets fresh calendar data

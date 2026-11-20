@@ -3,10 +3,14 @@ import type {
   UpsertBillInput,
   BillNotificationSettings,
   UpsertBillNotificationSettingsInput,
+  BillingCycleItem,
+  BillStatementSource,
 } from "@/domains/bills/models/Bill";
 import type { BillsCalendarData } from "@/services/bills.service";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
+
+export type { BillingCycleItem, BillStatementSource };
 
 export class BillsClientService {
   async getBills(month?: string): Promise<BillsCalendarData> {
@@ -28,6 +32,11 @@ export class BillsClientService {
       }
       throw err;
     }
+  }
+
+  async getBillingCycleItems(month?: string): Promise<BillingCycleItem[]> {
+    const data = await this.getBills(month);
+    return data.bills;
   }
 
   async markPaid(id: string, isPaid: boolean, paidDate?: string): Promise<Bill> {

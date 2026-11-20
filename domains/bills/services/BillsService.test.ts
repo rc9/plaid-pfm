@@ -19,6 +19,7 @@ import {
 import {
   Account,
   Bill,
+  UpsertBillInput,
   BillNotificationSettings,
   Transaction,
 } from "@/lib/db/types";
@@ -112,21 +113,6 @@ function createMockBillRepository(overrides: Partial<BillRepositoryPort> = {}): 
       } as BillNotificationSettings)),
     getTransactionsForAccount: vi.fn().mockResolvedValue([]),
     getTransactions: vi.fn().mockResolvedValue({ transactions: [], total: 0 }),
-    getStatements: vi.fn().mockResolvedValue([]),
-    getStatement: vi.fn().mockResolvedValue(null),
-    upsertStatement: vi.fn().mockImplementation(async (s) => ({
-      id: s.id || `statement_${s.accountId}_${s.dueDate}`,
-      userId: s.userId,
-      accountId: s.accountId,
-      statementDate: s.statementDate,
-      dueDate: s.dueDate,
-      statementAmount: s.statementAmount,
-      minimumDue: s.minimumDue ?? null,
-      isFinalized: Boolean(s.isFinalized),
-      source: s.source || "transaction_derived",
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    })),
     ...overrides,
   };
 }
@@ -2535,46 +2521,38 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
     expect(calendar.summary.nextBillDue?.id).toBe(bill.id);
   });
 
-  it("synchronizes Statement when user updates due date for an account bill", async () => {
-    let upsertedStatement: any = null;
+  it("persists statement closing date and source on bill when user updates due date for an account bill", async () => {
+    let savedBill: Bill | null = null;
     const mockDb = createMockDb({
       getAccount: async () => mockCreditAccount,
       getBill: async () => null,
-      upsertStatement: async (stmt) => {
-        upsertedStatement = stmt;
-        return stmt as any;
+      upsertBill: async (b) => {
+        savedBill = {
+          ...b,
+          id: b.id || "persisted_bill",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        } as Bill;
+        return savedBill;
       },
     });
 
     const service = new BillsService(mockDb);
     // User updates due date on a derived bill for mockCreditAccount
     const derivedBillId = `derived_${mockCreditAccount.id}_2026-11-18`;
-    await service.updateBillDueDate("user_123", derivedBillId, "2026-11-25");
+    const updated = await service.updateBillDueDate("user_123", derivedBillId, "2026-11-25");
 
-    expect(upsertedStatement).toBeTruthy();
-    expect(upsertedStatement.accountId).toBe(mockCreditAccount.id);
-    expect(upsertedStatement.dueDate).toBe("2026-11-25");
-    expect(upsertedStatement.statementDate).toBe("2026-10-25");
-    expect(upsertedStatement.source).toBe("manual");
+    expect(updated).toBeTruthy();
+    expect(updated.accountId).toBe(mockCreditAccount.id);
+    expect(updated.dueDate).toBe("2026-11-25");
+    expect(updated.statementDate).toBe("2026-10-25");
+    expect(updated.source).toBe("manual");
+    expect(savedBill).toBeTruthy();
+    expect(savedBill!.statementDate).toBe("2026-10-25");
+    expect(savedBill!.source).toBe("manual");
   });
 
-  it("deprecates isFinalized reliance by treating past statementDate as finalized regardless of DB flag", async () => {
-    let statementUpsertCount = 0;
-    // Statement has statementDate in the past (e.g. 2026-09-18), but legacy DB row had isFinalized: false
-    const existingPastStatement = {
-      id: "stmt_past",
-      userId: "user_123",
-      accountId: mockCreditAccount.id,
-      statementDate: "2026-09-18",
-      dueDate: "2026-10-18",
-      statementAmount: 320.5,
-      minimumDue: 25,
-      isFinalized: false, // Legacy unfinalized flag
-      source: "transaction_derived",
-      createdAt: "2026-09-18T00:00:00Z",
-      updatedAt: "2026-09-18T00:00:00Z",
-    };
-
+  it("treats past statementDate as finalized directly on the bill without querying statement table", async () => {
     const mockDb = createMockDb({
       getAccounts: async () => [
         {
@@ -2583,11 +2561,6 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
         },
       ],
       getBills: async () => [],
-      getStatement: async () => existingPastStatement,
-      upsertStatement: async (s) => {
-        statementUpsertCount++;
-        return s as any;
-      },
     });
 
     const service = new BillsService(mockDb);
@@ -2595,23 +2568,24 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
     const calendar = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-10-15T12:00:00Z"));
 
     expect(calendar.bills.length).toBe(1);
-    expect(calendar.bills[0].statementAmount).toBe(320.5);
-    // Since today >= statementDate, it considers the statement finalized and does NOT trigger an upsert
-    expect(statementUpsertCount).toBe(0);
+    expect(calendar.bills[0].statementDate).toBe("2026-09-18");
+    expect(calendar.bills[0].isFinalized).toBe(true);
   });
 
-  it("stored unpaid account bills dynamically resolve statement amount from Statement table", async () => {
-    // Stored bill has a stale/inaccurate frozen amount (e.g. 50000) from past carry-forward
-    const storedBillWithStaleAmount: Bill = {
-      id: "stored_bill_stale",
+  it("stored unpaid account bills maintain statement attributes directly on the bill entity", async () => {
+    const storedBill: Bill = {
+      id: "stored_bill_correct",
       userId: "user_123",
       accountId: mockCreditAccount.id,
       name: "Chase Sapphire",
-      statementAmount: 50000, // Inaccurate frozen amount
-      minimumAmountDue: 1000,
+      statementAmount: 412.35,
+      minimumAmountDue: 25,
       dueDate: "2026-10-18",
       dueDateOverride: null,
-      isPaid: false, // Unpaid
+      statementDate: "2026-09-18",
+      source: "transaction_derived",
+      isFinalized: true,
+      isPaid: false,
       paidDate: null,
       isPaidOverridden: false,
       isDueDateOverridden: false,
@@ -2623,24 +2597,9 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
       updatedAt: "2026-10-01T00:00:00Z",
     };
 
-    const finalizedStatement = {
-      id: "stmt_correct",
-      userId: "user_123",
-      accountId: mockCreditAccount.id,
-      statementDate: "2026-09-18",
-      dueDate: "2026-10-18",
-      statementAmount: 412.35, // Accurate statement cycle amount
-      minimumDue: 25,
-      isFinalized: true,
-      source: "transaction_derived",
-      createdAt: "2026-09-18T00:00:00Z",
-      updatedAt: "2026-09-18T00:00:00Z",
-    };
-
     const mockDb = createMockDb({
       getAccounts: async () => [mockCreditAccount],
-      getBills: async () => [storedBillWithStaleAmount],
-      getStatement: async () => finalizedStatement,
+      getBills: async () => [storedBill],
     });
 
     const service = new BillsService(mockDb);
@@ -2648,9 +2607,11 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
 
     expect(calendar.bills.length).toBe(1);
     const bill = calendar.bills[0];
-    // Dynamic resolution supersedes the stale stored amount (50000) with the accurate statement amount (412.35)
     expect(bill.statementAmount).toBe(412.35);
     expect(bill.minimumAmountDue).toBe(25);
+    expect(bill.statementDate).toBe("2026-09-18");
+    expect(bill.source).toBe("transaction_derived");
+    expect(bill.isFinalized).toBe(true);
   });
 
   it("plots bill from payment transaction when no live liability exists, and allows editing due date while preserving payment transaction", async () => {
@@ -2747,7 +2708,6 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
       getAccounts: async () => [currentAccount],
       getBills: async () => [],
       getTransactionsForAccount: async () => [],
-      upsertStatement: async (stmt) => stmt as any,
     });
 
     const service = new BillsService(mockDb);
@@ -2779,7 +2739,6 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
   });
 
   it("statement pulls from liability data when the month in question is the liability month", async () => {
-    let upsertedStatement: any = null;
     const accountWithLiability: Account = {
       ...mockCreditAccount,
       id: "acc_stmt_liability",
@@ -2796,10 +2755,6 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
       getAccounts: async () => [accountWithLiability],
       getBills: async () => [],
       getTransactionsForAccount: async () => [],
-      upsertStatement: async (stmt) => {
-        upsertedStatement = stmt;
-        return stmt as any;
-      },
     });
 
     const service = new BillsService(mockDb);
@@ -2808,18 +2763,14 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
     const cal = await service.getBillsCalendar("user_123", "2026-11", now);
     expect(cal.bills.length).toBe(1);
     expect(cal.bills[0].statementAmount).toBe(2850.25);
+    expect(cal.bills[0].minimumAmountDue).toBe(50.0);
     expect(cal.bills[0].dueDate).toBe("2026-11-15");
-
-    expect(upsertedStatement).toBeTruthy();
-    expect(upsertedStatement.accountId).toBe("acc_stmt_liability");
-    expect(upsertedStatement.statementAmount).toBe(2850.25);
-    expect(upsertedStatement.minimumDue).toBe(50.0);
-    expect(upsertedStatement.dueDate).toBe("2026-11-15");
-    expect(upsertedStatement.source).toBe("plaid_liability");
+    expect(cal.bills[0].statementDate).toBe("2026-10-15");
+    expect(cal.bills[0].source).toBe("plaid_liability");
+    expect(cal.bills[0].isFinalized).toBe(true);
   });
 
   it("loan accounts use minimumPaymentAmount from liability for statement and bill tracking", async () => {
-    let upsertedStatement: any = null;
     const loanWithLiability: Account = {
       ...mockLoanAccount,
       id: "acc_loan_liability_test",
@@ -2836,10 +2787,6 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
       getAccounts: async () => [loanWithLiability],
       getBills: async () => [],
       getTransactionsForAccount: async () => [],
-      upsertStatement: async (stmt) => {
-        upsertedStatement = stmt;
-        return stmt as any;
-      },
     });
 
     const service = new BillsService(mockDb);
@@ -2851,15 +2798,11 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
     expect(bill.statementAmount).toBe(2150.0);
     expect(bill.minimumAmountDue).toBe(2150.0);
     expect(bill.dueDate).toBe("2026-11-01");
-
-    expect(upsertedStatement).toBeTruthy();
-    expect(upsertedStatement.statementAmount).toBe(2150.0);
-    expect(upsertedStatement.minimumDue).toBe(2150.0);
-    expect(upsertedStatement.source).toBe("plaid_liability");
+    expect(bill.source).toBe("plaid_liability");
+    expect(bill.statementDate).toBe("2026-10-01");
   });
 
   it("for older months the statement is built from the payment made", async () => {
-    let upsertedStatement: any = null;
     const accountWithNovemberLiability: Account = {
       ...mockCreditAccount,
       id: "acc_oct_older_test",
@@ -2895,10 +2838,6 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
         if (accId === "acc_oct_older_test") return [octoberPaymentTx];
         return [];
       },
-      upsertStatement: async (stmt) => {
-        upsertedStatement = stmt;
-        return stmt as any;
-      },
     });
 
     const service = new BillsService(mockDb);
@@ -2913,11 +2852,9 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
     expect(bill.status).toBe("paid");
     expect(bill.paidDate).toBe("2026-10-18");
     expect(bill.paidTransactionIds).toEqual(["tx_oct_pmt"]);
-
-    expect(upsertedStatement).toBeTruthy();
-    expect(upsertedStatement.statementAmount).toBe(475.5);
-    expect(upsertedStatement.source).toBe("transaction_derived");
-    expect(upsertedStatement.dueDate).toBe("2026-10-18");
+    expect(bill.statementDate).toBe("2026-09-18");
+    expect(bill.source).toBe("transaction_derived");
+    expect(bill.dueDate).toBe("2026-10-18");
   });
 
   it("removes predicting future statement amounts and only has them once liability is reported", async () => {
@@ -2962,5 +2899,268 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
     // January 2027 (beyond prediction horizon): NO bills predicted
     const janCal = await service.getBillsCalendar("user_123", "2027-01", now);
     expect(janCal.bills.length).toBe(0);
+  });
+});
+
+describe("BillsService - Consolidated Billing Domain Model (Option 3)", () => {
+  it("getBillingCycleItems returns unified items with statementDate, source, and isFinalized", async () => {
+    const accountWithLiability: Account = {
+      ...mockCreditAccount,
+      id: "acc_opt3_liability",
+      name: "Sapphire Preferred",
+      current_balance: 1500,
+      next_payment_due_date: "2026-11-20",
+      next_payment_amount: 850.5,
+      minimum_payment_amount: 35.0,
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [accountWithLiability],
+      getBills: async () => [],
+      getTransactionsForAccount: async () => [],
+    });
+
+    const service = new BillsService(mockDb);
+    const now = new Date("2026-11-15T12:00:00Z");
+
+    const items = await service.getBillingCycleItems("user_123", "2026-11", now);
+    expect(items.length).toBe(1);
+
+    const item = items[0];
+    expect(item.id).toBe("derived_acc_opt3_liability_2026-11-20");
+    expect(item.dueDate).toBe("2026-11-20");
+    expect(item.statementAmount).toBe(850.5);
+    expect(item.minimumAmountDue).toBe(35.0);
+    expect(item.source).toBe("plaid_liability");
+    expect(item.statementDate).toBe("2026-10-20"); // 1 month prior to due date
+    expect(item.isFinalized).toBe(true); // 2026-11-15 is after 2026-10-20
+  });
+
+  it("unifies older transaction-derived billing items with statement properties", async () => {
+    const account: Account = {
+      ...mockCreditAccount,
+      id: "acc_opt3_tx_history",
+      name: "Amex Platinum",
+      current_balance: 500,
+    };
+
+    const paymentTx: Transaction = {
+      id: "tx_opt3_payment",
+      account_id: "acc_opt3_tx_history",
+      amount: -320.0,
+      date: "2026-09-15",
+      authorized_date: null,
+      name: "AUTOPAY PAYMENT",
+      merchant_name: "American Express",
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-09-15T00:00:00Z",
+      updated_at: "2026-09-15T00:00:00Z",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [account],
+      getBills: async () => [],
+      getTransactionsForAccount: async () => [paymentTx],
+    });
+
+    const service = new BillsService(mockDb);
+    const now = new Date("2026-11-15T12:00:00Z");
+
+    const items = await service.getBillingCycleItems("user_123", "2026-09", now);
+    expect(items.length).toBe(1);
+
+    const item = items[0];
+    expect(item.statementAmount).toBe(320.0);
+    expect(item.dueDate).toBe("2026-09-15");
+    expect(item.source).toBe("transaction_derived");
+    expect(item.isFinalized).toBe(true);
+    expect(item.statementDate).toBe("2026-08-15");
+  });
+
+  it("updateBillDueDate updates statement fields on the returned unified bill", async () => {
+    const account: Account = {
+      ...mockCreditAccount,
+      id: "acc_opt3_override",
+      name: "Capital One Venture",
+      current_balance: 1000,
+      next_payment_due_date: "2026-11-10",
+      next_payment_amount: 450.0,
+    };
+
+    let storedBill: Bill | null = {
+      id: "bill_opt3_saved",
+      userId: "user_123",
+      accountId: "acc_opt3_override",
+      name: "Capital One Venture",
+      statementAmount: 450.0,
+      minimumAmountDue: 25.0,
+      dueDate: "2026-11-10",
+      dueDateOverride: null,
+      isDueDateOverridden: false,
+      isPaid: false,
+      paidDate: null,
+      isPaidOverridden: false,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [account],
+      getBills: async () => (storedBill ? [storedBill] : []),
+      getBill: async () => storedBill,
+      upsertBill: async (b) => {
+        storedBill = {
+          ...b,
+          id: b.id || "bill_opt3_saved",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        } as Bill;
+        return storedBill;
+      },
+      updateBillDueDate: async (id, userId, override) => {
+        storedBill = {
+          ...storedBill!,
+          dueDateOverride: override,
+          isDueDateOverridden: Boolean(override),
+        };
+        return storedBill;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const updated = await service.updateBillDueDate("bill_opt3_saved", "user_123", "2026-11-25");
+
+    expect(updated.dueDate).toBe("2026-11-25");
+    expect(updated.isDueDateOverridden).toBe(true);
+    expect(updated.statementDate).toBe("2026-10-25");
+    expect(updated.source).toBe("manual");
+    expect(updated.isFinalized).toBe(true);
+
+    expect(storedBill!.statementDate).toBe("2026-10-25");
+    expect(storedBill!.source).toBe("manual");
+  });
+});
+
+describe("BillsService - Persist Statement Data on Bills (Option 1)", () => {
+  it("persists statement metadata directly onto bill row during carryover and override", async () => {
+    const account: Account = {
+      ...mockCreditAccount,
+      id: "acc_opt1_persist",
+      name: "Chase Sapphire",
+      current_balance: 1200,
+    };
+
+    let savedBillPayload: UpsertBillInput | null = null;
+    const previousBill: Bill = {
+      id: "bill_prev_opt1",
+      userId: "user_123",
+      accountId: "acc_opt1_persist",
+      name: "Chase Sapphire",
+      statementAmount: 1200,
+      minimumAmountDue: 40,
+      dueDate: "2026-10-15",
+      dueDateOverride: "2026-10-22",
+      isDueDateOverridden: true,
+      statementDate: "2026-09-22",
+      source: "manual",
+      isFinalized: true,
+      isPaid: true,
+      paidDate: "2026-10-20",
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-10-01T00:00:00Z",
+      updatedAt: "2026-10-01T00:00:00Z",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [account],
+      getBills: async () => [previousBill],
+      upsertBill: async (b) => {
+        savedBillPayload = b;
+        return {
+          ...b,
+          id: b.id || "bill_new_opt1",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        } as Bill;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const now = new Date("2026-11-10T12:00:00Z");
+
+    const cal = await service.getBillsCalendar("user_123", "2026-11", now);
+    expect(cal.bills.length).toBe(1);
+
+    // Verify upsertBill was called with statementDate, source, and isFinalized directly
+    expect(savedBillPayload).toBeTruthy();
+    expect(savedBillPayload!.accountId).toBe("acc_opt1_persist");
+    expect(savedBillPayload!.dueDateOverride).toBe("2026-11-22");
+    expect(savedBillPayload!.statementDate).toBe("2026-10-22");
+    expect(savedBillPayload!.source).toBe("manual");
+    expect(savedBillPayload!.isFinalized).toBe(true);
+  });
+
+  it("updateBillDueDate persists statementDate, source, and isFinalized on bills table", async () => {
+    let persistedBill: Bill = {
+      id: "bill_opt1_due_update",
+      userId: "user_123",
+      accountId: "acc_opt1_test",
+      name: "Amex Gold",
+      statementAmount: 600,
+      minimumAmountDue: 30,
+      dueDate: "2026-11-15",
+      dueDateOverride: null,
+      isDueDateOverridden: false,
+      isPaid: false,
+      paidDate: null,
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-11-01T00:00:00Z",
+      updatedAt: "2026-11-01T00:00:00Z",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [],
+      getBills: async () => [persistedBill],
+      getBill: async () => persistedBill,
+      updateBillDueDate: async (id, userId, override) => {
+        persistedBill = {
+          ...persistedBill,
+          dueDateOverride: override,
+          isDueDateOverridden: Boolean(override),
+        };
+        return persistedBill;
+      },
+      upsertBill: async (b) => {
+        persistedBill = {
+          ...persistedBill,
+          ...b,
+        } as Bill;
+        return persistedBill;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const updated = await service.updateBillDueDate("bill_opt1_due_update", "user_123", "2026-11-28");
+
+    expect(updated.dueDate).toBe("2026-11-28");
+    expect(updated.isDueDateOverridden).toBe(true);
+    expect(updated.statementDate).toBe("2026-10-28");
+    expect(updated.source).toBe("manual");
+
+    expect(persistedBill.statementDate).toBe("2026-10-28");
+    expect(persistedBill.source).toBe("manual");
   });
 });

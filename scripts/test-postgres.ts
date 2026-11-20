@@ -944,7 +944,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     await adapter.deleteBill("pg_test_bill_1", testUser.id);
     await adapter.deleteTransactions(["tx_pg_bill_payment_1"]);
 
-    // 3. Upsert a bill with isPaid: false, isPaidOverridden: false
+    // 3. Upsert a bill with isPaid: false, isPaidOverridden: false and statement metadata
     const bill = await adapter.upsertBill({
       id: "pg_test_bill_1",
       userId: testUser.id,
@@ -953,11 +953,24 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       statementAmount: 750.0,
       minimumAmountDue: 25.0,
       dueDate: "2026-10-15",
+      statementDate: "2026-09-15",
+      source: "plaid_liability",
+      isFinalized: true,
       isPaid: false,
       isPaidOverridden: false,
     });
     assert.equal(bill.isPaid, false);
     assert.equal(bill.isPaidOverridden, false);
+    assert.equal(bill.statementDate, "2026-09-15");
+    assert.equal(bill.source, "plaid_liability");
+    assert.equal(bill.isFinalized, true);
+
+    // Verify raw database persistence of statement metadata on the bill
+    const fetchedBill = await adapter.getBill("pg_test_bill_1", testUser.id);
+    assert.ok(fetchedBill);
+    assert.equal(fetchedBill.statementDate, "2026-09-15");
+    assert.equal(fetchedBill.source, "plaid_liability");
+    assert.equal(fetchedBill.isFinalized, true);
 
     // Without a payment transaction, getBillsCalendar returns isPaid: false
     const calBefore = await billsService.getBillsCalendar(testUser.id, "2026-10", new Date("2026-10-15T00:00:00Z"));
