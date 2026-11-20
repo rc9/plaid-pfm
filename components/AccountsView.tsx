@@ -434,23 +434,9 @@ export function AccountsView({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="px-1.5 py-0.5 rounded text-[10px] font-mono uppercase bg-white/10 text-white/80">
-                      {account.subtype || account.type}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditingAccount(account);
-                      }}
-                      title="Rename account"
-                      aria-label={`Rename ${getAccountDisplayName(account)}`}
-                      className="p-1.5 rounded-lg text-slate-300 hover:text-cyan-300 bg-white/5 hover:bg-cyan-500/20 border border-white/10 hover:border-cyan-500/40 transition-all flex items-center justify-center shrink-0 shadow-sm"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-mono uppercase bg-white/10 text-white/80 shrink-0">
+                    {account.subtype || account.type}
+                  </span>
                 </div>
 
                 <div className="mt-3">
