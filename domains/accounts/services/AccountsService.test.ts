@@ -32,6 +32,7 @@ describe("AccountsService - getUserAccountsAndLinks", () => {
     const mockAccounts: Account[] = [
       {
         id: "acc_1",
+        plaid_account_id: "acc_1",
         user_id: "user_test",
         item_id: "link_1",
         name: "Test Checking",
@@ -89,6 +90,7 @@ describe("AccountsService - updateAccountName and write-through persistence", ()
     let dbUpdated: { id: string; userId: string; name: string } | null = null;
     const initialAccount: Account = {
       id: "acc_1",
+      plaid_account_id: "acc_1",
       user_id: "user_test",
       item_id: "link_1",
       name: "Original Checking",

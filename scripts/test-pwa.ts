@@ -231,6 +231,7 @@ describe("pwaStorage - when NOT downloaded on phone", () => {
 
   const mockAccount: Account = {
     id: "acc_1",
+    plaid_account_id: "acc_1",
     user_id: "usr_mock",
     item_id: "item_1",
     name: "Sapphire Reserve",
@@ -364,6 +365,7 @@ describe("pwaStorage - when downloaded on phone", () => {
 
   const mockAccount1: Account = {
     id: "acc_1",
+    plaid_account_id: "acc_1",
     user_id: "usr_mock",
     item_id: "item_1",
     name: "Chase Sapphire",
@@ -382,6 +384,7 @@ describe("pwaStorage - when downloaded on phone", () => {
 
   const mockAccount2: Account = {
     id: "acc_2",
+    plaid_account_id: "acc_2",
     user_id: "usr_mock",
     item_id: "item_2",
     name: "Checking",

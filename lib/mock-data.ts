@@ -219,6 +219,7 @@ export async function seedPlaidOverrideAccounts(
 
     accountsToSave.push({
       id: accId,
+      plaid_account_id: accId,
       user_id: targetUserId,
       item_id: resolvedLinkId,
       name: ovrAcc.meta.name,
@@ -494,11 +495,15 @@ export async function seedDemoData(
     },
   ];
 
-  const demoAccounts: Omit<Account, "created_at" | "updated_at">[] = rawDemoAccounts.map((a) => ({
-    ...a,
-    id: `${a.id}_${targetUserId}`,
-    user_id: targetUserId,
-  }));
+  const demoAccounts: Omit<Account, "created_at" | "updated_at">[] = rawDemoAccounts.map((a) => {
+    const accId = `${a.id}_${targetUserId}`;
+    return {
+      ...a,
+      id: accId,
+      plaid_account_id: accId,
+      user_id: targetUserId,
+    };
+  });
 
   await db.saveAccounts(demoAccounts);
 

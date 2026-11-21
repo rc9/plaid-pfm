@@ -1,6 +1,6 @@
 export interface Account {
   id: string;
-  plaid_account_id?: string | null;
+  plaid_account_id: string;
   user_id: string;
   item_id: string | null;
   name: string;
