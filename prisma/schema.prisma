@@ -85,7 +85,7 @@ model PlaidLink {
 
 model Account {
   id               String   @id
-  plaidAccountId   String?  @map("plaid_account_id")
+  plaidAccountId   String   @map("plaid_account_id")
   userId           String   @map("user_id")
   itemId           String?  @map("item_id")
   name             String

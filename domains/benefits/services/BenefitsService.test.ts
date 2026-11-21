@@ -45,6 +45,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
   it("checkUserBenefitsNeedReload checks accounts and compares timestamps via DB adapter", async () => {
     const mockAccount: Account = {
       id: "acc_gold",
+      plaid_account_id: "acc_gold",
       user_id: "user_1",
       item_id: "link_1",
       name: "American Express Gold Card",
@@ -113,6 +114,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
 
     const mockAccount: Account = {
       id: "acc_gold",
+      plaid_account_id: "acc_gold",
       user_id: "user_1",
       item_id: "link_1",
       name: "American Express Gold Card",
@@ -186,6 +188,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
   it("getEvaluatedBenefitsDashboard formats cards and totals correctly", async () => {
     const mockAccount: Account = {
       id: "acc_gold",
+      plaid_account_id: "acc_gold",
       user_id: "user_1",
       item_id: "link_1",
       name: "American Express Gold Card",
@@ -233,6 +236,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
   it("omits expired signup bonus for United Club when oldest transaction is older than 90 days", async () => {
     const mockClubAccount: Account = {
       id: "acc_club",
+      plaid_account_id: "acc_club",
       user_id: "user_1",
       item_id: "link_1",
       name: "Chase United Club℠ Infinite Card",
@@ -294,6 +298,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
   it("keeps signup bonus active for genuinely new United Club card with recent oldest transaction", async () => {
     const mockClubAccount: Account = {
       id: "acc_club_new",
+      plaid_account_id: "acc_club_new",
       user_id: "user_1",
       item_id: "link_1",
       name: "Chase United Club℠ Infinite Card",
@@ -353,6 +358,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
   it("keeps signup bonus active for newly linked card with 0 transactions", async () => {
     const mockClubAccount: Account = {
       id: "acc_club_brand_new",
+      plaid_account_id: "acc_club_brand_new",
       user_id: "user_1",
       item_id: "link_1",
       name: "Chase United Club℠ Infinite Card",
@@ -393,6 +399,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
 
     const mockClubAccount: Account = {
       id: "acc_club_old",
+      plaid_account_id: "acc_club_old",
       user_id: "user_1",
       item_id: "link_1",
       name: "Chase United Club℠ Infinite Card",
@@ -465,6 +472,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
 
     const mockCsrAccount: Account = {
       id: "acc_csr",
+      plaid_account_id: "acc_csr",
       user_id: "user_csr",
       item_id: "link_csr",
       name: "Chase Sapphire Reserve",
@@ -552,6 +560,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
   it("never states more than the max credit limit in getEvaluatedBenefitsDashboard (no $21/$10)", async () => {
     const mockCsrAccount: Account = {
       id: "acc_csr",
+      plaid_account_id: "acc_csr",
       user_id: "user_csr",
       item_id: "link_csr",
       name: "Chase Sapphire Reserve",

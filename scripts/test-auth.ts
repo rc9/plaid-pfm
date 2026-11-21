@@ -262,6 +262,7 @@ describe("PostgreSQL Adapter - Auth, Users & Passkeys", () => {
     await adapter.saveAccounts([
       {
         id: "acc_pg_a_1",
+        plaid_account_id: "acc_pg_a_1",
         user_id: userA.id,
         item_id: null,
         name: "PG User A Checking",
@@ -281,6 +282,7 @@ describe("PostgreSQL Adapter - Auth, Users & Passkeys", () => {
     await adapter.saveAccounts([
       {
         id: "acc_pg_b_1",
+        plaid_account_id: "acc_pg_b_1",
         user_id: userB.id,
         item_id: null,
         name: "PG User B Savings",

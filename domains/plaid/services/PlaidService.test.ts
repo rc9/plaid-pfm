@@ -67,6 +67,7 @@ describe("PlaidService - getSyncStatus", () => {
       getAccounts: vi.fn().mockResolvedValue([
         {
           id: "acc_1",
+          plaid_account_id: "acc_1",
           user_id: "user_1",
           item_id: "link_1",
           name: "Checking",
@@ -277,6 +278,7 @@ describe("PlaidService - syncUserData", () => {
       getAccounts: vi.fn().mockResolvedValue([
         {
           id: "acc_plaid_1",
+          plaid_account_id: "acc_plaid_1",
           user_id: "user_1",
           item_id: "link_1",
           name: "My Custom Checking",
@@ -726,6 +728,7 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
 
     const existingOldAccount = {
       id: "acc_existing_chase_checking",
+      plaid_account_id: "acc_old_plaid_id",
       user_id: "user_1",
       item_id: "link_old",
       name: "My Custom Checking Name",

@@ -120,6 +120,7 @@ const createMockDb = createMockBillRepository;
 
 const mockCreditAccount: Account = {
   id: "acc_sapphire",
+  plaid_account_id: "acc_sapphire",
   user_id: "user_123",
   item_id: "item_1",
   name: "Chase Sapphire",
@@ -138,6 +139,7 @@ const mockCreditAccount: Account = {
 
 const mockLoanAccount: Account = {
   id: "acc_mortgage",
+  plaid_account_id: "acc_mortgage",
   user_id: "user_123",
   item_id: "item_2",
   name: "Home Mortgage",
@@ -156,6 +158,7 @@ const mockLoanAccount: Account = {
 
 const mockCheckingAccount: Account = {
   id: "acc_checking",
+  plaid_account_id: "acc_checking",
   user_id: "user_123",
   item_id: "item_3",
   name: "Checking",
@@ -1070,6 +1073,7 @@ describe("BillsService - notification settings & test payload", () => {
 describe("BillsService - Payment Guessing Heuristics (guessBillPayment)", () => {
   const creditAccount: Account = {
     id: "acc_cc_1",
+    plaid_account_id: "acc_cc_1",
     user_id: "user_123",
     item_id: "item_1",
     name: "Chase Sapphire",
@@ -1417,6 +1421,7 @@ describe("BillsService - Payment Guessing Heuristics (guessBillPayment)", () => 
   it("loans affiliate payment with current month's bill (unlike CCs with next month)", () => {
     const loanAccount: Account = {
       id: "acc_auto_loan",
+      plaid_account_id: "acc_auto_loan",
       user_id: "user_123",
       item_id: "item_auto",
       name: "Tesla Auto Loan",
@@ -1510,6 +1515,7 @@ describe("BillsService - Payment Guessing Heuristics (guessBillPayment)", () => 
 describe("BillsService - Automatic payment guessing in getBillsCalendar", () => {
   const creditAccount: Account = {
     id: "acc_sapphire_pay",
+    plaid_account_id: "acc_sapphire_pay",
     user_id: "user_123",
     item_id: "item_1",
     name: "Chase Sapphire",
@@ -2218,6 +2224,7 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
 
     const checkingAccount: Account = {
       id: "acc_checking_1",
+      plaid_account_id: "acc_checking_1",
       user_id: "user_123",
       item_id: "item_chk",
       name: "Cash Management",

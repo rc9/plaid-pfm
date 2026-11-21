@@ -93,6 +93,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
   await t.test("Account lifecycle: save, de-duplicate, retrieve", async () => {
     const acc1: Omit<Account, "created_at" | "updated_at"> = {
       id: "acc_pg_depository",
+      plaid_account_id: "acc_pg_depository",
       user_id: testUser.id,
       item_id: "item_test_pg_1",
       name: "Premier Checking",
@@ -109,6 +110,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
 
     const acc2: Omit<Account, "created_at" | "updated_at"> = {
       id: "acc_pg_credit",
+      plaid_account_id: "acc_pg_credit",
       user_id: testUser.id,
       item_id: "item_test_pg_1",
       name: "Sapphire Card",
@@ -125,6 +127,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
 
     const acc3: Omit<Account, "created_at" | "updated_at"> = {
       id: "acc_pg_investment",
+      plaid_account_id: "acc_pg_investment",
       user_id: testUser.id,
       item_id: "item_test_pg_1",
       name: "Vanguard Total Market",
@@ -151,6 +154,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     // Test de-duplication: saving with same mask & name reuses id
     const duplicateInput: Omit<Account, "created_at" | "updated_at"> = {
       id: "acc_different_id",
+      plaid_account_id: "acc_different_id",
       user_id: testUser.id,
       item_id: "item_test_pg_1",
       name: "Premier Checking",
@@ -659,6 +663,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     await adapter.saveAccounts([
       {
         id: questAccId,
+        plaid_account_id: questAccId,
         user_id: benefitsUser.id,
         item_id: null,
         name: "Chase United Quest Card",
@@ -925,6 +930,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     await adapter.saveAccounts([
       {
         id: "acc_pg_test_bill_cc",
+        plaid_account_id: "acc_pg_test_bill_cc",
         user_id: testUser.id,
         item_id: "link_test_pg_bills",
         name: "Test Rewards Card",
@@ -1086,6 +1092,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     // 3. Test that subsequent saveAccounts (simulating Plaid balance refresh) preserves the custom name
     const refreshedPlaidAccount: Omit<Account, "created_at" | "updated_at"> = {
       id: "acc_pg_test_bill_cc",
+      plaid_account_id: "acc_pg_test_bill_cc",
       user_id: testUser.id,
       item_id: "link_test_pg_bills",
       name: "Chase Sapphire Preferred", // Raw Plaid name
@@ -1116,6 +1123,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
   await t.test("Account next_payment_due_date: persists and retrieves liabilities due date", async () => {
     const accWithDueDate: Omit<Account, "created_at" | "updated_at"> = {
       id: "acc_pg_test_liabilities_due",
+      plaid_account_id: "acc_pg_test_liabilities_due",
       user_id: testUser.id,
       item_id: "link_test_pg_bills",
       name: "United Quest Card",
@@ -1152,6 +1160,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
   await t.test("Account liability fields: persists and retrieves next_payment_amount, last_payment_amount, last_payment_date, and minimum_payment_amount", async () => {
     const accWithLiabilityFields: Omit<Account, "created_at" | "updated_at"> = {
       id: "acc_pg_test_liability_data",
+      plaid_account_id: "acc_pg_test_liability_data",
       user_id: testUser.id,
       item_id: "link_test_pg_bills",
       name: "United Quest Card",
