@@ -429,9 +429,9 @@ describe('Benefits Config - Newer Creditor Data & Benefits Rules', () => {
     expect(matched).toBeDefined();
     expect(matched!.id).toBe('plaid_diamond');
     expect(matched!.name).toBe('Plaid Diamond Credit Card');
-    expect(matched!.benefits.length).toBe(5);
+    expect(matched!.benefits.length).toBe(12);
 
-    // 2. Benefits criteria matching
+    // 2. Benefits criteria matching for Docker test account transactions
     const fitness = matched!.benefits.find((b) => b.id === 'plaid_diamond_fitness');
     expect(fitness).toBeDefined();
     expect(
@@ -459,6 +459,42 @@ describe('Benefits Config - Newer Creditor Data & Benefits Rules', () => {
       )
     ).toBe(true);
 
+    const techUtility = matched!.benefits.find((b) => b.id === 'plaid_diamond_tech_utility');
+    expect(techUtility).toBeDefined();
+    expect(
+      transactionMatchesCriteria(
+        { name: 'Tectra Inc', merchantName: 'Tectra Inc', category: 'RENT_AND_UTILITIES' },
+        techUtility!.criteria
+      )
+    ).toBe(true);
+
+    const streaming = matched!.benefits.find((b) => b.id === 'plaid_diamond_streaming');
+    expect(streaming).toBeDefined();
+    expect(
+      transactionMatchesCriteria(
+        { name: 'Spotify', merchantName: 'Spotify', category: 'ENTERTAINMENT' },
+        streaming!.criteria
+      )
+    ).toBe(true);
+
+    const groceries = matched!.benefits.find((b) => b.id === 'plaid_diamond_groceries');
+    expect(groceries).toBeDefined();
+    expect(
+      transactionMatchesCriteria(
+        { name: "Trader Joe's", merchantName: "Trader Joe's", category: 'FOOD_AND_DRINK' },
+        groceries!.criteria
+      )
+    ).toBe(true);
+
+    const gas = matched!.benefits.find((b) => b.id === 'plaid_diamond_gas');
+    expect(gas).toBeDefined();
+    expect(
+      transactionMatchesCriteria(
+        { name: 'Shell', merchantName: 'Shell Oil', category: 'TRANSPORTATION' },
+        gas!.criteria
+      )
+    ).toBe(true);
+
     const cycling = matched!.benefits.find((b) => b.id === 'plaid_diamond_cycling');
     expect(cycling).toBeDefined();
     expect(
@@ -468,7 +504,33 @@ describe('Benefits Config - Newer Creditor Data & Benefits Rules', () => {
       )
     ).toBe(true);
 
-    // 3. Excluded when VERCEL_ENV is 'production'
+    const adventure = matched!.benefits.find((b) => b.id === 'plaid_diamond_adventure');
+    expect(adventure).toBeDefined();
+    expect(adventure!.period).toBe('semiannually');
+    expect(
+      transactionMatchesCriteria(
+        { name: 'United Airlines', merchantName: 'United', category: 'TRAVEL' },
+        adventure!.criteria
+      )
+    ).toBe(true);
+
+    const annualTravel = matched!.benefits.find((b) => b.id === 'plaid_diamond_annual_travel');
+    expect(annualTravel).toBeDefined();
+    expect(annualTravel!.period).toBe('yearly');
+    expect(annualTravel!.limit).toBe(300);
+
+    const welcomeBonus = matched!.benefits.find((b) => b.id === 'plaid_diamond_welcome_bonus');
+    expect(welcomeBonus).toBeDefined();
+    expect(welcomeBonus!.period).toBe('one_time');
+    expect(welcomeBonus!.type).toBe('signup_bonus');
+    expect(welcomeBonus!.limit).toBe(3000);
+
+    // 3. Tartan student rewards test card also matches
+    const studentCardMatched = matchCardConfig('Student Rewards Card', 'Tartan Student Rewards Visa');
+    expect(studentCardMatched).toBeDefined();
+    expect(studentCardMatched!.id).toBe('plaid_diamond');
+
+    // 4. Excluded when VERCEL_ENV is 'production'
     const origEnv = process.env.VERCEL_ENV;
     try {
       process.env.VERCEL_ENV = 'production';
