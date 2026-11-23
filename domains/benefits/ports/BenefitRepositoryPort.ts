@@ -1,6 +1,8 @@
 import type {
   AccountBenefitStateRecord,
   UpsertAccountBenefitStateInput,
+  AccountBenefitPeriodSnapshotRecord,
+  UpsertAccountBenefitPeriodSnapshotInput,
 } from "../models/Benefit";
 import type { Account } from "@/domains/accounts/models/Account";
 import type { Transaction } from "@/domains/transactions/models/Transaction";
@@ -16,4 +18,8 @@ export interface BenefitRepositoryPort {
   getAccountBenefitState(accountId: string, benefitId: string): Promise<AccountBenefitStateRecord | null>;
   upsertAccountBenefitState(state: UpsertAccountBenefitStateInput): Promise<AccountBenefitStateRecord>;
   deleteAccountBenefitStates(accountId: string): Promise<void>;
+  getBenefitPeriodSnapshots(accountId: string): Promise<AccountBenefitPeriodSnapshotRecord[]>;
+  getBenefitPeriodSnapshotsByUser(userId: string): Promise<AccountBenefitPeriodSnapshotRecord[]>;
+  saveBenefitPeriodSnapshots(snapshots: UpsertAccountBenefitPeriodSnapshotInput[]): Promise<void>;
+  deleteBenefitPeriodSnapshots(accountId: string): Promise<void>;
 }

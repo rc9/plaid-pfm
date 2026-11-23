@@ -24,6 +24,8 @@ import {
   SubcategoryItem,
   AccountBenefitStateRecord,
   UpsertAccountBenefitStateInput,
+  AccountBenefitPeriodSnapshotRecord,
+  UpsertAccountBenefitPeriodSnapshotInput,
   BenefitStatus,
   Bill,
   UpsertBillInput,
@@ -1870,6 +1872,94 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
   async deleteAccountBenefitStates(accountId: string): Promise<void> {
     await this.init();
     await this.prisma.accountBenefitState.deleteMany({
+      where: { accountId },
+    });
+  }
+
+  private mapAccountBenefitPeriodSnapshot(raw: any): AccountBenefitPeriodSnapshotRecord {
+    const periodStart = raw.periodStart ?? raw.period_start;
+    const periodEnd = raw.periodEnd ?? raw.period_end;
+    const createdAt = raw.createdAt ?? raw.created_at;
+    const updatedAt = raw.updatedAt ?? raw.updated_at;
+
+    return {
+      id: raw.id,
+      account_id: raw.accountId ?? raw.account_id,
+      benefit_id: raw.benefitId ?? raw.benefit_id,
+      period_label: raw.periodLabel ?? raw.period_label,
+      period_start: periodStart instanceof Date ? periodStart.toISOString() : String(periodStart),
+      period_end: periodEnd instanceof Date ? periodEnd.toISOString() : String(periodEnd),
+      spent_amount: Number(raw.spentAmount ?? raw.spent_amount ?? 0),
+      status: (raw.status as BenefitStatus) ?? "expired",
+      last_transaction_date_applied: raw.lastTransactionDateApplied ?? raw.last_transaction_date_applied ?? null,
+      matching_transaction_ids: Array.isArray(raw.matchingTransactionIds ?? raw.matching_transaction_ids)
+        ? (raw.matchingTransactionIds ?? raw.matching_transaction_ids)
+        : [],
+      created_at: createdAt instanceof Date ? createdAt.toISOString() : String(createdAt),
+      updated_at: updatedAt instanceof Date ? updatedAt.toISOString() : String(updatedAt),
+    };
+  }
+
+  async getBenefitPeriodSnapshots(accountId: string): Promise<AccountBenefitPeriodSnapshotRecord[]> {
+    await this.init();
+    const rows = await this.prisma.accountBenefitPeriodSnapshot.findMany({
+      where: { accountId },
+      orderBy: { periodStart: "desc" },
+    });
+    return rows.map((r: any) => this.mapAccountBenefitPeriodSnapshot(r));
+  }
+
+  async getBenefitPeriodSnapshotsByUser(userId: string): Promise<AccountBenefitPeriodSnapshotRecord[]> {
+    await this.init();
+    const rows = await this.prisma.accountBenefitPeriodSnapshot.findMany({
+      where: {
+        account: { userId },
+      },
+      orderBy: { periodStart: "desc" },
+    });
+    return rows.map((r: any) => this.mapAccountBenefitPeriodSnapshot(r));
+  }
+
+  async saveBenefitPeriodSnapshots(snapshots: UpsertAccountBenefitPeriodSnapshotInput[]): Promise<void> {
+    await this.init();
+    for (const data of snapshots) {
+      const periodStart = data.period_start instanceof Date ? data.period_start : new Date(data.period_start);
+      const periodEnd = data.period_end instanceof Date ? data.period_end : new Date(data.period_end);
+
+      await this.prisma.accountBenefitPeriodSnapshot.upsert({
+        where: {
+          accountId_benefitId_periodStart: {
+            accountId: data.account_id,
+            benefitId: data.benefit_id,
+            periodStart,
+          },
+        },
+        create: {
+          accountId: data.account_id,
+          benefitId: data.benefit_id,
+          periodLabel: data.period_label,
+          periodStart,
+          periodEnd,
+          spentAmount: data.spent_amount,
+          status: data.status ?? "expired",
+          lastTransactionDateApplied: data.last_transaction_date_applied ?? null,
+          matchingTransactionIds: data.matching_transaction_ids ?? [],
+        },
+        update: {
+          periodLabel: data.period_label,
+          periodEnd,
+          spentAmount: data.spent_amount,
+          status: data.status ?? "expired",
+          lastTransactionDateApplied: data.last_transaction_date_applied ?? null,
+          matchingTransactionIds: data.matching_transaction_ids ?? [],
+        },
+      });
+    }
+  }
+
+  async deleteBenefitPeriodSnapshots(accountId: string): Promise<void> {
+    await this.init();
+    await this.prisma.accountBenefitPeriodSnapshot.deleteMany({
       where: { accountId },
     });
   }

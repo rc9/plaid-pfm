@@ -8,6 +8,7 @@ import {
   Transaction,
 } from "@/lib/db/types";
 import { screenCache } from "@/lib/cache/screen-cache";
+import * as evaluator from "@/lib/benefits/evaluator";
 
 beforeEach(() => {
   screenCache.clear();
@@ -35,6 +36,10 @@ function createMockBenefitRepository(overrides: Partial<BenefitRepositoryPort> =
       updated_at: new Date().toISOString(),
     } as AccountBenefitStateRecord)),
     deleteAccountBenefitStates: vi.fn().mockResolvedValue(undefined),
+    getBenefitPeriodSnapshots: vi.fn().mockResolvedValue([]),
+    getBenefitPeriodSnapshotsByUser: vi.fn().mockResolvedValue([]),
+    saveBenefitPeriodSnapshots: vi.fn().mockResolvedValue(undefined),
+    deleteBenefitPeriodSnapshots: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
 }
@@ -626,5 +631,235 @@ describe("BenefitsService - Service Layer Orchestration", () => {
     expect(mockRepo.getEarliestTransactionForAccount).not.toHaveBeenCalled();
     expect(mockRepo.getTransactionsForAccount).not.toHaveBeenCalled();
     expect(mockRepo.upsertAccountBenefitState).not.toHaveBeenCalled();
+  });
+
+  it("short-circuits evaluation in evaluateAccountBenefits once limit is reached", async () => {
+    const mockGoldAccount: Account = {
+      id: "acc_gold",
+      plaid_account_id: "acc_gold",
+      user_id: "user_gold",
+      item_id: "link_1",
+      name: "American Express Gold Card",
+      official_name: "American Express Gold Card",
+      mask: "1001",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 500,
+      available_balance: 5000,
+      limit_amount: 10000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    };
+
+    // Many matching Grubhub transactions, but limit is $10
+    const txs: Transaction[] = [
+      {
+        id: "tx_1",
+        account_id: "acc_gold",
+        amount: 10,
+        date: "2026-10-02",
+        authorized_date: null,
+        name: "Grubhub Order 1",
+        merchant_name: "Grubhub",
+        category: "Food and Drink",
+        category_detailed: "Restaurants",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+        created_at: "2026-10-02T10:00:00.000Z",
+        updated_at: "2026-10-02T10:00:00.000Z",
+      },
+      {
+        id: "tx_2",
+        account_id: "acc_gold",
+        amount: 15,
+        date: "2026-10-05",
+        authorized_date: null,
+        name: "Grubhub Order 2",
+        merchant_name: "Grubhub",
+        category: "Food and Drink",
+        category_detailed: "Restaurants",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+        created_at: "2026-10-05T10:00:00.000Z",
+        updated_at: "2026-10-05T10:00:00.000Z",
+      },
+    ];
+
+    const mockRepo = createMockBenefitRepository({
+      getTransactionsForAccount: vi.fn().mockResolvedValue(txs),
+    });
+
+    const service = new BenefitsService(mockRepo);
+    await service.evaluateAccountBenefits(
+      {
+        id: mockGoldAccount.id,
+        name: mockGoldAccount.name,
+        officialName: mockGoldAccount.official_name,
+        type: mockGoldAccount.type,
+        subtype: mockGoldAccount.subtype,
+        createdAt: mockGoldAccount.created_at,
+      },
+      new Date("2026-10-15T12:00:00.000Z")
+    );
+
+    // Amex Gold dining credit limit is 10
+    expect(mockRepo.upsertAccountBenefitState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        benefit_id: "amex_gold_dining",
+        spent_amount: 10,
+        status: "completed",
+        last_transaction_date_applied: "2026-10-02",
+      })
+    );
+  });
+
+  it("uses historical period snapshots directly when available, bypassing raw transaction iteration", async () => {
+    const mockCsrAccount: Account = {
+      id: "acc_csr",
+      plaid_account_id: "acc_csr",
+      user_id: "user_csr",
+      item_id: "link_1",
+      name: "Chase Sapphire Reserve",
+      official_name: "Chase Sapphire Reserve",
+      mask: "4321",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 1000,
+      available_balance: 9000,
+      limit_amount: 10000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2025-01-01T00:00:00.000Z",
+      updated_at: "2025-01-01T00:00:00.000Z",
+    };
+
+    const mockSnapshots = [
+      {
+        id: "snap_1",
+        account_id: "acc_csr",
+        benefit_id: "csr_lyft",
+        period_label: "Sep 2026",
+        period_start: "2026-09-01T00:00:00.000Z",
+        period_end: "2026-09-30T23:59:59.999Z",
+        spent_amount: 10,
+        status: "completed" as const,
+        last_transaction_date_applied: "2026-09-15",
+        matching_transaction_ids: ["tx_old_1"],
+        created_at: "2026-10-01T00:00:00.000Z",
+        updated_at: "2026-10-01T00:00:00.000Z",
+      },
+    ];
+
+    // Raw transaction in Sep 2026 that would match Lyft criteria if evaluated
+    const mockRawSepTx: Transaction = {
+      id: "tx_raw_sep",
+      account_id: "acc_csr",
+      amount: 50,
+      date: "2026-09-10",
+      authorized_date: null,
+      name: "Lyft Ride (Raw)",
+      merchant_name: "Lyft",
+      category: "Travel",
+      category_detailed: "Taxi & Rideshare",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-09-10T10:00:00.000Z",
+      updated_at: "2026-09-10T10:00:00.000Z",
+    };
+
+    const criteriaSpy = vi.spyOn(evaluator, "transactionMatchesCriteria");
+
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockCsrAccount]),
+      getAccountBenefitStatesByUser: vi.fn().mockResolvedValue([]),
+      getBenefitPeriodSnapshotsByUser: vi.fn().mockResolvedValue(mockSnapshots),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([mockRawSepTx]),
+    });
+
+    const service = new BenefitsService(mockRepo);
+    const dashboard = await service.getEvaluatedBenefitsDashboard("user_csr", new Date("2026-10-15T12:00:00.000Z"));
+
+    const card = dashboard.cards[0];
+    const sepLyft = card.previousBenefits.find((b) => b.rule.id === "csr_lyft" && b.periodLabel === "Sep 2026");
+    expect(sepLyft).toBeDefined();
+    expect(sepLyft!.status).toBe("completed");
+    expect(sepLyft!.spentAmountRounded).toBe(10);
+    expect(sepLyft!.matchingTransactionIds).toEqual(["tx_old_1"]);
+
+    // Validates that since snapshot exists for csr_lyft in Sep 2026, no criteria matching was called for csr_lyft
+    const lyftRule = card.cardConfig.benefits.find((b) => b.id === "csr_lyft")!;
+    expect(criteriaSpy).not.toHaveBeenCalledWith(
+      expect.anything(),
+      lyftRule.criteria
+    );
+    expect(sepLyft!.matchingTransactionIds).not.toContain("tx_raw_sep");
+  });
+
+  it("saves new historical period snapshots to database on first evaluation", async () => {
+    const mockCsrAccount: Account = {
+      id: "acc_csr",
+      plaid_account_id: "acc_csr",
+      user_id: "user_csr",
+      item_id: "link_1",
+      name: "Chase Sapphire Reserve",
+      official_name: "Chase Sapphire Reserve",
+      mask: "4321",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 1000,
+      available_balance: 9000,
+      limit_amount: 10000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-08-01T00:00:00.000Z",
+      updated_at: "2026-08-01T00:00:00.000Z",
+    };
+
+    const mockTxs: Transaction[] = [
+      {
+        id: "tx_lyft_sep",
+        account_id: "acc_csr",
+        amount: 12,
+        date: "2026-09-10",
+        authorized_date: null,
+        name: "Lyft Ride",
+        merchant_name: "Lyft",
+        category: "Travel",
+        category_detailed: "Taxi & Rideshare",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+        created_at: "2026-09-10T10:00:00.000Z",
+        updated_at: "2026-09-10T10:00:00.000Z",
+      },
+    ];
+
+    const mockSaveSnapshots = vi.fn().mockResolvedValue(undefined);
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockCsrAccount]),
+      getAccountBenefitStatesByUser: vi.fn().mockResolvedValue([]),
+      getBenefitPeriodSnapshotsByUser: vi.fn().mockResolvedValue([]),
+      getTransactionsForAccount: vi.fn().mockResolvedValue(mockTxs),
+      saveBenefitPeriodSnapshots: mockSaveSnapshots,
+    });
+
+    const service = new BenefitsService(mockRepo);
+    await service.getEvaluatedBenefitsDashboard("user_csr", new Date("2026-10-15T12:00:00.000Z"));
+
+    expect(mockSaveSnapshots).toHaveBeenCalled();
+    const savedCalls = mockSaveSnapshots.mock.calls[0][0];
+    const sepLyftSnapshot = savedCalls.find((s: any) => s.benefit_id === "csr_lyft" && s.period_label === "Sep 2026");
+    expect(sepLyftSnapshot).toBeDefined();
+    expect(sepLyftSnapshot.status).toBe("completed");
+    expect(sepLyftSnapshot.matching_transaction_ids).toContain("tx_lyft_sep");
   });
 });

@@ -11,3 +11,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## Database Migrations
 - Never modify or delete existing Prisma migrations once they have been pushed to a remote branch.
 - Any DB schema changes must always stack on top as a new migration file.
+
+## Code Quality & Conventions
+- Never check whether a method or function on internal interfaces, ports, or services exists before calling it (e.g. `if (obj.someMethod) obj.someMethod()`). If a method is part of our codebase or port contract, call it directly. Keep interfaces and implementations in sync rather than defensively branching on method existence.
+

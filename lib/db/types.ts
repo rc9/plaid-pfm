@@ -272,6 +272,12 @@ export interface DatabaseAdapter {
   upsertAccountBenefitState(state: UpsertAccountBenefitStateInput): Promise<AccountBenefitStateRecord>;
   deleteAccountBenefitStates(accountId: string): Promise<void>;
 
+  // Account Benefit Period Snapshots
+  getBenefitPeriodSnapshots(accountId: string): Promise<AccountBenefitPeriodSnapshotRecord[]>;
+  getBenefitPeriodSnapshotsByUser(userId: string): Promise<AccountBenefitPeriodSnapshotRecord[]>;
+  saveBenefitPeriodSnapshots(snapshots: UpsertAccountBenefitPeriodSnapshotInput[]): Promise<void>;
+  deleteBenefitPeriodSnapshots(accountId: string): Promise<void>;
+
   // Account Transactions
   getTransactionsForAccount(accountId: string, options?: { startDate?: string; endDate?: string; orderByDate?: "asc" | "desc" }): Promise<Transaction[]>;
   getLatestTransactionForAccount(accountId: string): Promise<Transaction | null>;
@@ -317,6 +323,33 @@ export interface UpsertAccountBenefitStateInput {
   spent_amount: number;
   status?: BenefitStatus | null;
   last_transaction_date_applied?: string | null;
+}
+
+export interface AccountBenefitPeriodSnapshotRecord {
+  id: string;
+  account_id: string;
+  benefit_id: string;
+  period_label: string;
+  period_start: string;
+  period_end: string;
+  spent_amount: number;
+  status: BenefitStatus;
+  last_transaction_date_applied: string | null;
+  matching_transaction_ids: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UpsertAccountBenefitPeriodSnapshotInput {
+  account_id: string;
+  benefit_id: string;
+  period_label: string;
+  period_start: Date | string;
+  period_end: Date | string;
+  spent_amount: number;
+  status?: BenefitStatus | null;
+  last_transaction_date_applied?: string | null;
+  matching_transaction_ids?: string[];
 }
 
 export interface User {
