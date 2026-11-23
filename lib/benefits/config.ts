@@ -1219,7 +1219,21 @@ export function normalizeCardName(str?: string | null): string {
 }
 
 /**
- * Fast lookup map from exact or normalized card/match name to CardConfig.
+ * Primary mapping from canonical official names to card configuration IDs.
+ * Used for fast direct lookup of credit card benefits.
+ */
+export const OFFICIAL_NAME_TO_CARD_ID_MAP: Record<string, string> = {
+  'Prime Visa': 'chase_amazon_prime',
+  'United Explorer': 'chase_united_explorer',
+  'American Express Gold Card': 'amex_gold',
+  'United Quest': 'chase_united_quest',
+  'Freedom Unlimited': 'chase_freedom_unlimited',
+  'Platinum Card®': 'amex_platinum',
+  'Chase Sapphire Reserve': 'chase_sapphire_reserve',
+};
+
+/**
+ * Fast lookup map from exact or normalized card/match name and official names to CardConfig.
  * Caches separately for production and non-production environments to respect dynamic VERCEL_ENV checks.
  */
 let cachedProdCardConfigMap: Map<string, CardConfig> | null = null;
@@ -1227,19 +1241,36 @@ let cachedNonProdCardConfigMap: Map<string, CardConfig> | null = null;
 
 function buildCardConfigMap(): Map<string, CardConfig> {
   const map = new Map<string, CardConfig>();
-  for (const card of getCardConfigs()) {
+  const configs = getCardConfigs();
+  const configById = new Map<string, CardConfig>();
+  for (const card of configs) {
+    configById.set(card.id, card);
+  }
+
+  // 1. Map explicit official names directly to card configs
+  for (const [officialName, cardId] of Object.entries(OFFICIAL_NAME_TO_CARD_ID_MAP)) {
+    const card = configById.get(cardId);
+    if (card) {
+      map.set(officialName, card);
+      map.set(officialName.toLowerCase().trim(), card);
+      map.set(normalizeCardName(officialName), card);
+    }
+  }
+
+  // 2. Map card IDs, names, short names, and matchNames
+  for (const card of configs) {
     map.set(card.name, card);
-    map.set(card.name.toLowerCase(), card);
+    map.set(card.name.toLowerCase().trim(), card);
     map.set(normalizeCardName(card.name), card);
     map.set(card.id, card);
     if (card.shortName) {
       map.set(card.shortName, card);
-      map.set(card.shortName.toLowerCase(), card);
+      map.set(card.shortName.toLowerCase().trim(), card);
       map.set(normalizeCardName(card.shortName), card);
     }
     for (const matchName of card.matchNames) {
       map.set(matchName, card);
-      map.set(matchName.toLowerCase(), card);
+      map.set(matchName.toLowerCase().trim(), card);
       map.set(normalizeCardName(matchName), card);
     }
   }

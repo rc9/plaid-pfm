@@ -75,8 +75,13 @@ describe("Benefits Evaluator - shouldReloadBenefitsForAccount", () => {
     expect(shouldReloadBenefitsForAccount(benefitStates, null, referenceNow)).toBe(true);
   });
 
-  it("returns true when latest transaction date is newer than last applied transaction date", () => {
+  it("returns false when latest transaction is older than benefit update timestamp even if lastTransactionDateApplied is null or older", () => {
     const benefitStates = [
+      {
+        updatedAt: new Date("2026-10-03T10:30:00.000Z"),
+        lastTransactionDateApplied: null, // Perk has not been used yet
+        periodEnd: new Date("2026-10-31T23:59:59.999Z"),
+      },
       {
         updatedAt: new Date("2026-10-03T10:30:00.000Z"),
         lastTransactionDateApplied: "2026-10-01",
@@ -85,11 +90,11 @@ describe("Benefits Evaluator - shouldReloadBenefitsForAccount", () => {
     ];
 
     const latestTx = {
-      updatedAt: new Date("2026-10-03T10:00:00.000Z"),
-      date: "2026-10-02", // newer date than 2026-10-01
+      updatedAt: new Date("2026-10-03T10:00:00.000Z"), // older than benefit update
+      date: "2026-10-02",
     };
 
-    expect(shouldReloadBenefitsForAccount(benefitStates, latestTx, referenceNow)).toBe(true);
+    expect(shouldReloadBenefitsForAccount(benefitStates, latestTx, referenceNow)).toBe(false);
   });
 
   it("multiple benefit states: correctly compares against latest benefit update timestamp", () => {

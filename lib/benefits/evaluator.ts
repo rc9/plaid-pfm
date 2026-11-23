@@ -325,13 +325,6 @@ export function shouldReloadBenefitsForAccount(
     return true;
   }
 
-  // Also verify transaction date vs last applied transaction date
-  for (const bs of benefitStates) {
-    if (!bs.lastTransactionDateApplied || latestTransaction.date > bs.lastTransactionDateApplied) {
-      return true;
-    }
-  }
-
   // Also check if any benefit period has rolled over
   for (const bs of benefitStates) {
     if (now.getTime() > new Date(bs.periodEnd).getTime()) {
@@ -344,7 +337,7 @@ export function shouldReloadBenefitsForAccount(
 
 // Re-export orchestration service functions from service layer
 export const evaluateAccountBenefits = (
-  account: { id: string; name: string; officialName?: string | null; createdAt: Date | string },
+  account: { id: string; name: string; officialName?: string | null; type?: string | null; subtype?: string | null; createdAt: Date | string },
   now?: Date
 ) => benefitsService.evaluateAccountBenefits(account, now);
 

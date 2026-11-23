@@ -110,6 +110,25 @@ describe('Benefits Config - matchCardConfig with Plaid account names', () => {
     expect(matchCardConfig('CREDIT CARD', null)).toBeNull();
     expect(matchCardConfig('', '')).toBeNull();
   });
+
+  it('matches all 7 official names directly via map lookup', () => {
+    const testCases: Array<{ name: string; officialName: string; expectedId: string; expectedShortName: string }> = [
+      { name: 'CREDIT CARD', officialName: 'Prime Visa', expectedId: 'chase_amazon_prime', expectedShortName: 'Prime Visa' },
+      { name: 'United Explorer', officialName: 'United Explorer', expectedId: 'chase_united_explorer', expectedShortName: 'United Explorer' },
+      { name: 'American Express Gold Card', officialName: 'American Express Gold Card', expectedId: 'amex_gold', expectedShortName: 'Amex Gold' },
+      { name: 'United Quest', officialName: 'United Quest', expectedId: 'chase_united_quest', expectedShortName: 'United Quest' },
+      { name: 'Freedom Unlimited', officialName: 'Freedom Unlimited', expectedId: 'chase_freedom_unlimited', expectedShortName: 'Freedom Unlimited' },
+      { name: 'Platinum Card®', officialName: 'Platinum Card®', expectedId: 'amex_platinum', expectedShortName: 'Amex Platinum' },
+      { name: 'Chase Sapphire Reserve', officialName: 'Chase Sapphire Reserve', expectedId: 'chase_sapphire_reserve', expectedShortName: 'Sapphire Reserve' },
+    ];
+
+    for (const tc of testCases) {
+      const card = matchCardConfig(tc.name, tc.officialName);
+      expect(card).toBeDefined();
+      expect(card!.id).toBe(tc.expectedId);
+      expect(card!.shortName).toBe(tc.expectedShortName);
+    }
+  });
 });
 
 describe('Benefits Config - Newer Creditor Data & Benefits Rules', () => {
