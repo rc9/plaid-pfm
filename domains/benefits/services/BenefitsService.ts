@@ -1,6 +1,9 @@
 import type {
   AccountBenefitStateRecord,
+  AccountBenefitPeriodSnapshotRecord,
+  UpsertAccountBenefitPeriodSnapshotInput,
   BenefitStatus,
+  Transaction,
 } from "@/lib/db/types";
 import type { BenefitRepositoryPort } from "../ports/BenefitRepositoryPort";
 import { PrismaBenefitAdapter } from "../adapters/PrismaBenefitAdapter";
@@ -126,6 +129,10 @@ export class BenefitsService {
           totalSpent += contribution;
           if (!maxDate || tx.date > maxDate) {
             maxDate = tx.date;
+          }
+          if (totalSpent >= rule.limit) {
+            totalSpent = rule.limit;
+            break;
           }
         }
       }
@@ -298,7 +305,10 @@ export class BenefitsService {
       })
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    const allBenefitStates = await this.repository.getAccountBenefitStatesByUser(userId);
+    const [allBenefitStates, allSnapshots] = await Promise.all([
+      this.repository.getAccountBenefitStatesByUser(userId),
+      this.repository.getBenefitPeriodSnapshotsByUser(userId),
+    ]);
     const statesByAccount = new Map<string, AccountBenefitStateRecord[]>();
     for (const state of allBenefitStates) {
       const list = statesByAccount.get(state.account_id) || [];
@@ -306,7 +316,15 @@ export class BenefitsService {
       statesByAccount.set(state.account_id, list);
     }
 
+    const snapshotsByAccount = new Map<string, AccountBenefitPeriodSnapshotRecord[]>();
+    for (const snap of allSnapshots) {
+      const list = snapshotsByAccount.get(snap.account_id) || [];
+      list.push(snap);
+      snapshotsByAccount.set(snap.account_id, list);
+    }
+
     const evaluatedCards: EvaluatedCardBenefits[] = [];
+    const newSnapshotsToSave: UpsertAccountBenefitPeriodSnapshotInput[] = [];
 
     let grandTotalRealized = 0;
     let grandTotalTarget = 0;
@@ -326,7 +344,7 @@ export class BenefitsService {
       const cardStates = statesByAccount.get(acc.id) || [];
       const stateMap = new Map(cardStates.map((s) => [s.benefit_id, s]));
 
-      // Load transactions for this account for evaluating historical previous periods
+      // Load transactions for this account for evaluating active & historical periods
       const accountTxs = await this.repository.getTransactionsForAccount(acc.id, {
         orderByDate: "asc",
       });
@@ -336,6 +354,45 @@ export class BenefitsService {
       const accountCreatedAt =
         acc.created_at ? new Date(acc.created_at) : new Date();
       const effectiveStartDate = earliestTxDate || accountCreatedAt;
+
+      // Pre-compute category metadata once and partition transactions by month bucket: O(T)
+      const txsByMonth = new Map<string, Array<{ tx: Transaction; highLevelCat: string }>>();
+      for (const tx of accountTxs) {
+        const monthKey = tx.date.slice(0, 7);
+        let list = txsByMonth.get(monthKey);
+        if (!list) {
+          list = [];
+          txsByMonth.set(monthKey, list);
+        }
+        const highLevelCat = getCategoryMeta(tx.category || tx.category_detailed).highLevelCategory;
+        list.push({ tx, highLevelCat });
+      }
+
+      const getCandidateTxs = (startIso: string, endIso: string) => {
+        const startMonth = startIso.slice(0, 7);
+        const endMonth = endIso.slice(0, 7);
+        if (startMonth === endMonth) {
+          const list = txsByMonth.get(startMonth);
+          if (!list) return [];
+          return list.filter((item) => item.tx.date >= startIso && item.tx.date <= endIso);
+        }
+        const candidates: Array<{ tx: Transaction; highLevelCat: string }> = [];
+        for (const [mKey, list] of txsByMonth.entries()) {
+          if (mKey >= startMonth && mKey <= endMonth) {
+            for (const item of list) {
+              if (item.tx.date >= startIso && item.tx.date <= endIso) {
+                candidates.push(item);
+              }
+            }
+          }
+        }
+        return candidates;
+      };
+
+      const cardSnapshots = snapshotsByAccount.get(acc.id) || [];
+      const cardSnapshotsMap = new Map<string, AccountBenefitPeriodSnapshotRecord>(
+        cardSnapshots.map((s) => [`${s.benefit_id}:${new Date(s.period_start).toISOString()}`, s])
+      );
 
       const evaluatedBenefits: EvaluatedBenefit[] = [];
       const previousBenefits: EvaluatedBenefit[] = [];
@@ -405,29 +462,27 @@ export class BenefitsService {
           category?: string | null;
         }> = [];
 
-        for (const tx of accountTxs) {
-          if (tx.date >= activeWindowStartIso && tx.date <= activeWindowEndIso) {
-            const highLevelCat = getCategoryMeta(tx.category || tx.category_detailed).highLevelCategory;
-            const matches = transactionMatchesCriteria(
-              {
-                name: tx.name,
-                merchantName: tx.merchant_name,
-                category: tx.category,
-                categoryDetailed: tx.category_detailed,
-                highLevelCategory: highLevelCat,
-              },
-              rule.criteria
-            );
-            if (matches) {
-              activeMatchingTxs.push({
-                id: tx.id,
-                name: tx.name,
-                merchantName: tx.merchant_name,
-                amount: tx.amount,
-                date: tx.date,
-                category: tx.category,
-              });
-            }
+        const activeCandidates = getCandidateTxs(activeWindowStartIso, activeWindowEndIso);
+        for (const { tx, highLevelCat } of activeCandidates) {
+          const matches = transactionMatchesCriteria(
+            {
+              name: tx.name,
+              merchantName: tx.merchant_name,
+              category: tx.category,
+              categoryDetailed: tx.category_detailed,
+              highLevelCategory: highLevelCat,
+            },
+            rule.criteria
+          );
+          if (matches) {
+            activeMatchingTxs.push({
+              id: tx.id,
+              name: tx.name,
+              merchantName: tx.merchant_name,
+              amount: tx.amount,
+              date: tx.date,
+              category: tx.category,
+            });
           }
         }
 
@@ -472,8 +527,40 @@ export class BenefitsService {
         // Calculate Previous / Historical Benefit Cycles
         const previousWindows = calculatePreviousPeriodWindows(rule, effectiveStartDate, now);
         for (const pw of previousWindows) {
+          const pwStartIso = pw.periodStart.toISOString();
+          const snapshotKey = `${rule.id}:${pwStartIso}`;
+          const existingSnapshot = cardSnapshotsMap.get(snapshotKey);
+
+          if (existingSnapshot) {
+            const prevSpent = Math.min(rule.limit, Math.max(0, existingSnapshot.spent_amount));
+            const prevLimitRounded = Math.round(rule.limit);
+            const prevSpentRounded = Math.min(prevLimitRounded, Math.round(prevSpent));
+            const prevRemainingRounded = Math.max(0, prevLimitRounded - prevSpentRounded);
+            const prevPercentage = Math.min(100, Math.round((prevSpent / rule.limit) * 100));
+
+            previousBenefits.push({
+              rule,
+              spentAmount: prevSpent,
+              spentAmountRounded: prevSpentRounded,
+              limitRounded: prevLimitRounded,
+              remainingAmountRounded: prevRemainingRounded,
+              percentage: prevPercentage,
+              status: existingSnapshot.status as "completed" | "expired",
+              periodStart: pwStartIso,
+              periodEnd: pw.periodEnd.toISOString(),
+              periodLabel: pw.periodLabel,
+              daysRemaining: 0,
+              isOneTime: rule.period === "one_time",
+              lastTransactionDateApplied: existingSnapshot.last_transaction_date_applied,
+              matchingTransactionIds: existingSnapshot.matching_transaction_ids,
+              matchingTransactions: [],
+            });
+            continue;
+          }
+
           const startIso = pw.periodStart.toISOString().split("T")[0];
           const endIso = pw.periodEnd.toISOString().split("T")[0];
+          const candidates = getCandidateTxs(startIso, endIso);
 
           let prevSpentRaw = 0;
           let prevLastTxDate: string | null = null;
@@ -486,34 +573,34 @@ export class BenefitsService {
             category?: string | null;
           }> = [];
 
-          for (const tx of accountTxs) {
-            if (tx.date >= startIso && tx.date <= endIso) {
-              const highLevelCat = getCategoryMeta(tx.category || tx.category_detailed).highLevelCategory;
-              const matches = transactionMatchesCriteria(
-                {
-                  name: tx.name,
-                  merchantName: tx.merchant_name,
-                  category: tx.category,
-                  categoryDetailed: tx.category_detailed,
-                  highLevelCategory: highLevelCat,
-                },
-                rule.criteria
-              );
-              if (matches) {
-                const isRebate = rule.type === "credit" && (rule.creditType === "rebate" || !rule.creditType);
-                const contribution = isRebate ? Math.abs(tx.amount) : tx.amount;
-                prevSpentRaw += contribution;
-                if (!prevLastTxDate || tx.date > prevLastTxDate) {
-                  prevLastTxDate = tx.date;
-                }
-                prevMatchingTxs.push({
-                  id: tx.id,
-                  name: tx.name,
-                  merchantName: tx.merchant_name,
-                  amount: tx.amount,
-                  date: tx.date,
-                  category: tx.category,
-                });
+          for (const { tx, highLevelCat } of candidates) {
+            const matches = transactionMatchesCriteria(
+              {
+                name: tx.name,
+                merchantName: tx.merchant_name,
+                category: tx.category,
+                categoryDetailed: tx.category_detailed,
+                highLevelCategory: highLevelCat,
+              },
+              rule.criteria
+            );
+            if (matches) {
+              const isRebate = rule.type === "credit" && (rule.creditType === "rebate" || !rule.creditType);
+              const contribution = isRebate ? Math.abs(tx.amount) : tx.amount;
+              prevSpentRaw += contribution;
+              if (!prevLastTxDate || tx.date > prevLastTxDate) {
+                prevLastTxDate = tx.date;
+              }
+              prevMatchingTxs.push({
+                id: tx.id,
+                name: tx.name,
+                merchantName: tx.merchant_name,
+                amount: tx.amount,
+                date: tx.date,
+                category: tx.category,
+              });
+              if (prevSpentRaw >= rule.limit) {
+                break; // Short-circuit: once limit is met, stop checking further transactions
               }
             }
           }
@@ -534,7 +621,7 @@ export class BenefitsService {
             remainingAmountRounded: prevRemainingRounded,
             percentage: prevPercentage,
             status: prevStatus,
-            periodStart: pw.periodStart.toISOString(),
+            periodStart: pwStartIso,
             periodEnd: pw.periodEnd.toISOString(),
             periodLabel: pw.periodLabel,
             daysRemaining: 0,
@@ -542,6 +629,18 @@ export class BenefitsService {
             lastTransactionDateApplied: prevLastTxDate,
             matchingTransactionIds: prevMatchingTxs.map((t) => t.id),
             matchingTransactions: prevMatchingTxs,
+          });
+
+          newSnapshotsToSave.push({
+            account_id: acc.id,
+            benefit_id: rule.id,
+            period_label: pw.periodLabel,
+            period_start: pw.periodStart,
+            period_end: pw.periodEnd,
+            spent_amount: prevSpentRaw,
+            status: prevStatus,
+            last_transaction_date_applied: prevLastTxDate,
+            matching_transaction_ids: prevMatchingTxs.map((t) => t.id),
           });
         }
 
@@ -622,6 +721,14 @@ export class BenefitsService {
       totalPreviousTargetRounded: grandTotalPreviousTarget,
       previousCompletedCount,
     };
+
+    if (newSnapshotsToSave.length > 0) {
+      try {
+        await this.repository.saveBenefitPeriodSnapshots(newSnapshotsToSave);
+      } catch (err) {
+        console.error("Failed to persist historical benefit snapshots:", err);
+      }
+    }
 
     screenCache.set(userId, "benefits", dashboardData);
     return dashboardData;

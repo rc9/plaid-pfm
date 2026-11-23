@@ -1091,6 +1091,9 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
     'plaid diamond',
     'plaid diamond 12.5% apr interest credit card',
     'diamond credit card',
+    'student rewards card',
+    'tartan student rewards visa',
+    'student rewards',
   ],
   cardGradient: 'from-blue-400 via-cyan-500 to-teal-600',
   cardNetwork: 'VISA',
@@ -1138,10 +1141,66 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
       },
     },
     {
+      id: 'plaid_diamond_tech_utility',
+      name: '$30 Monthly Tech & Internet Credit',
+      description:
+        'Receive up to $30 back each month in statement credits for home internet, cable, and tech utility services (including Tectra Inc).',
+      period: 'monthly',
+      limit: 30,
+      type: 'credit',
+      rewardDescription: '$30 Tech Credit',
+      criteria: {
+        merchants: ['tectra', 'tectra inc'],
+        highLevelCategories: ['RENT_AND_UTILITIES'],
+      },
+    },
+    {
+      id: 'plaid_diamond_streaming',
+      name: '$15 Monthly Digital Entertainment & Music Credit',
+      description:
+        'Receive up to $15 back each month on eligible music, streaming, and entertainment subscriptions (including Spotify).',
+      period: 'monthly',
+      limit: 15,
+      type: 'credit',
+      rewardDescription: '$15 Streaming Credit',
+      criteria: {
+        merchants: ['spotify'],
+        highLevelCategories: ['ENTERTAINMENT'],
+      },
+    },
+    {
+      id: 'plaid_diamond_groceries',
+      name: '$25 Monthly Grocery & Essentials Credit',
+      description:
+        "Get up to $25 in monthly statement credits on grocery purchases at supermarkets and specialty grocers (including Trader Joe's).",
+      period: 'monthly',
+      limit: 25,
+      type: 'credit',
+      rewardDescription: '$25 Grocery Credit',
+      criteria: {
+        merchants: ['trader joe', "trader joe's"],
+        highLevelCategories: ['FOOD_AND_DRINK'],
+      },
+    },
+    {
+      id: 'plaid_diamond_gas',
+      name: '$25 Monthly Gas & Transit Credit',
+      description:
+        'Earn up to $25 back each month on fuel and transit expenses (including Shell).',
+      period: 'monthly',
+      limit: 25,
+      type: 'credit',
+      rewardDescription: '$25 Gas Credit',
+      criteria: {
+        merchants: ['shell'],
+        highLevelCategories: ['TRANSPORTATION'],
+      },
+    },
+    {
       id: 'plaid_diamond_cycling',
       name: '$50 Quarterly Cycling & Micromobility Credit',
       description:
-        'Earn up to $50 per calendar quarter on bike shop, rental, and micromobility purchases.',
+        'Earn up to $50 per calendar quarter on bike shop, rental, and micromobility purchases (including Madison Bicycle Shop).',
       period: 'quarterly',
       limit: 50,
       type: 'credit',
@@ -1149,6 +1208,48 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
       criteria: {
         merchants: ['madison bicycle', 'bicycle'],
         highLevelCategories: ['TRANSPORTATION'],
+      },
+    },
+    {
+      id: 'plaid_diamond_adventure',
+      name: '$150 Semiannual Adventure & Travel Credit',
+      description:
+        'Earn up to $150 in statement credits every 6 months (Jan–Jun and Jul–Dec) on flights, bike equipment, and outdoor climbing.',
+      period: 'semiannually',
+      limit: 150,
+      type: 'credit',
+      rewardDescription: '$150 Adventure Credit',
+      criteria: {
+        merchants: ['united airlines', 'united', 'madison bicycle', 'touchstone climbing', 'touchstone'],
+        highLevelCategories: ['TRAVEL', 'TRANSPORTATION', 'PERSONAL_CARE'],
+      },
+    },
+    {
+      id: 'plaid_diamond_annual_travel',
+      name: '$300 Annual Airline & Travel Credit',
+      description:
+        'Get up to $300 in automatic statement credits each calendar year for flight and airline incidental purchases.',
+      period: 'yearly',
+      limit: 300,
+      type: 'credit',
+      rewardDescription: '$300 Travel Credit',
+      criteria: {
+        merchants: ['united airlines', 'united'],
+        highLevelCategories: ['TRAVEL'],
+      },
+    },
+    {
+      id: 'plaid_diamond_welcome_bonus',
+      name: '60,000 Bonus Points Welcome Offer',
+      description:
+        'Earn 60,000 bonus points after spending $3,000 on purchases in the first 90 days from account opening.',
+      period: 'one_time',
+      limit: 3000,
+      timeLimitDays: 90,
+      type: 'signup_bonus',
+      rewardDescription: '60,000 Bonus Points',
+      criteria: {
+        excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
       },
     },
     {

@@ -2,6 +2,8 @@ import type {
   AccountBenefitStateRecord,
   BenefitStatus,
   UpsertAccountBenefitStateInput,
+  AccountBenefitPeriodSnapshotRecord,
+  UpsertAccountBenefitPeriodSnapshotInput,
 } from "@/lib/db/types";
 import type {
   EvaluatedBenefit,
@@ -15,6 +17,8 @@ export type {
   AccountBenefitStateRecord,
   BenefitStatus,
   UpsertAccountBenefitStateInput,
+  AccountBenefitPeriodSnapshotRecord,
+  UpsertAccountBenefitPeriodSnapshotInput,
   EvaluatedBenefit,
   EvaluatedCardBenefits,
   BenefitsDashboardData,

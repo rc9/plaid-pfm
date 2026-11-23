@@ -110,6 +110,7 @@ model Account {
   link          PlaidLink?            @relation(fields: [itemId], references: [id], onDelete: SetNull)
   transactions  Transaction[]
   benefitStates AccountBenefitState[]
+  benefitSnapshots AccountBenefitPeriodSnapshot[]
   bills         Bill[]
   statements    Statement[]
 
@@ -160,6 +161,26 @@ model AccountBenefitState {
   @@unique([accountId, benefitId])
   @@index([accountId])
   @@map("account_benefit_states")
+}
+
+model AccountBenefitPeriodSnapshot {
+  id                         String        @id @default(cuid())
+  accountId                  String        @map("account_id")
+  benefitId                  String        @map("benefit_id")
+  periodLabel                String        @map("period_label")
+  periodStart                DateTime      @map("period_start")
+  periodEnd                  DateTime      @map("period_end")
+  spentAmount                Float         @default(0) @map("spent_amount")
+  status                     BenefitStatus @default(expired) @map("status")
+  lastTransactionDateApplied String?       @map("last_transaction_date_applied")
+  matchingTransactionIds     String[]      @default([]) @map("matching_transaction_ids")
+  createdAt                  DateTime      @default(now()) @map("created_at")
+  updatedAt                  DateTime      @updatedAt @map("updated_at")
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, benefitId, periodStart])
+  @@map("account_benefit_period_snapshots")
 }
 
 enum BenefitStatus {
