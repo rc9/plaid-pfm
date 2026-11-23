@@ -609,4 +609,22 @@ describe("BenefitsService - Service Layer Orchestration", () => {
     expect(lyftBenefit!.remainingAmountRounded).toBe(0);
     expect(lyftBenefit!.percentage).toBe(100);
   });
+
+  it("skips benefits evaluation for non-credit accounts to reduce search space", async () => {
+    const mockRepo = createMockBenefitRepository();
+    const service = new BenefitsService(mockRepo);
+
+    await service.evaluateAccountBenefits({
+      id: "acc_checking",
+      name: "Checking Account",
+      officialName: "Premier Checking",
+      type: "depository",
+      subtype: "checking",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+
+    expect(mockRepo.getEarliestTransactionForAccount).not.toHaveBeenCalled();
+    expect(mockRepo.getTransactionsForAccount).not.toHaveBeenCalled();
+    expect(mockRepo.upsertAccountBenefitState).not.toHaveBeenCalled();
+  });
 });

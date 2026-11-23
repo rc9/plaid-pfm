@@ -32,10 +32,20 @@ export class BenefitsService {
       id: string;
       name: string;
       officialName?: string | null;
+      type?: string | null;
+      subtype?: string | null;
       createdAt: Date | string;
     },
     now: Date = new Date()
   ): Promise<void> {
+    if (account.type !== undefined && account.type !== null) {
+      const type = account.type.toLowerCase();
+      const subtype = (account.subtype || "").toLowerCase();
+      if (type !== "credit" && subtype !== "credit card") {
+        return;
+      }
+    }
+
     const cardConfig = matchCardConfig(account.name, account.officialName);
     if (!cardConfig || cardConfig.benefits.length === 0) {
       return;
@@ -160,6 +170,8 @@ export class BenefitsService {
           id: acc.id,
           name: acc.name,
           officialName: acc.official_name,
+          type: acc.type,
+          subtype: acc.subtype,
           createdAt: acc.created_at,
         },
         now
