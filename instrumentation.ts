@@ -5,12 +5,12 @@ export async function register() {
     const { PrismaInstrumentation } = await import("@prisma/instrumentation");
 
     registerOTel({
-      serviceName: process.env.OTEL_SERVICE_NAME || "plaid-pfm",
+      serviceName: process.env.OTEL_SERVICE_NAME || "ego-pfm",
       instrumentations: [new PrismaInstrumentation()],
     });
   } else {
     registerOTel({
-      serviceName: process.env.OTEL_SERVICE_NAME || "plaid-pfm",
+      serviceName: process.env.OTEL_SERVICE_NAME || "ego-pfm",
     });
   }
 }

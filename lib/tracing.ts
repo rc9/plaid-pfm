@@ -1,4 +1,5 @@
 import {
+  metrics,
   trace,
   Span,
   SpanStatusCode,
@@ -6,13 +7,34 @@ import {
   type AttributeValue,
 } from "@opentelemetry/api";
 
-export const TRACER_NAME = "plaid-pfm";
+export const TRACER_NAME = "ego-pfm";
 
 /**
  * Returns the OpenTelemetry tracer instance for the application.
  */
 export function getTracer() {
   return trace.getTracer(TRACER_NAME);
+}
+
+/**
+ * Returns the OpenTelemetry meter instance for the application.
+ */
+export function getMeter() {
+  return metrics.getMeter(TRACER_NAME);
+}
+
+const cacheAccessCounter = getMeter().createCounter("cache.accesses", {
+  description: "Counts cache hits and misses by screen",
+});
+
+/**
+ * Records a cache hit or miss in OpenTelemetry metrics.
+ */
+export function recordCacheAccess(screen: string, hit: boolean): void {
+  cacheAccessCounter.add(1, {
+    "cache.screen": screen,
+    "cache.hit": hit,
+  });
 }
 
 export type { Attributes, AttributeValue };
@@ -94,4 +116,4 @@ export function withSyncSpan<T>(
   });
 }
 
-export { trace, SpanStatusCode };
+export { metrics, trace, SpanStatusCode };

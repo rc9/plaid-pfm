@@ -25,6 +25,8 @@ import { getCategoryMeta } from "@/lib/categories";
 import { screenCache } from "@/lib/cache/screen-cache";
 import { withSpan } from "@/lib/tracing";
 
+const BENEFITS_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+
 export class BenefitsService {
   constructor(private readonly repository: BenefitRepositoryPort = new PrismaBenefitAdapter()) {}
 
@@ -45,9 +47,6 @@ export class BenefitsService {
     return withSpan(
       "benefits.evaluate_account",
       async (accountSpan) => {
-        accountSpan.setAttribute("account.id", account.id);
-        accountSpan.setAttribute("account.name", account.name);
-
         if (account.type !== undefined && account.type !== null) {
           const type = account.type.toLowerCase();
           const subtype = (account.subtype || "").toLowerCase();
@@ -74,12 +73,6 @@ export class BenefitsService {
           await withSpan(
             "benefits.evaluate_rule",
             async (ruleSpan) => {
-              ruleSpan.setAttribute("account.id", account.id);
-              ruleSpan.setAttribute("rule.id", rule.id);
-              ruleSpan.setAttribute("rule.name", rule.name);
-              ruleSpan.setAttribute("rule.period", rule.period);
-              ruleSpan.setAttribute("rule.limit", rule.limit);
-
               let effectiveCreatedAt = accountCreatedAt;
               if (rule.period === "one_time") {
                 const earliestTx = await this.repository.getEarliestTransactionForAccount(account.id);
@@ -170,9 +163,6 @@ export class BenefitsService {
                 ? "expired"
                 : "active";
 
-              ruleSpan.setAttribute("rule.total_spent", totalSpent);
-              ruleSpan.setAttribute("rule.status", status);
-
               // Persist state to DB
               await this.repository.upsertAccountBenefitState({
                 account_id: account.id,
@@ -183,11 +173,17 @@ export class BenefitsService {
                 status,
                 last_transaction_date_applied: maxDate,
               });
+            },
+            {
+              "account.id": account.id,
+              "rule.id": rule.id,
+              "rule.name": rule.name,
+              "rule.period": rule.period,
             }
           );
         }
       },
-      { "account.id": account.id }
+      { "account.id": account.id, "account.name": account.name }
     );
   }
 
@@ -198,7 +194,6 @@ export class BenefitsService {
     return withSpan(
       "benefits.evaluate_all_user_benefits",
       async (span) => {
-        span.setAttribute("user.id", userId);
         const allAccounts = await this.repository.getAccounts({ userId });
         const creditAccounts = allAccounts.filter((a) => {
           const type = (a.type || "").toLowerCase();
@@ -243,7 +238,6 @@ export class BenefitsService {
     return withSpan(
       "benefits.check_user_benefits_need_reload",
       async (span) => {
-        span.setAttribute("user.id", userId);
         const allAccounts = await this.repository.getAccounts({ userId });
         const creditAccounts = allAccounts.filter((a) => {
           const type = (a.type || "").toLowerCase();
@@ -322,7 +316,6 @@ export class BenefitsService {
     return withSpan(
       "benefits.check_and_reload_user_benefits",
       async (span) => {
-        span.setAttribute("user.id", userId);
         const { shouldReload, accountsToReload } = await this.checkUserBenefitsNeedReload(userId, now);
         span.setAttribute("benefits.should_reload", shouldReload);
 
@@ -357,7 +350,6 @@ export class BenefitsService {
     return withSpan(
       "benefits.get_evaluated_benefits_dashboard",
       async (span) => {
-        span.setAttribute("user.id", userId);
         const cached = screenCache.get<BenefitsDashboardData>(userId, "benefits");
         if (cached) {
           span.setAttribute("cache.hit", true);
@@ -426,9 +418,6 @@ export class BenefitsService {
           await withSpan(
             "benefits.process_card_benefits",
             async (cardSpan) => {
-              cardSpan.setAttribute("account.id", acc.id);
-              cardSpan.setAttribute("account.name", acc.name);
-
               const cardConfig = matchCardConfig(acc.name, acc.official_name);
               if (!cardConfig) {
                 cardSpan.setAttribute("card.matched", false);
@@ -801,7 +790,8 @@ export class BenefitsService {
                 totalRealizedRounded: cardRealized,
                 totalLimitRounded: cardLimit,
               });
-            }
+            },
+            { "account.id": acc.id, "account.name": acc.name }
           );
         }
 
@@ -823,18 +813,21 @@ export class BenefitsService {
         };
 
         if (newSnapshotsToSave.length > 0) {
-          await withSpan("benefits.save_benefit_snapshots", async (saveSpan) => {
-            saveSpan.setAttribute("snapshots.count", newSnapshotsToSave.length);
-            try {
-              await this.repository.saveBenefitPeriodSnapshots(newSnapshotsToSave);
-            } catch (err) {
-              console.error("Failed to persist historical benefit snapshots:", err);
-              saveSpan.recordException(err as Error);
-            }
-          });
+          await withSpan(
+            "benefits.save_benefit_snapshots",
+            async (saveSpan) => {
+              try {
+                await this.repository.saveBenefitPeriodSnapshots(newSnapshotsToSave);
+              } catch (err) {
+                console.error("Failed to persist historical benefit snapshots:", err);
+                saveSpan.recordException(err as Error);
+              }
+            },
+            { "snapshots.count": newSnapshotsToSave.length }
+          );
         }
 
-        screenCache.set(userId, "benefits", dashboardData);
+        screenCache.set(userId, "benefits", dashboardData, BENEFITS_CACHE_TTL_MS);
         return dashboardData;
       },
       { "user.id": userId }

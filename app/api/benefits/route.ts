@@ -3,7 +3,7 @@ import { benefitsService } from "@/services";
 import { requireAuth } from "@/lib/auth/session";
 import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 import { screenCache } from "@/lib/cache/screen-cache";
-import { withSpan } from "@/lib/tracing";
+import { recordCacheAccess, withSpan } from "@/lib/tracing";
 
 export async function GET(req: NextRequest) {
   return withSpan("api.benefits.get", async (span) => {
@@ -15,13 +15,19 @@ export async function GET(req: NextRequest) {
       const forceRecompute = searchParams.get("recalculate") === "true";
       span.setAttribute("benefits.force_recompute", forceRecompute);
 
+      let cacheHit = false;
       if (forceRecompute) {
         screenCache.invalidateScreen(user.id, "benefits");
         await benefitsService.evaluateAllUserBenefits(user.id);
-      } else if (!screenCache.has(user.id, "benefits")) {
+      } else if (screenCache.has(user.id, "benefits")) {
+        cacheHit = true;
+      } else {
         // Check if benefits should be reloaded by comparing benefit update timestamp to latest account transaction
         await benefitsService.checkAndReloadUserBenefits(user.id);
       }
+
+      span.setAttribute("cache.hit", cacheHit);
+      recordCacheAccess("benefits", cacheHit);
 
       const data = await benefitsService.getEvaluatedBenefitsDashboard(user.id);
 
