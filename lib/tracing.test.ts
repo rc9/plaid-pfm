@@ -1,26 +1,14 @@
 import { describe, it, expect } from "vitest";
-import {
-  withSpan,
-  withSyncSpan,
-  getTracer,
-  getMeter,
-  recordCacheAccess,
-  TRACER_NAME,
-} from "./tracing";
+import { withSpan, withSyncSpan, getTracer, TRACER_NAME } from "./tracing";
 
 describe("OpenTelemetry Tracing Utility (lib/tracing)", () => {
   it("uses ego-pfm as the tracer instrumentation scope name", () => {
     expect(TRACER_NAME).toBe("ego-pfm");
   });
 
-  it("getTracer and getMeter return valid instances", () => {
-    expect(getTracer()).toBeDefined();
-    expect(getMeter()).toBeDefined();
-  });
-
-  it("recordCacheAccess records hits and misses without throwing", () => {
-    expect(() => recordCacheAccess("benefits", true)).not.toThrow();
-    expect(() => recordCacheAccess("benefits", false)).not.toThrow();
+  it("getTracer returns a valid tracer instance", () => {
+    const tracer = getTracer();
+    expect(tracer).toBeDefined();
   });
 
   it("withSpan executes async callback and returns result", async () => {

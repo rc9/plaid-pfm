@@ -3,7 +3,7 @@ import { benefitsService } from "@/services";
 import { requireAuth } from "@/lib/auth/session";
 import { isUnauthorizedError, toUnauthorizedResponse } from "@/lib/auth/http";
 import { screenCache } from "@/lib/cache/screen-cache";
-import { recordCacheAccess, withSpan } from "@/lib/tracing";
+import { withSpan } from "@/lib/tracing";
 
 export async function GET(req: NextRequest) {
   return withSpan("api.benefits.get", async (span) => {
@@ -27,7 +27,6 @@ export async function GET(req: NextRequest) {
       }
 
       span.setAttribute("cache.hit", cacheHit);
-      recordCacheAccess("benefits", cacheHit);
 
       const data = await benefitsService.getEvaluatedBenefitsDashboard(user.id);
 
