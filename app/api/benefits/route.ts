@@ -22,8 +22,9 @@ export async function GET(req: NextRequest) {
       } else if (screenCache.has(user.id, "benefits")) {
         cacheHit = true;
       } else {
-        // Check if benefits should be reloaded by comparing benefit update timestamp to latest account transaction
-        await benefitsService.checkAndReloadUserBenefits(user.id);
+        // Assume existing account_benefit_states rows are up-to-date (updated during Plaid re-sync);
+        // only inspect transactions to compute and persist rows that do not yet exist.
+        await benefitsService.ensureMissingUserBenefitStates(user.id);
       }
 
       span.setAttribute("cache.hit", cacheHit);

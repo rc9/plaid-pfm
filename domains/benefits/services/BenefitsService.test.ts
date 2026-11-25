@@ -862,4 +862,156 @@ describe("BenefitsService - Service Layer Orchestration", () => {
     expect(sepLyftSnapshot.status).toBe("completed");
     expect(sepLyftSnapshot.matching_transaction_ids).toContain("tx_lyft_sep");
   });
+
+  it("ensureMissingUserBenefitStates skips transaction checks and state upserts when all benefit rows already exist", async () => {
+    const mockAccount: Account = {
+      id: "acc_gold",
+      plaid_account_id: "acc_gold",
+      user_id: "user_1",
+      item_id: "link_1",
+      name: "American Express Gold Card",
+      official_name: "American Express Gold Card",
+      mask: "1001",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 500,
+      available_balance: 5000,
+      limit_amount: 10000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    };
+
+    const existingStates: AccountBenefitStateRecord[] = [
+      "amex_gold_dining",
+      "amex_gold_uber",
+      "amex_gold_resy",
+      "amex_gold_dunkin",
+    ].map((benefitId, idx) => ({
+      id: `state_${idx}`,
+      account_id: "acc_gold",
+      benefit_id: benefitId,
+      period_start: "2026-10-01T00:00:00.000Z",
+      period_end: "2026-10-31T23:59:59.999Z",
+      spent_amount: 5,
+      status: "active" as const,
+      last_transaction_date_applied: "2026-10-01",
+      updated_at: "2026-10-02T10:00:00.000Z",
+    }));
+
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockAccount]),
+      getAccountBenefitStatesByUser: vi.fn().mockResolvedValue(existingStates),
+    });
+
+    const service = new BenefitsService(mockRepo);
+    const result = await service.ensureMissingUserBenefitStates("user_1", referenceNow);
+
+    expect(result).toEqual({
+      checked: true,
+      populated: false,
+      populatedAccountIds: [],
+    });
+    expect(mockRepo.getLatestTransactionForAccount).not.toHaveBeenCalled();
+    expect(mockRepo.getEarliestTransactionForAccount).not.toHaveBeenCalled();
+    expect(mockRepo.getTransactionsForAccount).not.toHaveBeenCalled();
+    expect(mockRepo.upsertAccountBenefitState).not.toHaveBeenCalled();
+  });
+
+  it("ensureMissingUserBenefitStates checks transactions and upserts only benefits without an existing row", async () => {
+    const mockAccount: Account = {
+      id: "acc_gold",
+      plaid_account_id: "acc_gold",
+      user_id: "user_1",
+      item_id: "link_1",
+      name: "American Express Gold Card",
+      official_name: "American Express Gold Card",
+      mask: "1001",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 500,
+      available_balance: 5000,
+      limit_amount: 10000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    };
+
+    // amex_gold_dining, amex_gold_uber, amex_gold_resy already exist; amex_gold_dunkin is missing
+    const existingStates: AccountBenefitStateRecord[] = [
+      "amex_gold_dining",
+      "amex_gold_uber",
+      "amex_gold_resy",
+    ].map((benefitId, idx) => ({
+      id: `state_${idx}`,
+      account_id: "acc_gold",
+      benefit_id: benefitId,
+      period_start: "2026-10-01T00:00:00.000Z",
+      period_end: "2026-10-31T23:59:59.999Z",
+      spent_amount: 5,
+      status: "active" as const,
+      last_transaction_date_applied: "2026-10-01",
+      updated_at: "2026-10-02T10:00:00.000Z",
+    }));
+
+    const dunkinTx: Transaction = {
+      id: "tx_dunkin",
+      account_id: "acc_gold",
+      amount: -7,
+      date: "2026-10-02",
+      authorized_date: null,
+      name: "Dunkin' Donuts",
+      merchant_name: "Dunkin'",
+      category: "FOOD_AND_DRINK",
+      category_detailed: "FOOD_AND_DRINK_COFFEE",
+      pending: false,
+      payment_channel: "in store",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-02T10:00:00.000Z",
+      updated_at: "2026-10-02T10:00:00.000Z",
+    };
+
+    const upsertedBenefitIds: string[] = [];
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockAccount]),
+      getAccountBenefitStatesByUser: vi.fn().mockResolvedValue(existingStates),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([dunkinTx]),
+      upsertAccountBenefitState: vi.fn().mockImplementation(async (input: UpsertAccountBenefitStateInput) => {
+        upsertedBenefitIds.push(input.benefit_id);
+        return {
+          id: `state_${input.benefit_id}`,
+          account_id: input.account_id,
+          benefit_id: input.benefit_id,
+          period_start: String(input.period_start),
+          period_end: String(input.period_end),
+          spent_amount: input.spent_amount,
+          status: input.status ?? "active",
+          last_transaction_date_applied: input.last_transaction_date_applied ?? null,
+          updated_at: new Date().toISOString(),
+        };
+      }),
+    });
+
+    const service = new BenefitsService(mockRepo);
+    const result = await service.ensureMissingUserBenefitStates("user_1", referenceNow);
+
+    expect(result).toEqual({
+      checked: true,
+      populated: true,
+      populatedAccountIds: ["acc_gold"],
+    });
+    expect(mockRepo.getTransactionsForAccount).toHaveBeenCalledTimes(1);
+    expect(upsertedBenefitIds).toEqual(["amex_gold_dunkin"]);
+    expect(mockRepo.upsertAccountBenefitState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        account_id: "acc_gold",
+        benefit_id: "amex_gold_dunkin",
+        spent_amount: 7,
+        status: "completed",
+      })
+    );
+  });
 });

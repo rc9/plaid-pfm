@@ -3,6 +3,7 @@ import { getCategoryMeta } from '@/lib/categories';
 import {
   BenefitsService,
   benefitsService,
+  ensureMissingUserBenefitStates,
   checkAndReloadUserBenefits,
   checkUserBenefitsNeedReload,
   evaluateAllUserBenefits,
@@ -344,6 +345,7 @@ export const evaluateAccountBenefits = (
 export {
   BenefitsService,
   benefitsService,
+  ensureMissingUserBenefitStates,
   checkAndReloadUserBenefits,
   checkUserBenefitsNeedReload,
   evaluateAllUserBenefits,
