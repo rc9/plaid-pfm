@@ -3,6 +3,7 @@ import {
   normalizeCardName,
   matchCardConfig,
   PRIORITIZED_CARD_CONFIGS,
+  PRODUCTION_CARD_CONFIGS,
 } from './config';
 import { transactionMatchesCriteria } from './evaluator';
 
@@ -539,6 +540,93 @@ describe('Benefits Config - Newer Creditor Data & Benefits Rules', () => {
       expect(PRIORITIZED_CARD_CONFIGS.some((c) => c.id === 'plaid_diamond')).toBe(false);
     } finally {
       process.env.VERCEL_ENV = origEnv;
+    }
+  });
+});
+
+describe('Benefits Config - Capital One Venture X', () => {
+  it('includes travel, Global Entry/TSA PreCheck, anniversary, and welcome benefits', () => {
+    const vx = PRODUCTION_CARD_CONFIGS.find((c) => c.id === 'capital_one_venture_x');
+    expect(vx).toBeDefined();
+    expect(vx!.cardNetwork).toBe('VISA');
+
+    const travel = vx!.benefits.find((b) => b.id === 'venture_x_travel');
+    expect(travel).toBeDefined();
+    expect(travel!.limit).toBe(300);
+    expect(travel!.period).toBe('yearly');
+    expect(travel!.type).toBe('credit');
+    expect(travel!.creditType).toBe('rebate');
+    expect(
+      transactionMatchesCriteria(
+        { name: 'CAPITAL ONE TRAVEL', merchantName: 'Capital One Travel', category: 'TRAVEL' },
+        travel!.criteria
+      )
+    ).toBe(true);
+
+    const globalEntry = vx!.benefits.find((b) => b.id === 'venture_x_global_entry');
+    expect(globalEntry).toBeDefined();
+    expect(globalEntry!.limit).toBe(120);
+    expect(globalEntry!.period).toBe('yearly');
+    expect(globalEntry!.type).toBe('credit');
+    expect(globalEntry!.creditType).toBe('rebate');
+    expect(
+      transactionMatchesCriteria(
+        { name: 'CBP TRUSTED TRAVELER GLOBAL ENTRY', merchantName: 'Global Entry', category: 'TRAVEL' },
+        globalEntry!.criteria
+      )
+    ).toBe(true);
+    expect(
+      transactionMatchesCriteria(
+        { name: 'UNITED AIRLINES', merchantName: 'United Airlines', category: 'TRAVEL' },
+        globalEntry!.criteria
+      )
+    ).toBe(false);
+
+    const anniversary = vx!.benefits.find((b) => b.id === 'venture_x_anniversary');
+    expect(anniversary).toBeDefined();
+    expect(anniversary!.limit).toBe(10000);
+    expect(anniversary!.period).toBe('yearly');
+    expect(anniversary!.type).toBe('spend_threshold');
+    expect(
+      transactionMatchesCriteria(
+        {
+          name: 'CAPITAL ONE PAYMENT',
+          categoryDetailed: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT',
+        },
+        anniversary!.criteria
+      )
+    ).toBe(false);
+
+    const welcome = vx!.benefits.find((b) => b.id === 'venture_x_welcome');
+    expect(welcome).toBeDefined();
+    expect(welcome!.limit).toBe(4000);
+    expect(welcome!.period).toBe('one_time');
+    expect(welcome!.type).toBe('signup_bonus');
+    expect(welcome!.timeLimitDays).toBe(90);
+  });
+});
+
+describe('Benefits Config - Structural Invariants', () => {
+  it('ensures all production cards and benefits have unique IDs and valid fields', () => {
+    const cardIds = new Set<string>();
+    const benefitIds = new Set<string>();
+
+    for (const card of PRODUCTION_CARD_CONFIGS) {
+      expect(card.id).toMatch(/^[a-z0-9_]+$/);
+      expect(cardIds.has(card.id)).toBe(false);
+      cardIds.add(card.id);
+
+      expect(card.matchNames.length).toBeGreaterThan(0);
+      for (const m of card.matchNames) {
+        expect(m).toBe(m.toLowerCase());
+      }
+
+      for (const benefit of card.benefits) {
+        expect(benefit.id).toMatch(/^[a-z0-9_]+$/);
+        expect(benefitIds.has(benefit.id)).toBe(false);
+        benefitIds.add(benefit.id);
+        expect(benefit.limit).toBeGreaterThan(0);
+      }
     }
   });
 });
