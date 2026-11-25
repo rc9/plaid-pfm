@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
   Sparkles,
+  Star,
   Zap,
   CheckCircle2,
   Clock,
@@ -277,7 +278,7 @@ export function BenefitsView({
       {/* Top Header */}
       <TabHeader
         title="Card Benefits & Limits"
-        icon={CreditCard}
+        icon={Star}
         description="Track periodic spending limits, annual purchase credits, and non-recurring welcome bonus goals."
         badge={
           data?.lastSyncedAt ? (
