@@ -7,6 +7,7 @@ import {
   applyAccountFilter,
   resetTransactionFilters,
   getAccountDisplayName,
+  calculateCreditUtilization,
   DEFAULT_TRANSACTION_FILTERS,
   TransactionFilterState,
 } from "./dashboard-helpers";
@@ -196,3 +197,110 @@ describe("Dashboard Helpers - getAccountDisplayName", () => {
     expect(getAccountDisplayName(undefined)).toBe("");
   });
 });
+
+describe("Dashboard Helpers - calculateCreditUtilization", () => {
+  it("returns 0% when current_balance is negative (overpayment / negative amount due)", () => {
+    expect(
+      calculateCreditUtilization({
+        type: "credit",
+        limit_amount: 1000,
+        current_balance: -50,
+      })
+    ).toBe(0);
+  });
+
+  it("returns 0% when current_balance is 0", () => {
+    expect(
+      calculateCreditUtilization({
+        type: "credit",
+        limit_amount: 5000,
+        current_balance: 0,
+      })
+    ).toBe(0);
+  });
+
+  it("returns 0% when current_balance is null or undefined", () => {
+    expect(
+      calculateCreditUtilization({
+        type: "credit",
+        limit_amount: 5000,
+        current_balance: null,
+      })
+    ).toBe(0);
+    expect(
+      calculateCreditUtilization({
+        type: "credit",
+        limit_amount: 5000,
+      })
+    ).toBe(0);
+  });
+
+  it("returns rounded percentage between 0 and 100 for normal credit usage", () => {
+    expect(
+      calculateCreditUtilization({
+        type: "credit",
+        limit_amount: 1000,
+        current_balance: 250,
+      })
+    ).toBe(25);
+    expect(
+      calculateCreditUtilization({
+        type: "credit",
+        limit_amount: 3000,
+        current_balance: 1000,
+      })
+    ).toBe(33);
+  });
+
+  it("caps utilization at 100% when balance exceeds limit", () => {
+    expect(
+      calculateCreditUtilization({
+        type: "credit",
+        limit_amount: 1000,
+        current_balance: 1500,
+      })
+    ).toBe(100);
+  });
+
+  it("returns null when account is not a credit account", () => {
+    expect(
+      calculateCreditUtilization({
+        type: "depository",
+        limit_amount: 1000,
+        current_balance: -50,
+      })
+    ).toBeNull();
+    expect(
+      calculateCreditUtilization({
+        type: "loan",
+        limit_amount: 10000,
+        current_balance: 5000,
+      })
+    ).toBeNull();
+  });
+
+  it("returns null when limit_amount is missing, 0, or negative", () => {
+    expect(
+      calculateCreditUtilization({
+        type: "credit",
+        limit_amount: null,
+        current_balance: 100,
+      })
+    ).toBeNull();
+    expect(
+      calculateCreditUtilization({
+        type: "credit",
+        limit_amount: 0,
+        current_balance: 100,
+      })
+    ).toBeNull();
+    expect(
+      calculateCreditUtilization({
+        type: "credit",
+        limit_amount: -500,
+        current_balance: 100,
+      })
+    ).toBeNull();
+  });
+});
+

@@ -208,3 +208,20 @@ export function getAccountDisplayName(account?: {
   return cleanAccountName(raw);
 }
 
+/**
+ * Calculates credit card utilization percentage between 0 and 100.
+ * Returns null if the account is not credit or has no positive limit.
+ * Clamps negative balances (such as credit card overpayments / negative amounts due) to 0% used.
+ */
+export function calculateCreditUtilization(account: {
+  type?: string | null;
+  limit_amount?: number | null;
+  current_balance?: number | null;
+}): number | null {
+  if (account.type !== "credit" || !account.limit_amount || account.limit_amount <= 0) {
+    return null;
+  }
+  const balance = account.current_balance || 0;
+  return Math.max(0, Math.min(100, Math.round((balance / account.limit_amount) * 100)));
+}
+
