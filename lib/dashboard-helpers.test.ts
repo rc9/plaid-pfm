@@ -8,6 +8,7 @@ import {
   resetTransactionFilters,
   getAccountDisplayName,
   calculateCreditUtilization,
+  computeAccountCategorySummaries,
   DEFAULT_TRANSACTION_FILTERS,
   TransactionFilterState,
 } from "./dashboard-helpers";
@@ -301,6 +302,72 @@ describe("Dashboard Helpers - calculateCreditUtilization", () => {
         current_balance: 100,
       })
     ).toBeNull();
+  });
+});
+
+describe("Dashboard Helpers - computeAccountCategorySummaries", () => {
+  it("computes counts, totals, and titles for each category and overall assets", () => {
+    const accounts = [
+      { type: "depository", current_balance: 1500 },
+      { type: "depository", current_balance: 3500 },
+      { type: "investment", current_balance: 25000 },
+      { type: "credit", current_balance: 1200 },
+      { type: "credit", current_balance: 300 },
+      { type: "loan", current_balance: 18000 },
+      { type: "depository", current_balance: null },
+    ];
+
+    const summaries = computeAccountCategorySummaries(accounts);
+
+    expect(summaries.all).toMatchObject({
+      id: "all",
+      title: "All Accounts Combined",
+      count: 7,
+      total: 30000,
+    });
+
+    expect(summaries.depository).toMatchObject({
+      id: "depository",
+      title: "Total Cash & Checking Accounts",
+      count: 3,
+      total: 5000,
+    });
+
+    expect(summaries.investment).toMatchObject({
+      id: "investment",
+      title: "Total Investment Accounts",
+      count: 1,
+      total: 25000,
+    });
+
+    expect(summaries.credit).toMatchObject({
+      id: "credit",
+      title: "Total Credit Card Accounts",
+      count: 2,
+      total: 1500,
+    });
+
+    expect(summaries.loan).toMatchObject({
+      id: "loan",
+      title: "Total Loan & Mortgage Accounts",
+      count: 1,
+      total: 18000,
+    });
+  });
+
+  it("returns zero counts and totals when accounts list is empty", () => {
+    const summaries = computeAccountCategorySummaries([]);
+
+    expect(summaries.all.count).toBe(0);
+    expect(summaries.all.total).toBe(0);
+    expect(summaries.depository.count).toBe(0);
+    expect(summaries.depository.total).toBe(0);
+    expect(summaries.investment.count).toBe(0);
+    expect(summaries.investment.total).toBe(0);
+    expect(summaries.credit.count).toBe(0);
+    expect(summaries.credit.total).toBe(0);
+    expect(summaries.loan.count).toBe(0);
+    expect(summaries.loan.total).toBe(0);
   });
 });
 

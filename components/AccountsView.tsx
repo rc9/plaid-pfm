@@ -3,7 +3,12 @@
 import React, { useState, useMemo } from "react";
 import { Account, FinancialStats, Transaction } from "@/lib/db/types";
 import { formatCurrency } from "@/lib/format";
-import { getAccountDisplayName, calculateCreditUtilization, TransactionFocusContext } from "@/lib/dashboard-helpers";
+import {
+  getAccountDisplayName,
+  calculateCreditUtilization,
+  computeAccountCategorySummaries,
+  TransactionFocusContext,
+} from "@/lib/dashboard-helpers";
 import { AccountTypeFilter } from "./AccountCards";
 import { TransactionsLedger } from "./TransactionsLedger";
 import { PlaidLinkButton } from "./PlaidLinkButton";
@@ -91,13 +96,17 @@ export function AccountsView({
   const creditAccounts = useMemo(() => accounts.filter((a) => a.type === "credit"), [accounts]);
   const loanAccounts = useMemo(() => accounts.filter((a) => a.type === "loan"), [accounts]);
 
-  // Aggregate sums
-  const liquidCash = depositoryAccounts.reduce((sum, a) => sum + (a.current_balance || 0), 0);
-  const totalInvestments = investmentAccounts.reduce((sum, a) => sum + (a.current_balance || 0), 0);
-  const totalCreditDebt = creditAccounts.reduce((sum, a) => sum + (a.current_balance || 0), 0);
-  const totalLoanDebt = loanAccounts.reduce((sum, a) => sum + (a.current_balance || 0), 0);
+  // Cached per-category and overall account summaries
+  const categorySummaries = useMemo(() => computeAccountCategorySummaries(accounts), [accounts]);
+  const activeSummary = categorySummaries[selectedAccountType];
 
-  const totalAssets = liquidCash + totalInvestments;
+  // Aggregate sums
+  const liquidCash = categorySummaries.depository.total;
+  const totalInvestments = categorySummaries.investment.total;
+  const totalCreditDebt = categorySummaries.credit.total;
+  const totalLoanDebt = categorySummaries.loan.total;
+
+  const totalAssets = categorySummaries.all.total;
   const totalLiabilities = totalCreditDebt + totalLoanDebt;
   const netWorth = totalAssets - totalLiabilities;
 
@@ -140,6 +149,8 @@ export function AccountsView({
     { id: "credit", label: "Credit Cards", count: creditAccounts.length, icon: CreditCard, total: totalCreditDebt },
     { id: "loan", label: "Loans & Mortgages", count: loanAccounts.length, icon: Home, total: totalLoanDebt },
   ];
+
+  const ActiveCategoryIcon = tabs.find((t) => t.id === selectedAccountType)?.icon ?? Layers;
 
   const getAccountGradient = (a: Account) => {
     if (a.color_gradient) return a.color_gradient;
@@ -312,7 +323,7 @@ export function AccountsView({
 
       {/* 4. Connected Account Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-        {/* "All Accounts" Selector Card */}
+        {/* "All Accounts" / Selected Category Selector Card */}
         <div
           onClick={() => onSelectAccount("all")}
           className={`glass-card rounded-2xl p-4 border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
@@ -325,24 +336,24 @@ export function AccountsView({
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-400/30 flex items-center justify-center">
-                  <Layers className="w-4 h-4 text-cyan-300" />
+                  <ActiveCategoryIcon className="w-4 h-4 text-cyan-300" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white">All Accounts Combined</h3>
-                  <p className="text-[11px] text-slate-400">Total Portfolio Snapshot</p>
+                  <h3 className="text-sm font-bold text-white">{activeSummary.title}</h3>
+                  <p className="text-[11px] text-slate-400">{activeSummary.subtitle}</p>
                 </div>
               </div>
               <span className="px-2 py-0.5 rounded-md bg-white/10 text-[10px] font-mono text-white/80">
-                {accounts.length} Total
+                {activeSummary.count} Total
               </span>
             </div>
 
             <div className="mt-3">
               <div className="text-2xl font-black tracking-tight text-white">
-                {formatCurrency(totalAssets)}
+                {formatCurrency(activeSummary.total)}
               </div>
               <div className="text-xs text-slate-400 mt-0.5">
-                Total gross assets across all institutions
+                {activeSummary.description}
               </div>
             </div>
           </div>
@@ -352,7 +363,7 @@ export function AccountsView({
               {selectedAccountId === "all" ? (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Viewing All Transactions</span>
+                  <span>{activeSummary.viewingLabel}</span>
                 </>
               ) : (
                 <span>Click to view all</span>
