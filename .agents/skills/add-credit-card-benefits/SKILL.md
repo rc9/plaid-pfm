@@ -18,7 +18,7 @@ Credit card benefit rules are configured in TypeScript under `lib/benefits/` (no
 - [lib/benefits/types.ts](lib/benefits/types.ts) — `CardConfig`, `BenefitRule`, `BenefitCriteria`, `BenefitPeriod`, `BenefitType`, `CreditType`
 - [lib/benefits/constants.ts](lib/benefits/constants.ts) — `DEFAULT_PAYMENT_EXCLUSIONS`
 - [lib/benefits/evaluator.ts](lib/benefits/evaluator.ts) — `transactionMatchesCriteria` and period window calculation
-- [lib/benefits/cards/](lib/benefits/cards/) — Modular per-card `CardConfig` definitions
+- [lib/benefits/cards/](lib/benefits/cards/) — Per-bank `CardConfig[]` sets (`amex.ts`, `chase.ts`, `capital_one.ts`, etc.)
 - [lib/benefits/config.ts](lib/benefits/config.ts) — `PRODUCTION_CARD_CONFIGS`, `OFFICIAL_NAME_TO_CARD_ID_MAP`, `matchCardConfig`
 - [lib/benefits/config.test.ts](lib/benefits/config.test.ts) — Card matching, rule structure, criteria matching, and invariant tests
 
@@ -34,7 +34,7 @@ Credit card benefit rules are configured in TypeScript under `lib/benefits/` (no
 
 ### 2. Map to `CardConfig` & `BenefitRule`
 
-Create `lib/benefits/cards/<card_id>.ts` exporting a `CardConfig` object:
+Add the `CardConfig` object to the appropriate bank file under `lib/benefits/cards/<bank>.ts` (e.g., `amex.ts`, `chase.ts`, `capital_one.ts`), or create a new bank file exporting `<BANK>_CARD_CONFIGS: CardConfig[]` if the issuer doesn't have one yet:
 
 - **`id`**: Unique `snake_case` identifier (e.g., `capital_one_venture_x`, `chase_sapphire_preferred`).
 - **`name`**: Official card marketing name.
@@ -63,9 +63,8 @@ In `transactionMatchesCriteria` ([lib/benefits/evaluator.ts](lib/benefits/evalua
 
 ### 3. Register in `lib/benefits/config.ts`
 
-1. Import the new config in `lib/benefits/config.ts`.
-2. Add it to `PRODUCTION_CARD_CONFIGS`.
-3. If the card has a known canonical Plaid `officialName`, add it to `OFFICIAL_NAME_TO_CARD_ID_MAP`.
+1. If you created a new bank file (`lib/benefits/cards/<bank>.ts`), import `<BANK>_CARD_CONFIGS` in `lib/benefits/config.ts` and spread it into `PRODUCTION_CARD_CONFIGS`.
+2. If the card has a known canonical Plaid `officialName`, add it to `OFFICIAL_NAME_TO_CARD_ID_MAP`.
 
 ### 4. Add Tests & Verify
 
