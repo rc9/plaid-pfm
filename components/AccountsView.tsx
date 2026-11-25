@@ -3,7 +3,7 @@
 import React, { useState, useMemo } from "react";
 import { Account, FinancialStats, Transaction } from "@/lib/db/types";
 import { formatCurrency } from "@/lib/format";
-import { getAccountDisplayName, TransactionFocusContext } from "@/lib/dashboard-helpers";
+import { getAccountDisplayName, calculateCreditUtilization, TransactionFocusContext } from "@/lib/dashboard-helpers";
 import { AccountTypeFilter } from "./AccountCards";
 import { TransactionsLedger } from "./TransactionsLedger";
 import { PlaidLinkButton } from "./PlaidLinkButton";
@@ -378,10 +378,7 @@ export function AccountsView({
           const subtypeLabel = getSubtypeLabel(account);
           const isCredit = account.type === "credit";
           const isLoan = account.type === "loan";
-          const utilization =
-            isCredit && account.limit_amount && account.limit_amount > 0
-              ? Math.min(100, Math.round(((account.current_balance || 0) / account.limit_amount) * 100))
-              : null;
+          const utilization = calculateCreditUtilization(account);
 
           return (
             <div
