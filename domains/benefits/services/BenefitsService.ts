@@ -1,5 +1,6 @@
 import type {
   AccountBenefitStateRecord,
+  UpsertAccountBenefitStateInput,
   AccountBenefitPeriodSnapshotRecord,
   UpsertAccountBenefitPeriodSnapshotInput,
   BenefitStatus,
@@ -42,7 +43,11 @@ export class BenefitsService {
       subtype?: string | null;
       createdAt: Date | string;
     },
-    now: Date = new Date()
+    now: Date = new Date(),
+    options?: {
+      onlyBenefitIds?: Set<string>;
+      existingStates?: AccountBenefitStateRecord[];
+    }
   ): Promise<void> {
     return withSpan(
       "benefits.evaluate_account",
@@ -62,32 +67,54 @@ export class BenefitsService {
           return;
         }
 
+        const rulesToEvaluate = options?.onlyBenefitIds
+          ? cardConfig.benefits.filter((rule) => options.onlyBenefitIds!.has(rule.id))
+          : cardConfig.benefits;
+
+        if (rulesToEvaluate.length === 0) {
+          accountSpan.setAttribute("benefits.skipped_reason", "no_rules_to_evaluate");
+          return;
+        }
+
         accountSpan.setAttribute("card.name", cardConfig.name);
         accountSpan.setAttribute("card.id", cardConfig.id);
-        accountSpan.setAttribute("card.rules_count", cardConfig.benefits.length);
+        accountSpan.setAttribute("card.rules_count", rulesToEvaluate.length);
 
         const accountCreatedAt =
           account.createdAt instanceof Date ? account.createdAt : new Date(account.createdAt);
 
-        for (const rule of cardConfig.benefits) {
+        const [existingStatesList, accountTxs] = await Promise.all([
+          options?.existingStates
+            ? Promise.resolve(options.existingStates)
+            : this.repository.getAccountBenefitStates(account.id),
+          this.repository.getTransactionsForAccount(account.id, {
+            orderByDate: "asc",
+          }),
+        ]);
+
+        const existingStateMap = new Map(existingStatesList.map((s) => [s.benefit_id, s]));
+        const earliestTx = accountTxs.length > 0 ? accountTxs[0] : null;
+        const txsWithCategory = accountTxs.map((tx) => ({
+          tx,
+          highLevelCat: getCategoryMeta(tx.category || tx.category_detailed).highLevelCategory,
+        }));
+
+        const statesToUpsert: UpsertAccountBenefitStateInput[] = [];
+
+        for (const rule of rulesToEvaluate) {
           await withSpan(
             "benefits.evaluate_rule",
             async (ruleSpan) => {
               let effectiveCreatedAt = accountCreatedAt;
-              if (rule.period === "one_time") {
-                const earliestTx = await this.repository.getEarliestTransactionForAccount(account.id);
-                if (earliestTx?.date) {
-                  const txDate = new Date(`${earliestTx.date}T00:00:00Z`);
-                  if (txDate.getTime() < effectiveCreatedAt.getTime()) {
-                    effectiveCreatedAt = txDate;
-                  }
+              if (rule.period === "one_time" && earliestTx?.date) {
+                const txDate = new Date(`${earliestTx.date}T00:00:00Z`);
+                if (txDate.getTime() < effectiveCreatedAt.getTime()) {
+                  effectiveCreatedAt = txDate;
                 }
               }
 
               const currentWindow = calculatePeriodWindow(rule, effectiveCreatedAt, now);
-
-              // Fetch existing state from DB
-              const existingState = await this.repository.getAccountBenefitState(account.id, rule.id);
+              const existingState = existingStateMap.get(rule.id) || null;
 
               let periodStart = currentWindow.periodStart;
               let periodEnd = currentWindow.periodEnd;
@@ -115,19 +142,15 @@ export class BenefitsService {
               const startIsoDate = periodStart.toISOString().split("T")[0];
               const endIsoDate = periodEnd.toISOString().split("T")[0];
 
-              // Query candidate transactions within the active period
-              const periodTxs = await this.repository.getTransactionsForAccount(account.id, {
-                startDate: startIsoDate,
-                endDate: endIsoDate,
-                orderByDate: "asc",
-              });
+              const periodTxs = txsWithCategory.filter(
+                ({ tx }) => tx.date >= startIsoDate && tx.date <= endIsoDate
+              );
               ruleSpan.setAttribute("transactions.queried_count", periodTxs.length);
 
               let totalSpent = 0;
               let maxDate: string | null = null;
 
-              for (const tx of periodTxs) {
-                const highLevelCat = getCategoryMeta(tx.category || tx.category_detailed).highLevelCategory;
+              for (const { tx, highLevelCat } of periodTxs) {
                 const matches = transactionMatchesCriteria(
                   {
                     name: tx.name,
@@ -163,8 +186,7 @@ export class BenefitsService {
                 ? "expired"
                 : "active";
 
-              // Persist state to DB
-              await this.repository.upsertAccountBenefitState({
+              statesToUpsert.push({
                 account_id: account.id,
                 benefit_id: rule.id,
                 period_start: periodStart,
@@ -180,6 +202,12 @@ export class BenefitsService {
               "rule.name": rule.name,
               "rule.period": rule.period,
             }
+          );
+        }
+
+        if (statesToUpsert.length > 0) {
+          await Promise.all(
+            statesToUpsert.map((stateInput) => this.repository.upsertAccountBenefitState(stateInput))
           );
         }
       },
@@ -204,21 +232,126 @@ export class BenefitsService {
         span.setAttribute("accounts.total_count", allAccounts.length);
         span.setAttribute("accounts.credit_count", creditAccounts.length);
 
-        for (const acc of creditAccounts) {
-          await this.evaluateAccountBenefits(
-            {
-              id: acc.id,
-              name: acc.name,
-              officialName: acc.official_name,
-              type: acc.type,
-              subtype: acc.subtype,
-              createdAt: acc.created_at,
-            },
-            now
-          );
-        }
+        await Promise.all(
+          creditAccounts.map((acc) =>
+            this.evaluateAccountBenefits(
+              {
+                id: acc.id,
+                name: acc.name,
+                officialName: acc.official_name,
+                type: acc.type,
+                subtype: acc.subtype,
+                createdAt: acc.created_at,
+              },
+              now
+            )
+          )
+        );
 
         screenCache.invalidateScreen(userId, "benefits");
+      },
+      { "user.id": userId }
+    );
+  }
+
+  /**
+   * Ensures every configured benefit for a user's credit card accounts has a persisted
+   * AccountBenefitState row. Assumes existing rows are already up-to-date (updated during Plaid re-sync),
+   * and ONLY inspects transactions to evaluate & persist rows that do not yet exist.
+   */
+  async ensureMissingUserBenefitStates(
+    userId: string,
+    now: Date = new Date()
+  ): Promise<{
+    checked: boolean;
+    populated: boolean;
+    populatedAccountIds: string[];
+  }> {
+    return withSpan(
+      "benefits.ensure_missing_user_benefit_states",
+      async (span) => {
+        const [allAccounts, allUserBenefitStates] = await Promise.all([
+          this.repository.getAccounts({ userId }),
+          this.repository.getAccountBenefitStatesByUser(userId),
+        ]);
+
+        const creditAccounts = allAccounts.filter((a) => {
+          const type = (a.type || "").toLowerCase();
+          const subtype = (a.subtype || "").toLowerCase();
+          return type === "credit" || subtype === "credit card";
+        });
+
+        const statesByAccount = new Map<string, AccountBenefitStateRecord[]>();
+        for (const state of allUserBenefitStates) {
+          const list = statesByAccount.get(state.account_id) || [];
+          list.push(state);
+          statesByAccount.set(state.account_id, list);
+        }
+
+        const accountsWithMissing: Array<{
+          acc: (typeof creditAccounts)[number];
+          missingBenefitIds: Set<string>;
+          existingStates: AccountBenefitStateRecord[];
+        }> = [];
+
+        for (const acc of creditAccounts) {
+          const cardConfig = matchCardConfig(acc.name, acc.official_name);
+          if (!cardConfig || cardConfig.benefits.length === 0) continue;
+
+          const existingStates = statesByAccount.get(acc.id) || [];
+          const existingBenefitIds = new Set(existingStates.map((s) => s.benefit_id));
+          const missingBenefitIds = new Set<string>();
+
+          for (const rule of cardConfig.benefits) {
+            if (!existingBenefitIds.has(rule.id)) {
+              missingBenefitIds.add(rule.id);
+            }
+          }
+
+          if (missingBenefitIds.size > 0) {
+            accountsWithMissing.push({ acc, missingBenefitIds, existingStates });
+          }
+        }
+
+        span.setAttribute("accounts.credit_count", creditAccounts.length);
+        span.setAttribute("benefits.missing_accounts_count", accountsWithMissing.length);
+
+        if (accountsWithMissing.length > 0) {
+          await Promise.all(
+            accountsWithMissing.map(({ acc, missingBenefitIds, existingStates }) =>
+              this.evaluateAccountBenefits(
+                {
+                  id: acc.id,
+                  name: acc.name,
+                  officialName: acc.official_name,
+                  type: acc.type,
+                  subtype: acc.subtype,
+                  createdAt: acc.created_at,
+                },
+                now,
+                {
+                  onlyBenefitIds: missingBenefitIds,
+                  existingStates,
+                }
+              )
+            )
+          );
+
+          screenCache.invalidateScreen(userId, "benefits");
+          span.setAttribute("benefits.populated", true);
+          return {
+            checked: true,
+            populated: true,
+            populatedAccountIds: accountsWithMissing.map((item) => item.acc.id),
+          };
+        }
+
+        span.setAttribute("benefits.populated", false);
+        return {
+          checked: true,
+          populated: false,
+          populatedAccountIds: [],
+        };
       },
       { "user.id": userId }
     );
@@ -238,17 +371,17 @@ export class BenefitsService {
     return withSpan(
       "benefits.check_user_benefits_need_reload",
       async (span) => {
-        const allAccounts = await this.repository.getAccounts({ userId });
+        const [allAccounts, allUserBenefitStates] = await Promise.all([
+          this.repository.getAccounts({ userId }),
+          this.repository.getAccountBenefitStatesByUser(userId),
+        ]);
+
         const creditAccounts = allAccounts.filter((a) => {
           const type = (a.type || "").toLowerCase();
           const subtype = (a.subtype || "").toLowerCase();
           return type === "credit" || subtype === "credit card";
         });
 
-        const accountsToReload: Array<{ id: string; name: string }> = [];
-
-        // Pre-fetch all benefit states for the user's accounts to avoid N+1 queries
-        const allUserBenefitStates = await this.repository.getAccountBenefitStatesByUser(userId);
         const statesByAccount = new Map<string, AccountBenefitStateRecord[]>();
         for (const state of allUserBenefitStates) {
           const list = statesByAccount.get(state.account_id) || [];
@@ -256,39 +389,45 @@ export class BenefitsService {
           statesByAccount.set(state.account_id, list);
         }
 
-        for (const acc of creditAccounts) {
-          const cardConfig = matchCardConfig(acc.name, acc.official_name);
-          if (!cardConfig) continue;
+        const matchedCreditAccounts = creditAccounts.filter((acc) =>
+          Boolean(matchCardConfig(acc.name, acc.official_name))
+        );
 
-          const states = statesByAccount.has(acc.id)
-            ? statesByAccount.get(acc.id)!
-            : await this.repository.getAccountBenefitStates(acc.id);
-          const latestTx = await this.repository.getLatestTransactionForAccount(acc.id);
+        const accountChecks = await Promise.all(
+          matchedCreditAccounts.map(async (acc) => {
+            const states =
+              allUserBenefitStates.length > 0
+                ? statesByAccount.get(acc.id) || []
+                : await this.repository.getAccountBenefitStates(acc.id);
+            const latestTx = await this.repository.getLatestTransactionForAccount(acc.id);
 
-          const benefitStateTimestamps: BenefitStateTimestamp[] = states.map((s) => ({
-            updatedAt: s.updated_at,
-            lastTransactionDateApplied: s.last_transaction_date_applied,
-            periodEnd: s.period_end,
-          }));
+            const benefitStateTimestamps: BenefitStateTimestamp[] = states.map((s) => ({
+              updatedAt: s.updated_at,
+              lastTransactionDateApplied: s.last_transaction_date_applied,
+              periodEnd: s.period_end,
+            }));
 
-          const latestTxTimestamp: LatestTransactionTimestamp | null = latestTx
-            ? {
-                updatedAt: latestTx.updated_at,
-                createdAt: latestTx.created_at,
-                date: latestTx.date,
-              }
-            : null;
+            const latestTxTimestamp: LatestTransactionTimestamp | null = latestTx
+              ? {
+                  updatedAt: latestTx.updated_at,
+                  createdAt: latestTx.created_at,
+                  date: latestTx.date,
+                }
+              : null;
 
-          const needsReload = shouldReloadBenefitsForAccount(
-            benefitStateTimestamps,
-            latestTxTimestamp,
-            now
-          );
+            const needsReload = shouldReloadBenefitsForAccount(
+              benefitStateTimestamps,
+              latestTxTimestamp,
+              now
+            );
 
-          if (needsReload) {
-            accountsToReload.push({ id: acc.id, name: acc.name });
-          }
-        }
+            return { acc, needsReload };
+          })
+        );
+
+        const accountsToReload = accountChecks
+          .filter((item) => item.needsReload)
+          .map(({ acc }) => ({ id: acc.id, name: acc.name }));
 
         span.setAttribute("benefits.should_reload", accountsToReload.length > 0);
         span.setAttribute("benefits.accounts_to_reload_count", accountsToReload.length);
@@ -303,7 +442,7 @@ export class BenefitsService {
   }
 
   /**
-   * Checks if benefits should be reloaded and runs evaluation when required.
+   * Checks if benefits should be reloaded and runs evaluation when required (used on Plaid re-sync).
    */
   async checkAndReloadUserBenefits(
     userId: string,
@@ -320,7 +459,27 @@ export class BenefitsService {
         span.setAttribute("benefits.should_reload", shouldReload);
 
         if (shouldReload) {
-          await this.evaluateAllUserBenefits(userId, now);
+          const reloadIds = new Set(accountsToReload.map((a) => a.id));
+          const allAccounts = await this.repository.getAccounts({ userId });
+          const targetAccounts = allAccounts.filter((a) => reloadIds.has(a.id));
+
+          await Promise.all(
+            targetAccounts.map((acc) =>
+              this.evaluateAccountBenefits(
+                {
+                  id: acc.id,
+                  name: acc.name,
+                  officialName: acc.official_name,
+                  type: acc.type,
+                  subtype: acc.subtype,
+                  createdAt: acc.created_at,
+                },
+                now
+              )
+            )
+          );
+
+          screenCache.invalidateScreen(userId, "benefits");
           span.setAttribute("benefits.reloaded", true);
           span.setAttribute("benefits.reloaded_accounts_count", accountsToReload.length);
           return {
@@ -360,7 +519,12 @@ export class BenefitsService {
         const { creditAccounts, statesByAccount, snapshotsByAccount } = await withSpan(
           "benefits.fetch_dashboard_metadata",
           async (metaSpan) => {
-            const allAccounts = await this.repository.getAccounts({ userId });
+            const [allAccounts, allBenefitStates, allSnapshots] = await Promise.all([
+              this.repository.getAccounts({ userId }),
+              this.repository.getAccountBenefitStatesByUser(userId),
+              this.repository.getBenefitPeriodSnapshotsByUser(userId),
+            ]);
+
             const filtered = allAccounts
               .filter((a) => {
                 const type = (a.type || "").toLowerCase();
@@ -368,11 +532,6 @@ export class BenefitsService {
                 return type === "credit" || subtype === "credit card";
               })
               .sort((a, b) => a.name.localeCompare(b.name));
-
-            const [allBenefitStates, allSnapshots] = await Promise.all([
-              this.repository.getAccountBenefitStatesByUser(userId),
-              this.repository.getBenefitPeriodSnapshotsByUser(userId),
-            ]);
 
             metaSpan.setAttribute("accounts.credit_count", filtered.length);
             metaSpan.setAttribute("states.count", allBenefitStates.length);
@@ -400,6 +559,29 @@ export class BenefitsService {
           }
         );
 
+        const matchedAccountConfigs = new Map<string, NonNullable<ReturnType<typeof matchCardConfig>>>();
+        for (const acc of creditAccounts) {
+          const cardConfig = matchCardConfig(acc.name, acc.official_name);
+          if (cardConfig) {
+            matchedAccountConfigs.set(acc.id, cardConfig);
+          }
+        }
+
+        const txsByAccountId = new Map<string, Transaction[]>();
+        if (matchedAccountConfigs.size > 0) {
+          const txsResults = await Promise.all(
+            Array.from(matchedAccountConfigs.keys()).map(async (accountId) => ({
+              accountId,
+              txs: await this.repository.getTransactionsForAccount(accountId, {
+                orderByDate: "asc",
+              }),
+            }))
+          );
+          for (const res of txsResults) {
+            txsByAccountId.set(res.accountId, res.txs);
+          }
+        }
+
         const evaluatedCards: EvaluatedCardBenefits[] = [];
         const newSnapshotsToSave: UpsertAccountBenefitPeriodSnapshotInput[] = [];
 
@@ -418,7 +600,7 @@ export class BenefitsService {
           await withSpan(
             "benefits.process_card_benefits",
             async (cardSpan) => {
-              const cardConfig = matchCardConfig(acc.name, acc.official_name);
+              const cardConfig = matchedAccountConfigs.get(acc.id);
               if (!cardConfig) {
                 cardSpan.setAttribute("card.matched", false);
                 return;
@@ -430,10 +612,7 @@ export class BenefitsService {
               const cardStates = statesByAccount.get(acc.id) || [];
               const stateMap = new Map(cardStates.map((s) => [s.benefit_id, s]));
 
-              // Load transactions for this account for evaluating active & historical periods
-              const accountTxs = await this.repository.getTransactionsForAccount(acc.id, {
-                orderByDate: "asc",
-              });
+              const accountTxs = txsByAccountId.get(acc.id) || [];
               cardSpan.setAttribute("transactions.count", accountTxs.length);
 
               const earliestTxDate =
@@ -836,6 +1015,9 @@ export class BenefitsService {
 }
 
 export const benefitsService = new BenefitsService();
+
+export const ensureMissingUserBenefitStates = (userId: string, now?: Date) =>
+  benefitsService.ensureMissingUserBenefitStates(userId, now);
 
 export const checkAndReloadUserBenefits = (userId: string, now?: Date) =>
   benefitsService.checkAndReloadUserBenefits(userId, now);
