@@ -66,12 +66,9 @@ In `transactionMatchesCriteria` ([lib/benefits/evaluator.ts](lib/benefits/evalua
 1. If you created a new bank file (`lib/benefits/cards/<bank>.ts`), import `<BANK>_CARD_CONFIGS` in `lib/benefits/config.ts` and spread it into `PRODUCTION_CARD_CONFIGS`.
 2. If the card has a known canonical Plaid `officialName`, add it to `OFFICIAL_NAME_TO_CARD_ID_MAP`.
 
-### 4. Add Tests & Verify
+### 4. Add Matching Tests & Verify
 
-1. Add tests in `lib/benefits/config.test.ts` verifying:
-   - `matchCardConfig(name, officialName)` resolves to the new `card.id` and `shortName`.
-   - All expected `BenefitRule` entries exist with expected `limit`, `period`, `type`, and `creditType`.
-   - `transactionMatchesCriteria` matches qualifying transactions and rejects non-qualifying / payment transactions.
+1. Add a `matchCardConfig(name, officialName)` case in `lib/benefits/config.test.ts` verifying the new card's Plaid `name` / `officialName` resolves to `card.id` (no need to assert individual benefit contents in `config.test.ts`).
 2. Run validation:
    ```bash
    npm test -- --run lib/benefits/config.test.ts
