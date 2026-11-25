@@ -37,11 +37,6 @@ function createMockPlaidApi(
     syncPlaidTransactions: vi.fn().mockResolvedValue({ added: [], modified: [], removed: [], nextCursor: null }),
     exchangePlaidPublicToken: vi.fn().mockResolvedValue({ access_token: "tok_access", item_id: "itm_123" }),
     createPlaidLinkToken: vi.fn().mockResolvedValue({ link_token: "link_sandbox_token", expiration: "2026-10-04T12:00:00Z" }),
-    verifyPlaidCredentials: vi.fn().mockResolvedValue(true),
-    getPlaidConfig: vi.fn().mockReturnValue({ clientId: "test_client_id_long", secret: "test_secret", env: "sandbox" }),
-    isServerPlaidConfigured: vi.fn().mockReturnValue(true),
-    setPlaidRuntimeCredentials: vi.fn(),
-    persistPlaidEnv: vi.fn(),
     ...overrides,
   };
 }
@@ -58,7 +53,6 @@ describe("PlaidService - getSyncStatus", () => {
           institution_name: "Chase",
           sync_cursor: null,
           status: "good",
-          client_id: "client_1",
           user_id: "user_1",
           created_at: "2026-01-01T00:00:00.000Z",
           updated_at: "2026-01-02T10:00:00.000Z",
@@ -104,7 +98,6 @@ describe("PlaidService - getSyncStatus", () => {
           institution_name: "Chase",
           sync_cursor: null,
           status: "bad",
-          client_id: "client_1",
           user_id: "user_1",
           created_at: "2026-01-01T00:00:00.000Z",
           updated_at: "2026-01-02T10:00:00.000Z",
@@ -121,23 +114,9 @@ describe("PlaidService - getSyncStatus", () => {
 });
 
 describe("PlaidService - syncUserData", () => {
-  it("handles case with no connected links matching client id", async () => {
+  it("handles case with no connected links", async () => {
     const mockRepo = createMockPlaidRepository({
-      getPlaidLinks: vi.fn().mockResolvedValue([
-        {
-          id: "link_1",
-          item_id: "itm_1",
-          access_token: "tok_1",
-          institution_id: "ins_1",
-          institution_name: "Chase",
-          sync_cursor: null,
-          status: "good",
-          client_id: "other_client",
-          user_id: "user_1",
-          created_at: "2026-01-01T00:00:00.000Z",
-          updated_at: "2026-01-02T10:00:00.000Z",
-        },
-      ]),
+      getPlaidLinks: vi.fn().mockResolvedValue([]),
     });
 
     const mockBenefits = {
@@ -149,11 +128,7 @@ describe("PlaidService - syncUserData", () => {
     } as unknown as BenefitsService;
 
     const service = new PlaidService(mockRepo, mockBenefits);
-    const result = await service.syncUserData("user_1", {
-      clientId: "my_client",
-      secret: "sec",
-      env: "sandbox",
-    });
+    const result = await service.syncUserData("user_1");
 
     expect(result.success).toBe(true);
     expect(result.message).toMatch(/no connected accounts/i);
@@ -161,7 +136,7 @@ describe("PlaidService - syncUserData", () => {
     expect(mockBenefits.checkAndReloadUserBenefits).toHaveBeenCalled();
   });
 
-  it("syncs accounts and transactions for matching links", async () => {
+  it("syncs accounts and transactions for connected links", async () => {
     let savedAccounts: any[] = [];
     let upsertedTransactions: any[] = [];
     let updatedCursor: string | null = null;
@@ -176,7 +151,6 @@ describe("PlaidService - syncUserData", () => {
           institution_name: "Chase",
           sync_cursor: "prev_cursor",
           status: "good",
-          client_id: "my_client",
           user_id: "user_1",
           created_at: "2026-01-01T00:00:00.000Z",
           updated_at: "2026-01-02T10:00:00.000Z",
@@ -240,11 +214,7 @@ describe("PlaidService - syncUserData", () => {
     } as unknown as BenefitsService;
 
     const service = new PlaidService(mockRepo, mockBenefits, mockApi);
-    const result = await service.syncUserData("user_1", {
-      clientId: "my_client",
-      secret: "sec",
-      env: "sandbox",
-    });
+    const result = await service.syncUserData("user_1");
 
     expect(result.success).toBe(true);
     expect(result.synced.added).toBe(1);
@@ -269,7 +239,6 @@ describe("PlaidService - syncUserData", () => {
           institution_name: "Chase",
           sync_cursor: "prev_cursor",
           status: "good",
-          client_id: "my_client",
           user_id: "user_1",
           created_at: "2026-01-01T00:00:00.000Z",
           updated_at: "2026-01-02T10:00:00.000Z",
@@ -336,11 +305,7 @@ describe("PlaidService - syncUserData", () => {
     } as unknown as BenefitsService;
 
     const service = new PlaidService(mockRepo, mockBenefits, mockApi);
-    const result = await service.syncUserData("user_1", {
-      clientId: "my_client",
-      secret: "sec",
-      env: "sandbox",
-    });
+    const result = await service.syncUserData("user_1");
 
     expect(result.success).toBe(true);
     expect(savedAccounts.length).toBe(1);
@@ -365,7 +330,6 @@ describe("PlaidService - syncUserData", () => {
           institution_name: "Chase",
           sync_cursor: null,
           status: "good",
-          client_id: "my_client",
           user_id: "user_1",
           created_at: "2026-01-01T00:00:00.000Z",
           updated_at: "2026-01-02T10:00:00.000Z",
@@ -434,11 +398,7 @@ describe("PlaidService - syncUserData", () => {
     } as unknown as BenefitsService;
 
     const service = new PlaidService(mockRepo, mockBenefits, mockApi);
-    const result = await service.syncUserData("user_1", {
-      clientId: "my_client",
-      secret: "sec",
-      env: "sandbox",
-    });
+    const result = await service.syncUserData("user_1");
 
     expect(result.success).toBe(true);
     expect(savedAccounts.length).toBe(1);
@@ -470,7 +430,6 @@ describe("PlaidService - syncUserData", () => {
           institution_name: "Chase",
           sync_cursor: null,
           status: "good",
-          client_id: "my_client",
           user_id: "user_1",
           created_at: "2026-01-01T00:00:00.000Z",
           updated_at: "2026-01-02T10:00:00.000Z",
@@ -554,11 +513,7 @@ describe("PlaidService - syncUserData", () => {
     } as unknown as BenefitsService;
 
     const service = new PlaidService(mockRepo, mockBenefits, mockApi);
-    const result = await service.syncUserData("user_1", {
-      clientId: "my_client",
-      secret: "sec",
-      env: "sandbox",
-    });
+    const result = await service.syncUserData("user_1");
 
     expect(result.success).toBe(true);
     expect(upsertedBills.length).toBe(1);
@@ -580,7 +535,6 @@ describe("PlaidService - syncUserData", () => {
           institution_name: "Local Credit Union",
           sync_cursor: null,
           status: "good",
-          client_id: "my_client",
           user_id: "user_1",
           created_at: "2026-01-01T00:00:00.000Z",
           updated_at: "2026-01-02T10:00:00.000Z",
@@ -631,11 +585,7 @@ describe("PlaidService - syncUserData", () => {
     } as unknown as BenefitsService;
 
     const service = new PlaidService(mockRepo, mockBenefits, mockApi);
-    const result = await service.syncUserData("user_1", {
-      clientId: "my_client",
-      secret: "sec",
-      env: "sandbox",
-    });
+    const result = await service.syncUserData("user_1");
 
     expect(result.success).toBe(true);
     expect(savedAccounts.length).toBe(1);
@@ -661,7 +611,6 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
           institution_name: "Chase",
           sync_cursor: null,
           status: "good",
-          client_id: "client_1",
           user_id: "user_1",
           created_at: "2026-01-01T00:00:00.000Z",
           updated_at: "2026-01-01T00:00:00.000Z",
@@ -710,7 +659,6 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
     const result = await service.exchangeAndLinkAccount("user_1", {
       publicToken: "public-sandbox-token",
       institution: { institution_id: "ins_chase", name: "Chase" },
-      credentials: { clientId: "client_1", secret: "sec_1", env: "sandbox" },
     });
 
     expect(result.success).toBe(true);
@@ -755,7 +703,6 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
           institution_name: "Chase",
           sync_cursor: null,
           status: "good",
-          client_id: "client_1",
           user_id: "user_1",
           created_at: "2026-01-01T00:00:00.000Z",
           updated_at: "2026-01-01T00:00:00.000Z",
@@ -828,7 +775,6 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
     const result = await service.exchangeAndLinkAccount("user_1", {
       publicToken: "public-sandbox-token-2",
       institution: { institution_id: "ins_chase", name: "Chase" },
-      credentials: { clientId: "client_1", secret: "sec_1", env: "sandbox" },
     });
 
     expect(result.success).toBe(true);
@@ -851,118 +797,41 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
   });
 });
 
-describe("PlaidService - getPlaidConfigSummary", () => {
-  it("returns server config summary and masked client id", () => {
-    const mockApi = createMockPlaidApi({
-      isServerPlaidConfigured: vi.fn().mockReturnValue(true),
-      getPlaidConfig: vi.fn().mockReturnValue({
-        clientId: "123456789abcdef",
-        secret: "secret_123",
-        env: "development",
-      }),
-    });
-
-    const service = new PlaidService(createMockPlaidRepository(), undefined, mockApi);
-    const summary = service.getPlaidConfigSummary();
-
-    expect(summary.serverConfigured).toBe(true);
-    expect(summary.clientId).toBe("123456789abcdef");
-    expect(summary.maskedClientId).toBe("1234...cdef");
-    expect(summary.environment).toBe("development");
-    expect(summary.hasSecret).toBe(true);
-  });
-});
-
-describe("PlaidService - configureCredentials", () => {
-  it("throws error if clientId or secret is missing", async () => {
-    const service = new PlaidService();
-    await expect(service.configureCredentials({ clientId: "", secret: "sec" })).rejects.toThrow(
-      /Client ID is required/
-    );
-    await expect(service.configureCredentials({ clientId: "id", secret: "" })).rejects.toThrow(
-      /Secret is required/
-    );
+describe("resolveIngestedTransactionName", () => {
+  it("preserves primary name when it already contains DoorDash", () => {
+    expect(resolveIngestedTransactionName({ name: "DoorDash*Walgreens" })).toBe("DoorDash*Walgreens");
+    expect(resolveIngestedTransactionName({ name: "DOORDASH MCDONALDS" })).toBe("DOORDASH MCDONALDS");
   });
 
-  it("throws error if environment is invalid", async () => {
-    const service = new PlaidService();
-    await expect(
-      service.configureCredentials({
-        clientId: "id",
-        secret: "sec",
-        environment: "invalid_env",
-      })
-    ).rejects.toThrow(/Invalid environment/);
+  it("restores DoorDash context from original_description when name lacks it", () => {
+    const tx = {
+      name: "Walgreens",
+      merchant_name: "Walgreens",
+      original_description: "DOORDASH*WALGREENS 1234",
+    };
+    expect(resolveIngestedTransactionName(tx)).toBe("DOORDASH*WALGREENS 1234");
   });
 
-  it("verifies credentials and persists when requested", async () => {
-    let verified = false;
-    let savedRuntime = false;
-    let savedEnv = false;
-
-    const mockApi = createMockPlaidApi({
-      verifyPlaidCredentials: vi.fn().mockImplementation(async () => {
-        verified = true;
-        return true;
-      }),
-      setPlaidRuntimeCredentials: vi.fn().mockImplementation(() => {
-        savedRuntime = true;
-      }),
-      persistPlaidEnv: vi.fn().mockImplementation(() => {
-        savedEnv = true;
-      }),
-    });
-
-    const service = new PlaidService(createMockPlaidRepository(), undefined, mockApi);
-    const result = await service.configureCredentials({
-      clientId: "client_val",
-      secret: "sec_val",
-      environment: "sandbox",
-      persistToLocalEnv: true,
-    });
-
-    expect(result.success).toBe(true);
-    expect(verified).toBe(true);
-    expect(savedRuntime).toBe(true);
-    expect(savedEnv).toBe(true);
+  it("restores DoorDash context from counterparties when name and original_description lack it", () => {
+    const tx = {
+      name: "Walgreens",
+      merchant_name: "Walgreens",
+      original_description: "WALGREENS 1234",
+      counterparties: [
+        { name: "DoorDash", type: "marketplace" },
+        { name: "Walgreens", type: "merchant" },
+      ],
+    };
+    expect(resolveIngestedTransactionName(tx)).toBe("DoorDash*Walgreens");
   });
 
-  describe("resolveIngestedTransactionName", () => {
-    it("preserves primary name when it already contains DoorDash", () => {
-      expect(resolveIngestedTransactionName({ name: "DoorDash*Walgreens" })).toBe("DoorDash*Walgreens");
-      expect(resolveIngestedTransactionName({ name: "DOORDASH MCDONALDS" })).toBe("DOORDASH MCDONALDS");
-    });
-
-    it("restores DoorDash context from original_description when name lacks it", () => {
-      const tx = {
-        name: "Walgreens",
-        merchant_name: "Walgreens",
-        original_description: "DOORDASH*WALGREENS 1234",
-      };
-      expect(resolveIngestedTransactionName(tx)).toBe("DOORDASH*WALGREENS 1234");
-    });
-
-    it("restores DoorDash context from counterparties when name and original_description lack it", () => {
-      const tx = {
-        name: "Walgreens",
-        merchant_name: "Walgreens",
-        original_description: "WALGREENS 1234",
-        counterparties: [
-          { name: "DoorDash", type: "marketplace" },
-          { name: "Walgreens", type: "merchant" },
-        ],
-      };
-      expect(resolveIngestedTransactionName(tx)).toBe("DoorDash*Walgreens");
-    });
-
-    it("leaves standard merchant transactions unchanged when no DoorDash context exists", () => {
-      const tx = {
-        name: "Walgreens Store #1024",
-        merchant_name: "Walgreens",
-        original_description: "WALGREENS #1024 SAN FRANCISCO",
-        counterparties: [{ name: "Walgreens", type: "merchant" }],
-      };
-      expect(resolveIngestedTransactionName(tx)).toBe("Walgreens Store #1024");
-    });
+  it("leaves standard merchant transactions unchanged when no DoorDash context exists", () => {
+    const tx = {
+      name: "Walgreens Store #1024",
+      merchant_name: "Walgreens",
+      original_description: "WALGREENS #1024 SAN FRANCISCO",
+      counterparties: [{ name: "Walgreens", type: "merchant" }],
+    };
+    expect(resolveIngestedTransactionName(tx)).toBe("Walgreens Store #1024");
   });
 });

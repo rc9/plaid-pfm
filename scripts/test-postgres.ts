@@ -65,14 +65,12 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       institution_name: "Test Bank PG",
       sync_cursor: "cursor_initial",
       status: "good",
-      client_id: "client_byok_test",
       user_id: testUser.id,
     });
 
     assert.equal(saved.id, "item_test_pg_1");
     assert.equal(saved.item_id, "plaid_id_pg_1");
     assert.equal(saved.institution_name, "Test Bank PG");
-    assert.equal(saved.client_id, "client_byok_test");
     assert.equal(saved.user_id, testUser.id);
 
     // 2. Retrieve PlaidLink by id and item_id
@@ -923,7 +921,6 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       sync_cursor: null,
       status: "good",
       user_id: testUser.id,
-      client_id: "test_client",
     });
 
     // 1. Setup a test credit card account for testUser

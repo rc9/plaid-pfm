@@ -101,7 +101,6 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         institutionName: link.institution_name || null,
         syncCursor: link.sync_cursor || null,
         status: link.status || "good",
-        clientId: link.client_id || null,
         userId: link.user_id,
       },
       update: {
@@ -110,7 +109,6 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         institutionName: link.institution_name || null,
         syncCursor: link.sync_cursor || null,
         status: link.status || "good",
-        clientId: link.client_id || null,
         userId: link.user_id,
       },
     });
@@ -1281,7 +1279,6 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       institution_name: raw.institutionName ?? null,
       sync_cursor: raw.syncCursor ?? null,
       status: raw.status,
-      client_id: raw.clientId ?? null,
       user_id: raw.userId ?? null,
       created_at: raw.createdAt instanceof Date ? raw.createdAt.toISOString() : String(raw.createdAt),
       updated_at: raw.updatedAt instanceof Date ? raw.updatedAt.toISOString() : String(raw.updatedAt),
