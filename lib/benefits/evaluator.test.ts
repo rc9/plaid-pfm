@@ -191,3 +191,80 @@ describe("Benefits Evaluator - transactionMatchesCriteria DoorDash Context", () 
     ).toBe(true);
   });
 });
+
+describe("Benefits Evaluator - transactionMatchesCriteria High-Level Categories", () => {
+  const foodCriteria: BenefitCriteria = {
+    highLevelCategories: ["FOOD_AND_DRINK"],
+  };
+
+  it("matches Plaid PFC high-level category FOOD_AND_DRINK even when highLevelCategory is normalized to Food & Dining", () => {
+    expect(
+      transactionMatchesCriteria(
+        {
+          name: "DINING CREDIT $300/YEAR",
+          merchantName: null,
+          category: "FOOD_AND_DRINK",
+          categoryDetailed: "FOOD_AND_DRINK_RESTAURANT",
+          highLevelCategory: "Food & Dining",
+        },
+        foodCriteria
+      )
+    ).toBe(true);
+  });
+
+  it("matches when only categoryDetailed has FOOD_AND_DRINK prefix", () => {
+    expect(
+      transactionMatchesCriteria(
+        {
+          name: "Local Bistro",
+          merchantName: null,
+          category: null,
+          categoryDetailed: "FOOD_AND_DRINK_RESTAURANT",
+        },
+        foodCriteria
+      )
+    ).toBe(true);
+  });
+
+  it("matches via category keywords without relying on display name", () => {
+    expect(
+      transactionMatchesCriteria(
+        {
+          name: "Local Bistro",
+          merchantName: null,
+          category: "Restaurant",
+        },
+        foodCriteria
+      )
+    ).toBe(true);
+  });
+
+  it("does not match when only highLevelCategory display name is provided without prefix/keyword category", () => {
+    expect(
+      transactionMatchesCriteria(
+        {
+          name: "Local Bistro",
+          merchantName: null,
+          category: null,
+          highLevelCategory: "Food & Dining",
+        },
+        foodCriteria
+      )
+    ).toBe(false);
+  });
+
+  it("does not match unrelated categories", () => {
+    expect(
+      transactionMatchesCriteria(
+        {
+          name: "Delta Air Lines",
+          merchantName: "Delta",
+          category: "TRAVEL",
+          categoryDetailed: "TRAVEL_FLIGHTS",
+          highLevelCategory: "Travel",
+        },
+        foodCriteria
+      )
+    ).toBe(false);
+  });
+});

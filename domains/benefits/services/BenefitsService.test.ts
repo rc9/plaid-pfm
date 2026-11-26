@@ -1014,4 +1014,77 @@ describe("BenefitsService - Service Layer Orchestration", () => {
       })
     );
   });
+
+  it("matches CSR dining credit on FOOD_AND_DRINK and evaluates it as a rebate", async () => {
+    let savedDiningState: UpsertAccountBenefitStateInput | null = null;
+    const novNow = new Date("2026-11-26T12:00:00.000Z");
+
+    const mockCsrAccount: Account = {
+      id: "D7jnV8nJnMHDzkDJaVbEIRqV7wJXJzCqKNpNY",
+      plaid_account_id: "D7jnV8nJnMHDzkDJaVbEIRqV7wJXJzCqKNpNY",
+      user_id: "user_csr",
+      item_id: "link_csr",
+      name: "Chase Sapphire Reserve",
+      official_name: "Chase Sapphire Reserve",
+      mask: "9999",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 500,
+      available_balance: 9500,
+      limit_amount: 10000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    };
+
+    const diningCreditTx: Transaction = {
+      id: "RkV6L86Y6BuARPA7Og5QuMwQgbb9vqCeYeo9o",
+      account_id: "D7jnV8nJnMHDzkDJaVbEIRqV7wJXJzCqKNpNY",
+      amount: -150,
+      date: "2026-11-23",
+      authorized_date: "2026-11-22",
+      name: "DINING CREDIT $300/YEAR",
+      merchant_name: null,
+      category: "FOOD_AND_DRINK",
+      category_detailed: "FOOD_AND_DRINK_RESTAURANT",
+      pending: false,
+      payment_channel: "other",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-11-25T00:40:11.544Z",
+      updated_at: "2026-11-25T00:40:11.544Z",
+    };
+
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockCsrAccount]),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([diningCreditTx]),
+      upsertAccountBenefitState: vi.fn().mockImplementation(async (input) => {
+        if (input.benefit_id === "csr_dining_credit") {
+          savedDiningState = input;
+        }
+        return {
+          id: `state_${input.benefit_id}`,
+          ...input,
+          updated_at: new Date().toISOString(),
+        } as any;
+      }),
+    });
+
+    const service = new BenefitsService(mockRepo);
+    await service.evaluateAccountBenefits(
+      {
+        id: mockCsrAccount.id,
+        name: mockCsrAccount.name,
+        officialName: mockCsrAccount.official_name,
+        createdAt: mockCsrAccount.created_at,
+      },
+      novNow
+    );
+
+    expect(savedDiningState).toBeDefined();
+    expect((savedDiningState as unknown as UpsertAccountBenefitStateInput).spent_amount).toBe(150);
+    expect((savedDiningState as unknown as UpsertAccountBenefitStateInput).status).toBe("completed");
+    expect((savedDiningState as unknown as UpsertAccountBenefitStateInput).last_transaction_date_applied).toBe("2026-11-23");
+  });
 });
