@@ -266,7 +266,21 @@ export function transactionMatchesCriteria(
   // Match high-level category
   if (hasCategories) {
     const cat = tx.highLevelCategory || getCategoryMeta(tx.category || tx.categoryDetailed).highLevelCategory;
-    const matched = criteria.highLevelCategories!.some((c) => c.toUpperCase() === cat.toUpperCase());
+    const rawCat = (tx.category || '').toUpperCase();
+    const rawDetailed = (tx.categoryDetailed || '').toUpperCase();
+    const matched = criteria.highLevelCategories!.some((c) => {
+      const upperC = c.toUpperCase();
+      if (
+        upperC === cat.toUpperCase() ||
+        upperC === rawCat ||
+        rawDetailed === upperC ||
+        rawDetailed.startsWith(`${upperC}_`)
+      ) {
+        return true;
+      }
+      const criteriaMeta = getCategoryMeta(c);
+      return criteriaMeta.id !== 'general' && criteriaMeta.highLevelCategory.toUpperCase() === cat.toUpperCase();
+    });
     if (matched) return true;
   }
 

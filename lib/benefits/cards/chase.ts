@@ -59,6 +59,7 @@ export const CHASE_CARD_CONFIGS: CardConfig[] = [
         period: 'semiannually',
         limit: 150,
         type: 'credit',
+        creditType: 'rebate',
         rewardDescription: '$150 Dining Credit ($300/yr)',
         criteria: {
           highLevelCategories: ['FOOD_AND_DRINK'],
