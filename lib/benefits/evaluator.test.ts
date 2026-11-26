@@ -226,18 +226,31 @@ describe("Benefits Evaluator - transactionMatchesCriteria High-Level Categories"
     ).toBe(true);
   });
 
-  it("matches when transaction highLevelCategory is Food & Dining without raw Plaid category", () => {
+  it("matches via category keywords without relying on display name", () => {
     expect(
       transactionMatchesCriteria(
         {
           name: "Local Bistro",
           merchantName: null,
-          category: "Food & Dining",
-          highLevelCategory: "Food & Dining",
+          category: "Restaurant",
         },
         foodCriteria
       )
     ).toBe(true);
+  });
+
+  it("does not match when only highLevelCategory display name is provided without prefix/keyword category", () => {
+    expect(
+      transactionMatchesCriteria(
+        {
+          name: "Local Bistro",
+          merchantName: null,
+          category: null,
+          highLevelCategory: "Food & Dining",
+        },
+        foodCriteria
+      )
+    ).toBe(false);
   });
 
   it("does not match unrelated categories", () => {

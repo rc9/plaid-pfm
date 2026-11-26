@@ -1,5 +1,5 @@
 import { BenefitRule, BenefitCriteria } from './types';
-import { getCategoryMeta } from '@/lib/categories';
+import { categoryMatchesTarget, getCategoryMeta } from '@/lib/categories';
 import {
   BenefitsService,
   benefitsService,
@@ -263,24 +263,13 @@ export function transactionMatchesCriteria(
     if (matched) return true;
   }
 
-  // Match high-level category
+  // Match high-level category using Plaid PFC prefixes and category keywords only
   if (hasCategories) {
-    const cat = tx.highLevelCategory || getCategoryMeta(tx.category || tx.categoryDetailed).highLevelCategory;
-    const rawCat = (tx.category || '').toUpperCase();
-    const rawDetailed = (tx.categoryDetailed || '').toUpperCase();
-    const matched = criteria.highLevelCategories!.some((c) => {
-      const upperC = c.toUpperCase();
-      if (
-        upperC === cat.toUpperCase() ||
-        upperC === rawCat ||
-        rawDetailed === upperC ||
-        rawDetailed.startsWith(`${upperC}_`)
-      ) {
-        return true;
-      }
-      const criteriaMeta = getCategoryMeta(c);
-      return criteriaMeta.id !== 'general' && criteriaMeta.highLevelCategory.toUpperCase() === cat.toUpperCase();
-    });
+    const matched = criteria.highLevelCategories!.some(
+      (c) =>
+        categoryMatchesTarget(tx.category, c) ||
+        categoryMatchesTarget(tx.categoryDetailed, c)
+    );
     if (matched) return true;
   }
 
