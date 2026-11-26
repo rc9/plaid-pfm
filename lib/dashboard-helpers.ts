@@ -242,7 +242,7 @@ const CATEGORY_METADATA: Record<
   all: {
     title: "All Accounts Combined",
     subtitle: "Total Portfolio Snapshot",
-    description: "Total gross assets across all institutions",
+    description: "Net balance across all institutions (assets minus debt)",
     viewingLabel: "Viewing All Transactions",
   },
   depository: {
@@ -303,8 +303,8 @@ export function computeAccountCategorySummaries(
     }
   }
 
-  // Overall "All Accounts Combined" card displays total gross assets (depository + investment).
-  totals.all = totals.depository + totals.investment;
+  // Overall "All Accounts Combined" card displays net portfolio balance (assets minus debt).
+  totals.all = totals.depository + totals.investment - totals.credit - totals.loan;
 
   return {
     all: { id: "all", ...CATEGORY_METADATA.all, count: counts.all, total: totals.all },

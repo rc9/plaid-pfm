@@ -323,7 +323,7 @@ describe("Dashboard Helpers - computeAccountCategorySummaries", () => {
       id: "all",
       title: "All Accounts Combined",
       count: 7,
-      total: 30000,
+      total: 10500,
     });
 
     expect(summaries.depository).toMatchObject({

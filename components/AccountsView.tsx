@@ -19,6 +19,8 @@ import {
   CreditCard,
   TrendingUp,
   Home,
+  Car,
+  GraduationCap,
   Layers,
   Search,
   BarChart3,
@@ -63,7 +65,7 @@ export function AccountsView({
   accounts,
   stats: _stats,
   loadingAccounts,
-  loadingStats,
+  loadingStats: _loadingStats,
   selectedAccountId,
   onSelectAccount,
   selectedAccountType,
@@ -106,9 +108,9 @@ export function AccountsView({
   const totalCreditDebt = categorySummaries.credit.total;
   const totalLoanDebt = categorySummaries.loan.total;
 
-  const totalAssets = categorySummaries.all.total;
+  const totalAssets = liquidCash + totalInvestments;
   const totalLiabilities = totalCreditDebt + totalLoanDebt;
-  const netWorth = totalAssets - totalLiabilities;
+  const netWorth = categorySummaries.all.total;
 
   // Filter accounts by search query and tab
   const filteredAccounts = useMemo(() => {
@@ -164,6 +166,26 @@ export function AccountsView({
       return "from-amber-500/20 via-orange-500/10 to-transparent border-amber-500/30";
     }
     return "from-cyan-500/20 via-teal-500/10 to-transparent border-cyan-500/30";
+  };
+
+  const getAccountIcon = (a: Account) => {
+    const type = (a.type || "").toLowerCase();
+    const subtype = (a.subtype || "").toLowerCase();
+
+    if (type === "depository") return <Wallet className="w-4 h-4 text-emerald-400" />;
+    if (type === "investment") return <TrendingUp className="w-4 h-4 text-blue-400" />;
+    if (type === "credit") return <CreditCard className="w-4 h-4 text-rose-400" />;
+    if (type === "loan") {
+      const accName = getAccountDisplayName(a).toLowerCase();
+      if (subtype.includes("auto") || accName.includes("auto")) {
+        return <Car className="w-4 h-4 text-amber-400" />;
+      }
+      if (subtype.includes("student") || accName.includes("student")) {
+        return <GraduationCap className="w-4 h-4 text-amber-400" />;
+      }
+      return <Home className="w-4 h-4 text-amber-400" />;
+    }
+    return <Wallet className="w-4 h-4 text-slate-400" />;
   };
 
   const getSubtypeLabel = (a: Account) => {
@@ -225,7 +247,7 @@ export function AccountsView({
             <DollarSign className="w-3.5 h-3.5 text-cyan-400" />
           </div>
           <div className="text-xl sm:text-2xl font-black tracking-tight text-cyan-300">
-            {loadingStats ? "..." : formatCurrency(netWorth)}
+            {loadingAccounts ? "..." : formatCurrency(netWorth)}
           </div>
           <div className="text-[11px] text-cyan-400/70 mt-1">Assets minus debt</div>
         </div>
@@ -408,10 +430,7 @@ export function AccountsView({
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
-                      {account.type === "depository" && <Wallet className="w-4 h-4 text-emerald-400" />}
-                      {account.type === "investment" && <TrendingUp className="w-4 h-4 text-blue-400" />}
-                      {account.type === "credit" && <CreditCard className="w-4 h-4 text-rose-400" />}
-                      {account.type === "loan" && <Home className="w-4 h-4 text-amber-400" />}
+                      {getAccountIcon(account)}
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
