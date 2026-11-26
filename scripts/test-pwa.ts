@@ -299,16 +299,6 @@ describe("pwaStorage - when NOT downloaded on phone", () => {
     assert.deepEqual(res.transactions, []);
   });
 
-  it("does NOT save or return plaid config to indexeddb", async () => {
-    await pwaStorage.savePlaidConfig({
-      clientId: "phone_client_id",
-      secret: "phone_secret",
-      environment: "sandbox",
-    });
-    const config = await pwaStorage.getPlaidConfig();
-    assert.equal(config, null);
-  });
-
   it("does NOT save or return API responses when not downloaded on phone", async () => {
     await pwaStorage.saveApiResponse("test_key", { foo: "bar" });
     const apiRes = await pwaStorage.getApiResponse("test_key");
@@ -509,42 +499,6 @@ describe("pwaStorage - when downloaded on phone", () => {
     const incomeTxs = await pwaStorage.getTransactions({ type: "income" });
     assert.equal(incomeTxs.total, 1);
     assert.equal(incomeTxs.transactions[0].name, "Payroll Direct Deposit");
-  });
-
-  it("saves, updates, and retrieves plaid config", async () => {
-    await pwaStorage.savePlaidConfig({
-      clientId: "test_pwa_client_id",
-      secret: "test_pwa_secret",
-      environment: "sandbox",
-    });
-    const config = await pwaStorage.getPlaidConfig();
-    assert.ok(config);
-    assert.equal(config?.clientId, "test_pwa_client_id");
-    assert.equal(config?.secret, "test_pwa_secret");
-    assert.equal(config?.environment, "sandbox");
-    assert.ok(config?.updatedAt);
-
-    // Update config
-    await pwaStorage.savePlaidConfig({
-      clientId: "updated_client_id",
-      secret: "updated_secret",
-      environment: "development",
-    });
-    const updated = await pwaStorage.getPlaidConfig();
-    assert.ok(updated);
-    assert.equal(updated?.clientId, "updated_client_id");
-    assert.equal(updated?.secret, "updated_secret");
-    assert.equal(updated?.environment, "development");
-  });
-
-  it("saves and retrieves server plaid configuration status", async () => {
-    await pwaStorage.saveServerPlaidStatus(true);
-    const status = await pwaStorage.getServerPlaidStatus();
-    assert.equal(status, true);
-
-    await pwaStorage.saveServerPlaidStatus(false);
-    const statusFalse = await pwaStorage.getServerPlaidStatus();
-    assert.equal(statusFalse, false);
   });
 
   it("saves, retrieves, and invalidates generic API responses", async () => {
@@ -801,11 +755,9 @@ describe("pwaStorage - when downloaded on phone", () => {
     assert.equal(respAfter, null);
   });
 
-  it("data sync invalidates all API response cache while preserving user auth and BYOK", async () => {
-    // 1. Setup cached state: auth, BYOK, accounts, stats, bills, benefits
+  it("data sync invalidates all API response cache while preserving user auth", async () => {
+    // 1. Setup cached state: auth, accounts, stats, bills, benefits
     await pwaStorage.saveAuthUser({ id: "usr_mock", email: "user@example.com", name: "User", image: null });
-    await pwaStorage.savePlaidConfig({ clientId: "byok_id", secret: "byok_sec", environment: "sandbox" });
-    await pwaStorage.saveServerPlaidStatus(true);
 
     await pwaStorage.saveAccounts([mockAccount1]);
     await pwaStorage.saveStats("stats_all_all", {
@@ -859,8 +811,6 @@ describe("pwaStorage - when downloaded on phone", () => {
 
     // Verify all are present before sync
     assert.ok(await pwaStorage.getAuthUser());
-    assert.ok(await pwaStorage.getPlaidConfig());
-    assert.equal(await pwaStorage.getServerPlaidStatus(), true);
     assert.ok((await pwaStorage.getAccounts()).length > 0);
     assert.ok(await pwaStorage.getStats("stats_all_all"));
     assert.ok(await pwaStorage.getBills("2026-10"));
@@ -876,17 +826,10 @@ describe("pwaStorage - when downloaded on phone", () => {
     assert.equal(await pwaStorage.getBenefits(), null);
     assert.equal((await pwaStorage.getTransactions()).total, 0);
 
-    // 4. Verify auth user and BYOK config remain intact
+    // 4. Verify auth user remains intact
     const authUser = await pwaStorage.getAuthUser();
     assert.ok(authUser);
     assert.equal(authUser?.id, "usr_mock");
-
-    const plaidConfig = await pwaStorage.getPlaidConfig();
-    assert.ok(plaidConfig);
-    assert.equal(plaidConfig?.clientId, "byok_id");
-
-    const serverPlaidStatus = await pwaStorage.getServerPlaidStatus();
-    assert.equal(serverPlaidStatus, true);
   });
 
   it("clears all local data", async () => {

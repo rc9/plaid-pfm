@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { fetchWithPlaidAuth } from "@/lib/client-plaid";
 import { formatRefreshDate } from "@/lib/format";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
@@ -132,7 +131,7 @@ export function usePlaidSync({ onRefresh, onSuccess, onError }: UsePlaidSyncOpti
       setSyncError(null);
       setStatusMsg(null);
 
-      const res = await fetchWithPlaidAuth("/api/plaid/sync", { method: "POST" });
+      const res = await fetch("/api/plaid/sync", { method: "POST" });
       const data: SyncApiResponse = await res.json();
 
       if (res.ok) {

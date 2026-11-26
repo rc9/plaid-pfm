@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { PlaidLinkButton } from "./PlaidLinkButton";
-import { PlaidSetupDialog } from "./PlaidSetupDialog";
 import { AuthDialog } from "./AuthDialog";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -11,16 +10,8 @@ import {
   AlertCircle,
   Sparkles,
   CreditCard,
-  KeyRound,
-  Settings,
   Fingerprint,
 } from "lucide-react";
-import {
-  isPlaidConfiguredLocally,
-  checkServerPlaidConfig,
-  getClientPlaidConfig,
-  PLAID_CONFIG_EVENT,
-} from "@/lib/client-plaid";
 import { usePlaidSync, useSeedDemo } from "@/hooks";
 
 interface HeaderProps {
@@ -30,9 +21,7 @@ interface HeaderProps {
 
 export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
   const { user } = useAuth();
-  const [isPlaidDialogOpen, setIsPlaidDialogOpen] = useState(false);
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
-  const [isConfigured, setIsConfigured] = useState<boolean>(false);
 
   const {
     syncing,
@@ -45,28 +34,6 @@ export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
   } = usePlaidSync({ onRefresh });
 
   const { seeding, seedDemoData: handleSeed } = useSeedDemo({ onRefresh });
-
-  useEffect(() => {
-    if (!user) {
-      setIsConfigured(false);
-      return;
-    }
-
-    setIsConfigured(isPlaidConfiguredLocally());
-
-    async function updateStatus() {
-      const local = await getClientPlaidConfig();
-      const hasLocal = Boolean(local?.clientId && local?.secret);
-      const serverConfigured = await checkServerPlaidConfig();
-      setIsConfigured(serverConfigured || hasLocal);
-    }
-
-    updateStatus();
-
-    const handleChange = () => updateStatus();
-    window.addEventListener(PLAID_CONFIG_EVENT, handleChange);
-    return () => window.removeEventListener(PLAID_CONFIG_EVENT, handleChange);
-  }, [user]);
 
   return (
     <>
@@ -146,36 +113,10 @@ export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
           </button>
         )}
 
-        {/* On desktop: Plaid connection, data sync, settings, and user button */}
+        {/* On desktop: Plaid connection, data sync, and user button */}
         <div className="hidden sm:flex flex-wrap items-center gap-2.5">
           {user && (
             <>
-              <button
-                onClick={() => setIsPlaidDialogOpen(true)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card ${
-                  isConfigured
-                    ? "text-white/80 hover:text-white"
-                    : "text-amber-300 bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20"
-                } text-xs font-medium active:scale-95 transition-all`}
-                title={
-                  isConfigured
-                    ? "Plaid credentials configured - Click to manage settings"
-                    : "Configure Plaid API credentials via dialog"
-                }
-              >
-                {isConfigured ? (
-                  <>
-                    <Settings className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>Plaid Settings</span>
-                  </>
-                ) : (
-                  <>
-                    <KeyRound className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Plaid Setup</span>
-                  </>
-                )}
-              </button>
-
               <button
                 onClick={handleSeed}
                 disabled={seeding}
@@ -225,12 +166,6 @@ export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
           </button>
         </div>
       </header>
-
-      <PlaidSetupDialog
-        isOpen={isPlaidDialogOpen}
-        onClose={() => setIsPlaidDialogOpen(false)}
-        onConfigured={onRefresh}
-      />
 
       <AuthDialog
         isOpen={isAuthDialogOpen}

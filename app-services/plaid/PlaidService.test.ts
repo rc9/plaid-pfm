@@ -13,28 +13,40 @@ describe("PlaidClientService", () => {
     vi.unstubAllGlobals();
   });
 
-  it("getConfig returns configuration on success", async () => {
+  it("createLinkToken returns link_token on success", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
         ok: true,
-        json: async () => ({ serverConfigured: true, clientId: "cid" }),
+        json: async () => ({ link_token: "link-sandbox-123" }),
       })
     );
 
-    const res = await service.getConfig();
-    expect(res.serverConfigured).toBe(true);
-    expect(res.clientId).toBe("cid");
+    const res = await service.createLinkToken();
+    expect(res.link_token).toBe("link-sandbox-123");
   });
 
-  it("getConfig throws when fetch fails", async () => {
+  it("createLinkToken throws when fetch fails", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
         ok: false,
+        json: async () => ({ error: "Plaid credentials not configured" }),
       })
     );
 
-    await expect(service.getConfig()).rejects.toThrow(/Failed to fetch Plaid configuration/);
+    await expect(service.createLinkToken()).rejects.toThrow(/Plaid credentials not configured/);
+  });
+
+  it("sync posts to /api/plaid/sync and returns response", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true, synced: { added: 1, modified: 0, removed: 0 } }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await service.sync();
+    expect(fetchMock).toHaveBeenCalledWith("/api/plaid/sync", { method: "POST" });
+    expect(res.success).toBe(true);
   });
 });
