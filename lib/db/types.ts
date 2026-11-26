@@ -7,7 +7,6 @@ export interface PlaidLink {
   institution_name: string | null;
   sync_cursor: string | null;
   status: string;
-  client_id?: string | null;
   user_id: string;
   created_at: string;
   updated_at: string;
