@@ -42,6 +42,7 @@ interface ProfileViewProps {
 export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
   const {
     user,
+    isProduction,
     isPasskeySupported,
     registerPasskey,
     logout,
@@ -349,10 +350,12 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
         </div>
 
         <p className="text-xs text-slate-400 leading-relaxed">
-          Sync real-time balances and pending transactions from connected institutions, or populate sandbox demo data.
+          {isProduction
+            ? "Sync real-time balances and pending transactions from connected institutions."
+            : "Sync real-time balances and pending transactions from connected institutions, or populate sandbox demo data."}
         </p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className={`grid grid-cols-1 ${!isProduction ? "sm:grid-cols-2" : ""} gap-3`}>
           <button
             onClick={handleSync}
             disabled={syncing}
@@ -362,14 +365,16 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
             <span>{syncing ? "Syncing Transactions..." : "Sync From Plaid"}</span>
           </button>
 
-          <button
-            onClick={handleSeed}
-            disabled={seeding}
-            className="flex items-center justify-center gap-2 p-3.5 rounded-xl glass-card border border-white/10 hover:bg-white/10 text-white/90 text-xs font-bold transition-all disabled:opacity-50 cursor-pointer active:scale-95"
-          >
-            <Sparkles className="w-4 h-4 text-amber-400" />
-            <span>{seeding ? "Loading Demo..." : "Seed Demo Portfolio"}</span>
-          </button>
+          {!isProduction && (
+            <button
+              onClick={handleSeed}
+              disabled={seeding}
+              className="flex items-center justify-center gap-2 p-3.5 rounded-xl glass-card border border-white/10 hover:bg-white/10 text-white/90 text-xs font-bold transition-all disabled:opacity-50 cursor-pointer active:scale-95"
+            >
+              <Sparkles className="w-4 h-4 text-amber-400" />
+              <span>{seeding ? "Loading Demo..." : "Seed Demo Portfolio"}</span>
+            </button>
+          )}
         </div>
       </div>
 

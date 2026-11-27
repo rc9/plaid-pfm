@@ -145,13 +145,15 @@ export function BenefitsView({
         setLoading(true);
       }
 
-      const url = recalculate ? "/api/benefits?recalculate=true" : "/api/benefits";
-      const res = await fetch(url);
+      const res = recalculate
+        ? await fetch("/api/benefits", { method: "POST", cache: "no-store" })
+        : await fetch("/api/benefits");
       const json = await res.json();
       if (res.ok) {
-        setData(json);
+        const nextData = recalculate && json?.data ? json.data : json;
+        setData(nextData);
         if (isDownloadedOnPhone()) {
-          await pwaStorage.saveBenefits(json);
+          await pwaStorage.saveBenefits(nextData);
         }
       }
     } catch (err) {

@@ -20,7 +20,7 @@ interface HeaderProps {
 }
 
 export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
-  const { user } = useAuth();
+  const { user, isProduction } = useAuth();
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
 
   const {
@@ -65,12 +65,12 @@ export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
                 } disabled:opacity-60`}
                 title={
                   lastSyncFailed
-                    ? syncError || "Last sync failed. Click to retry."
+                    ? syncError || "Last resync failed. Click to retry."
                     : isMoreThanOneWeekOld
-                    ? "Data is more than 1 week old. Click to sync."
+                    ? "Data is more than 1 week old. Click to resync."
                     : lastRefreshedAt
-                    ? `Data refreshed on ${new Date(lastRefreshedAt).toLocaleString()}. Click to sync.`
-                    : "Data not yet refreshed. Click to sync."
+                    ? `Data refreshed on ${new Date(lastRefreshedAt).toLocaleString()}. Click to resync.`
+                    : "Data not yet refreshed. Click to resync."
                 }
               >
                 {syncing ? (
@@ -84,7 +84,7 @@ export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
                 )}
                 <span>
                   {syncing
-                    ? "Syncing..."
+                    ? "Resyncing..."
                     : lastSyncFailed
                     ? `Sync failed${lastRefreshedAt ? ` (${formatRefreshDate(lastRefreshedAt)})` : ""}`
                     : lastRefreshedAt
@@ -117,24 +117,26 @@ export function Header({ onRefresh, onNavigateToProfile }: HeaderProps) {
         <div className="hidden sm:flex flex-wrap items-center gap-2.5">
           {user && (
             <>
-              <button
-                onClick={handleSeed}
-                disabled={seeding}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card text-white/80 hover:text-white text-xs font-medium hover:bg-white/10 active:scale-95 transition-all disabled:opacity-50"
-                title="Seed complete portfolio (assets, investments, mortgages, loans, cards)"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>{seeding ? "Loading..." : "Seed Demo"}</span>
-              </button>
+              {!isProduction && (
+                <button
+                  onClick={handleSeed}
+                  disabled={seeding}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card text-white/80 hover:text-white text-xs font-medium hover:bg-white/10 active:scale-95 transition-all disabled:opacity-50"
+                  title="Seed complete portfolio (assets, investments, mortgages, loans, cards)"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <span>{seeding ? "Loading..." : "Seed Demo"}</span>
+                </button>
+              )}
 
               <button
                 onClick={handleSync}
                 disabled={syncing}
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl glass-card text-white/80 hover:text-white text-xs font-medium hover:bg-white/10 active:scale-95 transition-all disabled:opacity-50"
-                title="Sync latest transactions from Plaid"
+                title="Resync accounts and transactions from Plaid"
               >
                 <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${syncing ? "animate-spin" : ""}`} />
-                <span>{syncing ? "Syncing..." : "Sync"}</span>
+                <span>{syncing ? "Resyncing..." : "Resync"}</span>
               </button>
 
               <PlaidLinkButton onSuccess={onRefresh} />
