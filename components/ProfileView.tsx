@@ -3,13 +3,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { PlaidLinkButton } from "./PlaidLinkButton";
-import { PlaidSetupDialog } from "./PlaidSetupDialog";
-import {
-  isPlaidConfiguredLocally,
-  checkServerPlaidConfig,
-  getClientPlaidConfig,
-  PLAID_CONFIG_EVENT,
-} from "@/lib/client-plaid";
 import { usePlaidSync, useSeedDemo } from "@/hooks";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import {
@@ -19,7 +12,6 @@ import {
   LogOut,
   RefreshCw,
   Sparkles,
-  KeyRound,
   Settings,
   Database,
   Smartphone,
@@ -55,39 +47,12 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
     logout,
   } = useAuth();
 
-  // Dialog & Action states
-  const [isPlaidDialogOpen, setIsPlaidDialogOpen] = useState(false);
-  const [isConfigured, setIsConfigured] = useState<boolean>(false);
-
   // Passkey management states
   const [passkeys, setPasskeys] = useState<SavedPasskey[]>([]);
   const [loadingPasskeys, setLoadingPasskeys] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [deviceName, setDeviceName] = useState("");
   const [statusMsg, setStatusMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
-
-  // Check Plaid config status
-  useEffect(() => {
-    if (!user) {
-      setIsConfigured(false);
-      return;
-    }
-
-    setIsConfigured(isPlaidConfiguredLocally());
-
-    async function updateStatus() {
-      const local = await getClientPlaidConfig();
-      const hasLocal = Boolean(local?.clientId && local?.secret);
-      const serverConfigured = await checkServerPlaidConfig();
-      setIsConfigured(serverConfigured || hasLocal);
-    }
-
-    updateStatus();
-
-    const handleChange = () => updateStatus();
-    window.addEventListener(PLAID_CONFIG_EVENT, handleChange);
-    return () => window.removeEventListener(PLAID_CONFIG_EVENT, handleChange);
-  }, [user]);
 
   // Fetch registered passkeys
   const fetchPasskeys = useCallback(async () => {
@@ -351,15 +316,6 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
               Bank Connections
             </h2>
           </div>
-          <span
-            className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${
-              isConfigured
-                ? "bg-emerald-500/10 border-emerald-400/30 text-emerald-300"
-                : "bg-amber-500/10 border-amber-400/30 text-amber-300"
-            }`}
-          >
-            {isConfigured ? "Plaid Configured" : "Setup Required"}
-          </span>
         </div>
 
         <p className="text-xs text-slate-400 leading-relaxed">
@@ -423,35 +379,16 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
           <div className="flex items-center gap-2">
             <Settings className="w-4 h-4 text-cyan-400" />
             <h2 className="text-sm font-bold text-white uppercase tracking-wider">
-              System Settings & Credentials
+              System Settings & Status
             </h2>
           </div>
         </div>
 
         <p className="text-xs text-slate-400 leading-relaxed">
-          Manage Plaid client credentials, environment keys (Sandbox / Development / Production), and check database status.
+          Check database engine status and offline PWA capability.
         </p>
 
         <div className="space-y-2.5">
-          {/* Plaid settings button */}
-          <div className="flex items-center justify-between p-3 rounded-xl bg-white/[0.03] border border-white/5">
-            <div className="flex items-center gap-2.5">
-              <KeyRound className="w-4 h-4 text-amber-400 shrink-0" />
-              <div>
-                <div className="text-xs font-semibold text-white">Plaid API Credentials</div>
-                <div className="text-[11px] text-slate-400">
-                  {isConfigured ? "Configured & verified" : "Setup client ID and secret"}
-                </div>
-              </div>
-            </div>
-            <button
-              onClick={() => setIsPlaidDialogOpen(true)}
-              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-semibold transition-all cursor-pointer"
-            >
-              Configure
-            </button>
-          </div>
-
           {/* Database status */}
           <div className="flex items-center justify-between p-3 rounded-xl bg-white/[0.03] border border-white/5 text-xs">
             <div className="flex items-center gap-2.5">
@@ -486,13 +423,6 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
           </div>
         </div>
       </div>
-
-      {/* Dialogs */}
-      <PlaidSetupDialog
-        isOpen={isPlaidDialogOpen}
-        onClose={() => setIsPlaidDialogOpen(false)}
-        onConfigured={onRefresh}
-      />
     </div>
   );
 }

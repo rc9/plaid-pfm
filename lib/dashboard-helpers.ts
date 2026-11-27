@@ -225,3 +225,93 @@ export function calculateCreditUtilization(account: {
   return Math.max(0, Math.min(100, Math.round((balance / account.limit_amount) * 100)));
 }
 
+export interface AccountCategorySummary {
+  id: AccountTypeFilter;
+  title: string;
+  subtitle: string;
+  description: string;
+  viewingLabel: string;
+  count: number;
+  total: number;
+}
+
+const CATEGORY_METADATA: Record<
+  AccountTypeFilter,
+  Omit<AccountCategorySummary, "id" | "count" | "total">
+> = {
+  all: {
+    title: "All Accounts Combined",
+    subtitle: "Total Portfolio Snapshot",
+    description: "Net balance across all institutions (assets minus debt)",
+    viewingLabel: "Viewing All Transactions",
+  },
+  depository: {
+    title: "Total Cash & Checking Accounts",
+    subtitle: "Cash & Checking Snapshot",
+    description: "Total balance across cash & checking accounts",
+    viewingLabel: "Viewing Cash & Checking",
+  },
+  investment: {
+    title: "Total Investment Accounts",
+    subtitle: "Investment Portfolio Snapshot",
+    description: "Total balance across investment accounts",
+    viewingLabel: "Viewing Investments",
+  },
+  credit: {
+    title: "Total Credit Card Accounts",
+    subtitle: "Credit Card Balance Snapshot",
+    description: "Total balance across credit card accounts",
+    viewingLabel: "Viewing Credit Cards",
+  },
+  loan: {
+    title: "Total Loan & Mortgage Accounts",
+    subtitle: "Loans & Mortgages Snapshot",
+    description: "Total balance across loan & mortgage accounts",
+    viewingLabel: "Viewing Loans & Mortgages",
+  },
+};
+
+/**
+ * Computes and returns cached-friendly summary metadata, counts, and balance totals
+ * for every account category filter as well as the overall "all" portfolio summary.
+ */
+export function computeAccountCategorySummaries(
+  accounts: Array<{ type?: string | null; current_balance?: number | null }>
+): Record<AccountTypeFilter, AccountCategorySummary> {
+  const counts: Record<AccountTypeFilter, number> = {
+    all: accounts.length,
+    depository: 0,
+    investment: 0,
+    credit: 0,
+    loan: 0,
+  };
+
+  const totals: Record<AccountTypeFilter, number> = {
+    all: 0,
+    depository: 0,
+    investment: 0,
+    credit: 0,
+    loan: 0,
+  };
+
+  for (const account of accounts) {
+    const balance = account.current_balance || 0;
+    const type = account.type;
+    if (type === "depository" || type === "investment" || type === "credit" || type === "loan") {
+      counts[type] += 1;
+      totals[type] += balance;
+    }
+  }
+
+  // Overall "All Accounts Combined" card displays net portfolio balance (assets minus debt).
+  totals.all = totals.depository + totals.investment - totals.credit - totals.loan;
+
+  return {
+    all: { id: "all", ...CATEGORY_METADATA.all, count: counts.all, total: totals.all },
+    depository: { id: "depository", ...CATEGORY_METADATA.depository, count: counts.depository, total: totals.depository },
+    investment: { id: "investment", ...CATEGORY_METADATA.investment, count: counts.investment, total: totals.investment },
+    credit: { id: "credit", ...CATEGORY_METADATA.credit, count: counts.credit, total: totals.credit },
+    loan: { id: "loan", ...CATEGORY_METADATA.loan, count: counts.loan, total: totals.loan },
+  };
+}
+
