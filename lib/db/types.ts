@@ -63,6 +63,7 @@ export interface Transaction {
 export interface TransactionFilters {
   userId: string;
   accountId?: string;
+  accountIds?: string[];
   accountType?: string;
   linkIds?: string[];
   search?: string;
@@ -80,6 +81,7 @@ export interface TransactionFilters {
 export interface TransactionStatsFilters {
   userId: string;
   accountId?: string;
+  accountIds?: string[];
   accountType?: string;
   startDate?: string;
   endDate?: string;

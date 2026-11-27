@@ -9,6 +9,7 @@ export interface TransactionFocusContext {
 export interface TransactionFilterState {
   selectedAccountType: AccountTypeFilter;
   selectedAccountId: string;
+  selectedAccountIds: string[];
   searchQuery: string;
   categoryFilter: string;
   typeFilter: "all" | "expense" | "income";
@@ -23,6 +24,7 @@ export interface TransactionFilterState {
 export const DEFAULT_TRANSACTION_FILTERS: TransactionFilterState = {
   selectedAccountType: "all",
   selectedAccountId: "all",
+  selectedAccountIds: [],
   searchQuery: "",
   categoryFilter: "all",
   typeFilter: "all",
@@ -72,6 +74,7 @@ export function buildStatsQueryParams(params: {
  */
 export function buildTransactionsQueryParams(params: {
   accountId?: string;
+  accountIds?: string[];
   accountType?: string;
   searchQuery?: string;
   categoryFilter?: string;
@@ -84,7 +87,10 @@ export function buildTransactionsQueryParams(params: {
   limit?: number;
 }): URLSearchParams {
   const searchParams = new URLSearchParams();
-  if (params.accountId && params.accountId !== "all") {
+  const normalizedAccountIds = (params.accountIds || []).filter((id) => id && id !== "all");
+  if (normalizedAccountIds.length > 0) {
+    searchParams.set("accountIds", normalizedAccountIds.join(","));
+  } else if (params.accountId && params.accountId !== "all") {
     searchParams.set("accountId", params.accountId);
   }
   if (params.accountType && params.accountType !== "all") {
@@ -146,6 +152,7 @@ export function applyAccountTypeFilter(
     ...prev,
     selectedAccountType: type,
     selectedAccountId: "all",
+    selectedAccountIds: [],
     categoryFilter: "all",
   };
 }
@@ -157,9 +164,28 @@ export function applyAccountFilter(
   prev: TransactionFilterState,
   accountId: string
 ): TransactionFilterState {
+  const normalizedIds = accountId && accountId !== "all" ? [accountId] : [];
   return {
     ...prev,
     selectedAccountId: accountId,
+    selectedAccountIds: normalizedIds,
+    categoryFilter: "all",
+  };
+}
+
+/**
+ * Handles multi-selecting accounts: updates selectedAccountIds, keeps selectedAccountId in sync,
+ * and resets categoryFilter to 'all'.
+ */
+export function applyAccountsFilter(
+  prev: TransactionFilterState,
+  accountIds: string[]
+): TransactionFilterState {
+  const cleaned = Array.from(new Set(accountIds.filter((id) => id && id !== "all")));
+  return {
+    ...prev,
+    selectedAccountIds: cleaned,
+    selectedAccountId: cleaned.length === 1 ? cleaned[0] : "all",
     categoryFilter: "all",
   };
 }
