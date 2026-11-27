@@ -339,12 +339,6 @@ export function shouldReloadBenefitsForAccount(
   return false;
 }
 
-// Re-export orchestration service functions from service layer
-export const evaluateAccountBenefits = (
-  account: { id: string; name: string; officialName?: string | null; type?: string | null; subtype?: string | null; createdAt: Date | string },
-  now?: Date
-) => benefitsService.evaluateAccountBenefits(account, now);
-
 export {
   BenefitsService,
   benefitsService,

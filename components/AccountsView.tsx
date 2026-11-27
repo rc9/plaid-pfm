@@ -25,7 +25,6 @@ import {
   Search,
   BarChart3,
   ArrowUpRight,
-  RefreshCw,
   CheckCircle2,
   DollarSign,
   Pencil,
@@ -225,18 +224,7 @@ export function AccountsView({
             {accounts.length} connected
           </span>
         }
-        actions={
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onRefresh}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl glass-card border border-white/10 text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Sync</span>
-            </button>
-            <PlaidLinkButton onSuccess={onRefresh} />
-          </div>
-        }
+        actions={<PlaidLinkButton onSuccess={onRefresh} />}
       />
 
       {/* 2. Global Wealth & Balance Sheet Metrics */}

@@ -17,6 +17,7 @@ interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
   googleAuthEnabled: boolean;
+  isProduction: boolean;
   isPasskeySupported: boolean;
   refresh: () => Promise<void>;
   loginWithPasskey: (email?: string) => Promise<{ success: boolean; error?: string }>;
@@ -29,6 +30,7 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
   googleAuthEnabled: false,
+  isProduction: true,
   isPasskeySupported: false,
   refresh: async () => {},
   loginWithPasskey: async () => ({ success: false }),
@@ -41,6 +43,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [googleAuthEnabled, setGoogleAuthEnabled] = useState(false);
+  const [isProduction, setIsProduction] = useState(true);
   const [isPasskeySupported, setIsPasskeySupported] = useState(false);
 
   // Check WebAuthn support and load cached user if PWA
@@ -77,6 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
       setGoogleAuthEnabled(Boolean(data.googleAuthEnabled));
+      setIsProduction(Boolean(data.isProduction));
     } catch (err) {
       console.error("[AuthContext] Failed to check auth session:", err);
     } finally {
@@ -212,6 +216,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         loading,
         googleAuthEnabled,
+        isProduction,
         isPasskeySupported,
         refresh,
         loginWithPasskey,
