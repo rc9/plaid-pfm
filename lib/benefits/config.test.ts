@@ -6,6 +6,7 @@ import {
   getCardConfigMap,
   PRIORITIZED_CARD_CONFIGS,
   PRODUCTION_CARD_CONFIGS,
+  TEST_CARD_CONFIGS,
 } from './config';
 
 describe('Benefits Config - normalizeCardName', () => {
@@ -134,19 +135,27 @@ describe('Benefits Config - matchCardConfig with Plaid account names', () => {
 });
 
 describe('Benefits Config - getCardConfigs & getCardConfigMap', () => {
-  it('includes Plaid Diamond test card in non-production and excludes it when VERCEL_ENV is production', () => {
+  it('includes test cards in non-production and excludes them when VERCEL_ENV is production', () => {
     expect(getCardConfigs().some((c) => c.id === 'plaid_diamond')).toBe(true);
+    expect(getCardConfigs().some((c) => c.id === 'plaid_welcome_test')).toBe(true);
+    expect(getCardConfigs().some((c) => c.id === 'plaid_starter_test')).toBe(true);
     expect(matchCardConfig('Plaid Credit Card', 'Plaid Diamond 12.5% APR Interest Credit Card')?.id).toBe(
       'plaid_diamond'
     );
+    expect(matchCardConfig('Plaid Welcome Rewards Test Card', null)?.id).toBe('plaid_welcome_test');
+    expect(matchCardConfig('Plaid Starter Rewards Test Card', null)?.id).toBe('plaid_starter_test');
     expect(getCardConfigMap().has('plaid_diamond')).toBe(true);
+    expect(getCardConfigMap().has('plaid_welcome_test')).toBe(true);
 
     const origEnv = process.env.VERCEL_ENV;
     try {
       process.env.VERCEL_ENV = 'production';
       expect(getCardConfigs().some((c) => c.id === 'plaid_diamond')).toBe(false);
+      expect(getCardConfigs().some((c) => c.id === 'plaid_welcome_test')).toBe(false);
+      expect(getCardConfigs().some((c) => c.id === 'plaid_starter_test')).toBe(false);
       expect(PRIORITIZED_CARD_CONFIGS.some((c) => c.id === 'plaid_diamond')).toBe(false);
       expect(matchCardConfig('Plaid Credit Card', 'Plaid Diamond 12.5% APR Interest Credit Card')).toBeNull();
+      expect(matchCardConfig('Plaid Welcome Rewards Test Card', null)).toBeNull();
       expect(getCardConfigMap().has('plaid_diamond')).toBe(false);
     } finally {
       process.env.VERCEL_ENV = origEnv;
@@ -155,11 +164,11 @@ describe('Benefits Config - getCardConfigs & getCardConfigMap', () => {
 });
 
 describe('Benefits Config - Structural Invariants', () => {
-  it('ensures all production cards and benefits have unique IDs and valid fields', () => {
+  it('ensures all production and test cards and benefits have unique IDs and valid fields', () => {
     const cardIds = new Set<string>();
     const benefitIds = new Set<string>();
 
-    for (const card of PRODUCTION_CARD_CONFIGS) {
+    for (const card of [...PRODUCTION_CARD_CONFIGS, ...TEST_CARD_CONFIGS]) {
       expect(card.id).toMatch(/^[a-z0-9_]+$/);
       expect(cardIds.has(card.id)).toBe(false);
       cardIds.add(card.id);

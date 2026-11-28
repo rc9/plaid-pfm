@@ -1,4 +1,9 @@
 import { BenefitRule, BenefitCriteria } from './types';
+import {
+  BenefitPeriod,
+  BenefitStatus,
+  TERMINAL_BENEFIT_STATUSES,
+} from './constants';
 import { categoryMatchesTarget, getCategoryMeta } from '@/lib/categories';
 import {
   BenefitsService,
@@ -27,14 +32,14 @@ export function calculatePeriodWindow(
   const year = referenceDate.getUTCFullYear();
   const month = referenceDate.getUTCMonth(); // 0-11
 
-  if (rule.period === 'monthly') {
+  if (rule.period === BenefitPeriod.MONTHLY) {
     const periodStart = new Date(Date.UTC(year, month, 1, 0, 0, 0, 0));
     const nextMonth = new Date(Date.UTC(year, month + 1, 1, 0, 0, 0, 0));
     const periodEnd = new Date(nextMonth.getTime() - 1);
     return { periodStart, periodEnd };
   }
 
-  if (rule.period === 'quarterly') {
+  if (rule.period === BenefitPeriod.QUARTERLY) {
     const qMonth = Math.floor(month / 3) * 3;
     const periodStart = new Date(Date.UTC(year, qMonth, 1, 0, 0, 0, 0));
     const nextQuarter = new Date(Date.UTC(year, qMonth + 3, 1, 0, 0, 0, 0));
@@ -42,7 +47,7 @@ export function calculatePeriodWindow(
     return { periodStart, periodEnd };
   }
 
-  if (rule.period === 'semiannually') {
+  if (rule.period === BenefitPeriod.SEMIANNUALLY) {
     const sMonth = month < 6 ? 0 : 6;
     const periodStart = new Date(Date.UTC(year, sMonth, 1, 0, 0, 0, 0));
     const nextHalf = new Date(Date.UTC(year, sMonth + 6, 1, 0, 0, 0, 0));
@@ -50,13 +55,13 @@ export function calculatePeriodWindow(
     return { periodStart, periodEnd };
   }
 
-  if (rule.period === 'yearly') {
+  if (rule.period === BenefitPeriod.YEARLY) {
     const periodStart = new Date(Date.UTC(year, 0, 1, 0, 0, 0, 0));
     const periodEnd = new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999));
     return { periodStart, periodEnd };
   }
 
-  // rule.period === 'one_time' (Signup bonus)
+  // rule.period === BenefitPeriod.ONE_TIME (Signup bonus)
   const days = rule.timeLimitDays || 90;
   const periodStart = accountCreatedAt
     ? new Date(accountCreatedAt)
@@ -89,7 +94,7 @@ export function calculatePreviousPeriodWindows(
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const windows: PreviousPeriodWindow[] = [];
 
-  if (rule.period === "monthly") {
+  if (rule.period === BenefitPeriod.MONTHLY) {
     // Generate up to 12 previous months
     for (let i = 1; i <= 12; i++) {
       const prevDate = new Date(Date.UTC(year, month - i, 1));
@@ -108,7 +113,7 @@ export function calculatePreviousPeriodWindows(
         periodLabel: `${monthNames[pMonth]} ${pYear}`,
       });
     }
-  } else if (rule.period === "quarterly") {
+  } else if (rule.period === BenefitPeriod.QUARTERLY) {
     // Up to 4 previous quarters
     const currentQ = Math.floor(month / 3);
     for (let i = 1; i <= 4; i++) {
@@ -130,7 +135,7 @@ export function calculatePreviousPeriodWindows(
         periodLabel: `Q${qNum} ${tYear}`,
       });
     }
-  } else if (rule.period === "semiannually") {
+  } else if (rule.period === BenefitPeriod.SEMIANNUALLY) {
     // Up to 2 previous halves
     const currentHalf = month < 6 ? 0 : 1;
     for (let i = 1; i <= 2; i++) {
@@ -152,7 +157,7 @@ export function calculatePreviousPeriodWindows(
         periodLabel: `H${hNum} ${tYear} (${hNum === 1 ? "Jan–Jun" : "Jul–Dec"})`,
       });
     }
-  } else if (rule.period === "yearly") {
+  } else if (rule.period === BenefitPeriod.YEARLY) {
     // Up to 2 previous years
     for (let i = 1; i <= 2; i++) {
       const pYear = year - i;
@@ -168,7 +173,7 @@ export function calculatePreviousPeriodWindows(
         periodLabel: `${pYear}`,
       });
     }
-  } else if (rule.period === "one_time") {
+  } else if (rule.period === BenefitPeriod.ONE_TIME) {
     // For welcome offers, if expired or completed in the past, add historical record
     if (now.getTime() > currentWindow.periodEnd.getTime()) {
       windows.push({
@@ -282,10 +287,197 @@ export function transactionMatchesCriteria(
   return false;
 }
 
+export const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * Plaid Trial and limited institution connections often return only ~2-3 months (~60-90 days)
+ * of transaction history. If an account already has >= 60 days of transactions predating
+ * link time, treat one-time welcome offers as pre-existing / ineligible.
+ */
+export const PRELINK_HISTORY_INELIGIBLE_DAYS = 60;
+const EARLY_PAYMENT_WINDOW_DAYS = 25;
+const EARLY_PAYMENT_MIN_AMOUNT = 25;
+
+const WELCOME_PAYMENT_KEYWORDS =
+  /\b(?:autopay|auto-pay|automatic\s+payment|payment\s*-\s*thank(?:\s*you)?|payment\s+thank\s+you|thank\s+you\s+for\s+your\s+payment|credit\s*card\s+(?:epay|payment|autopay)|card\s+payment|epay(?:\s+to|\s+payment)?|e-payment|online\s+payment\s*-\s*thank|mobile\s+payment\s*-\s*thank|payment\s+received\s*-\s*thank|payment\s+received|bill\s+payment)\b/i;
+
+/**
+ * Identifies actual credit card bill payment transactions (excluding statement credits/rebates).
+ */
+export function isCreditCardPaymentTransaction(tx: {
+  name?: string | null;
+  merchantName?: string | null;
+  category?: string | null;
+  categoryDetailed?: string | null;
+}): boolean {
+  const name = tx.name || "";
+  const merchant = tx.merchantName || "";
+  const category = (tx.category || "").toUpperCase();
+  const categoryDetailed = (tx.categoryDetailed || "").toUpperCase();
+
+  if (
+    categoryDetailed.includes("LOAN_PAYMENTS_CREDIT_CARD_PAYMENT") ||
+    categoryDetailed.includes("LOAN_PAYMENTS") ||
+    category.includes("LOAN_PAYMENTS")
+  ) {
+    return true;
+  }
+
+  return WELCOME_PAYMENT_KEYWORDS.test(name) || WELCOME_PAYMENT_KEYWORDS.test(merchant);
+}
+
+export interface WelcomeOfferEligibilityInput {
+  rule: BenefitRule;
+  accountCreatedAt: Date | string;
+  lastPaymentDate?: string | null;
+  transactions: Array<{
+    date: string;
+    amount: number;
+    name?: string | null;
+    merchantName?: string | null;
+    category?: string | null;
+    categoryDetailed?: string | null;
+  }>;
+  now?: Date;
+}
+
+export type WelcomeOfferIneligibilityReason =
+  | "eligible"
+  | "window_elapsed"
+  | "prelink_history_depth"
+  | "liability_payment_predates_history"
+  | "multiple_prelink_payment_cycles"
+  | "early_payment_predates_history";
+
+export interface WelcomeOfferEligibilityResult {
+  eligible: boolean;
+  reason: WelcomeOfferIneligibilityReason;
+  effectiveStartDate: Date;
+  periodEnd: Date;
+}
+
+/**
+ * Evaluates whether a one-time welcome offer is still eligible for an account,
+ * accounting for Plaid Trial's limited (2-3 month) transaction history via pre-link depth,
+ * liability last_payment_date, and billing cycle payment heuristics.
+ */
+export function evaluateWelcomeOfferEligibility({
+  rule,
+  accountCreatedAt,
+  lastPaymentDate,
+  transactions,
+  now = new Date(),
+}: WelcomeOfferEligibilityInput): WelcomeOfferEligibilityResult {
+  const createdAtDate =
+    accountCreatedAt instanceof Date ? accountCreatedAt : new Date(accountCreatedAt);
+  const createdAtIso = createdAtDate.toISOString().split("T")[0];
+
+  const sortedTxs = [...transactions].sort((a, b) => {
+    const dateCmp = a.date.localeCompare(b.date);
+    if (dateCmp !== 0) return dateCmp;
+    const aIsPay = isCreditCardPaymentTransaction(a) ? 1 : 0;
+    const bIsPay = isCreditCardPaymentTransaction(b) ? 1 : 0;
+    return aIsPay - bIsPay;
+  });
+
+  const earliestTxIso = sortedTxs.length > 0 ? sortedTxs[0].date : null;
+  const earliestTxDate = earliestTxIso ? new Date(`${earliestTxIso}T00:00:00Z`) : null;
+  const effectiveStartDate =
+    earliestTxDate && earliestTxDate.getTime() < createdAtDate.getTime()
+      ? earliestTxDate
+      : createdAtDate;
+
+  const days = rule.timeLimitDays || 90;
+  const periodEnd = new Date(effectiveStartDate.getTime() + days * DAY_MS);
+
+  if (now.getTime() > periodEnd.getTime()) {
+    return {
+      eligible: false,
+      reason: "window_elapsed",
+      effectiveStartDate,
+      periodEnd,
+    };
+  }
+
+  if (earliestTxDate) {
+    const preLinkHistoryDays = (createdAtDate.getTime() - earliestTxDate.getTime()) / DAY_MS;
+    if (preLinkHistoryDays >= PRELINK_HISTORY_INELIGIBLE_DAYS) {
+      return {
+        eligible: false,
+        reason: "prelink_history_depth",
+        effectiveStartDate,
+        periodEnd,
+      };
+    }
+
+    if (
+      lastPaymentDate &&
+      /^\d{4}-\d{2}-\d{2}$/.test(lastPaymentDate) &&
+      earliestTxIso &&
+      lastPaymentDate < earliestTxIso
+    ) {
+      return {
+        eligible: false,
+        reason: "liability_payment_predates_history",
+        effectiveStartDate,
+        periodEnd,
+      };
+    }
+
+    const preLinkPaymentMonths = new Set<string>();
+    let cumulativeSpendBeforePayment = 0;
+
+    for (const tx of sortedTxs) {
+      const isPayment = isCreditCardPaymentTransaction(tx);
+      if (isPayment) {
+        if (tx.date <= createdAtIso) {
+          preLinkPaymentMonths.add(tx.date.slice(0, 7));
+
+          const txDateMs = new Date(`${tx.date}T00:00:00Z`).getTime();
+          const daysSinceEarliest = (txDateMs - earliestTxDate.getTime()) / DAY_MS;
+          const paymentAmount = Math.abs(tx.amount);
+
+          if (
+            daysSinceEarliest <= EARLY_PAYMENT_WINDOW_DAYS &&
+            paymentAmount >= EARLY_PAYMENT_MIN_AMOUNT &&
+            cumulativeSpendBeforePayment < paymentAmount * 0.5
+          ) {
+            return {
+              eligible: false,
+              reason: "early_payment_predates_history",
+              effectiveStartDate,
+              periodEnd,
+            };
+          }
+        }
+      } else if (tx.amount > 0) {
+        cumulativeSpendBeforePayment += tx.amount;
+      }
+    }
+
+    if (preLinkPaymentMonths.size >= 2) {
+      return {
+        eligible: false,
+        reason: "multiple_prelink_payment_cycles",
+        effectiveStartDate,
+        periodEnd,
+      };
+    }
+  }
+
+  return {
+    eligible: true,
+    reason: "eligible",
+    effectiveStartDate,
+    periodEnd,
+  };
+}
+
 export interface BenefitStateTimestamp {
   updatedAt: Date | string;
   lastTransactionDateApplied?: string | null;
   periodEnd: Date | string;
+  status?: BenefitStatus | string | null;
+  isOneTime?: boolean;
 }
 
 export interface LatestTransactionTimestamp {
@@ -294,29 +486,39 @@ export interface LatestTransactionTimestamp {
   date: string;
 }
 
+function isTerminalBenefitState(bs: BenefitStateTimestamp): boolean {
+  if (bs.status === BenefitStatus.INELIGIBLE) return true;
+  if (bs.isOneTime && bs.status && TERMINAL_BENEFIT_STATUSES.has(bs.status as BenefitStatus)) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Determines whether benefits for an account should be reloaded.
- * Always compares the benefit update timestamp to the latest account transaction,
- * and checks transaction dates and active period expirations.
+ * Terminal states (ineligible or finalized one-time offers) are skipped so they are
+ * never recalculated on subsequent syncs or loads.
  */
 export function shouldReloadBenefitsForAccount(
   benefitStates: BenefitStateTimestamp[],
   latestTransaction: LatestTransactionTimestamp | null,
   now: Date = new Date()
 ): boolean {
-  if (!latestTransaction) {
-    if (benefitStates.length > 0) {
-      return benefitStates.some((bs) => now.getTime() > new Date(bs.periodEnd).getTime());
-    }
+  if (benefitStates.length === 0) {
+    return Boolean(latestTransaction);
+  }
+
+  const nonTerminalStates = benefitStates.filter((bs) => !isTerminalBenefitState(bs));
+  if (nonTerminalStates.length === 0) {
     return false;
   }
 
-  if (benefitStates.length === 0) {
-    return true;
+  if (!latestTransaction) {
+    return nonTerminalStates.some((bs) => now.getTime() > new Date(bs.periodEnd).getTime());
   }
 
   const latestBenefitUpdatedAtMs = Math.max(
-    ...benefitStates.map((b) => new Date(b.updatedAt).getTime())
+    ...nonTerminalStates.map((b) => new Date(b.updatedAt).getTime())
   );
   const latestTxUpdatedAtMs = new Date(latestTransaction.updatedAt).getTime();
   const latestTxCreatedAtMs = latestTransaction.createdAt
@@ -329,8 +531,8 @@ export function shouldReloadBenefitsForAccount(
     return true;
   }
 
-  // Also check if any benefit period has rolled over
-  for (const bs of benefitStates) {
+  // Also check if any non-terminal benefit period has rolled over
+  for (const bs of nonTerminalStates) {
     if (now.getTime() > new Date(bs.periodEnd).getTime()) {
       return true;
     }

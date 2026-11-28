@@ -641,6 +641,13 @@ export class PlaidService {
       await this.repository.updatePlaidLinkCursor(plaidLink.id, syncRes.nextCursor);
     }
 
+    // 6. Evaluate card benefits (including welcome offer eligibility) on initial account link/sync
+    try {
+      await this.getBenefits().checkAndReloadUserBenefits(userId);
+    } catch (err: any) {
+      console.error("Error evaluating benefits after Plaid link:", err?.message);
+    }
+
     screenCache.invalidateUser(userId);
 
     return {

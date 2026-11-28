@@ -1,4 +1,6 @@
 
+import { BenefitStatus } from "@/lib/benefits/constants";
+
 export interface PlaidLink {
   id: string;
   access_token: string;
@@ -302,7 +304,7 @@ export interface DatabaseAdapter {
   upsertBillNotificationSettings(settings: UpsertBillNotificationSettingsInput): Promise<BillNotificationSettings>;
 }
 
-export type BenefitStatus = "active" | "completed" | "expired";
+export { BenefitStatus };
 
 export interface AccountBenefitStateRecord {
   id: string;
