@@ -1056,9 +1056,27 @@ describe("BenefitsService - Service Layer Orchestration", () => {
       updated_at: "2026-11-25T00:40:11.544Z",
     };
 
+    const regularDiningTx: Transaction = {
+      id: "tx_regular_dining",
+      account_id: "D7jnV8nJnMHDzkDJaVbEIRqV7wJXJzCqKNpNY",
+      amount: 250,
+      date: "2026-11-20",
+      authorized_date: "2026-11-19",
+      name: "THE FRENCH LAUNDRY",
+      merchant_name: "The French Laundry",
+      category: "FOOD_AND_DRINK",
+      category_detailed: "FOOD_AND_DRINK_RESTAURANT",
+      pending: false,
+      payment_channel: "in store",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-11-21T00:40:11.544Z",
+      updated_at: "2026-11-21T00:40:11.544Z",
+    };
+
     const mockRepo = createMockBenefitRepository({
       getAccounts: vi.fn().mockResolvedValue([mockCsrAccount]),
-      getTransactionsForAccount: vi.fn().mockResolvedValue([diningCreditTx]),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([diningCreditTx, regularDiningTx]),
       upsertAccountBenefitState: vi.fn().mockImplementation(async (input) => {
         if (input.benefit_id === "csr_dining_credit") {
           savedDiningState = input;
