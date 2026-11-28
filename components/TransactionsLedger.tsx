@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
-import { Transaction } from "@/lib/db/types";
+import React, { useState, useRef, useEffect, useId } from "react";
+import { Account, Transaction } from "@/lib/db/types";
 import {
   Search,
   SlidersHorizontal,
@@ -21,11 +21,14 @@ import {
   TrendingUp,
   PiggyBank,
   Landmark,
+  Wallet,
+  ChevronDown,
+  Check,
   type LucideIcon,
 } from "lucide-react";
 import { getCategoryMeta } from "@/lib/categories";
 import { formatCurrency as formatSharedCurrency } from "@/lib/format";
-import { TransactionFocusContext } from "@/lib/dashboard-helpers";
+import { TransactionFocusContext, getAccountDisplayName } from "@/lib/dashboard-helpers";
 
 const CATEGORY_STYLES: Record<string, { icon: LucideIcon; color: string; bg: string }> = {
   food: { icon: Utensils, color: "text-amber-400", bg: "bg-amber-500/15" },
@@ -57,6 +60,9 @@ interface TransactionsLedgerProps {
   sortOrder: "asc" | "desc";
   onSortChange: (by: "date" | "amount" | "name", order: "asc" | "desc") => void;
   categories: string[];
+  accounts?: Account[];
+  selectedAccountIds?: string[];
+  onAccountIdsChange?: (accountIds: string[]) => void;
   focusContext?: TransactionFocusContext;
   onClearFocus?: () => void;
 }
@@ -75,10 +81,16 @@ export function TransactionsLedger({
   sortOrder,
   onSortChange,
   categories,
+  accounts,
+  selectedAccountIds = [],
+  onAccountIdsChange,
   focusContext,
   onClearFocus,
 }: TransactionsLedgerProps) {
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
+  const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
+  const accountDropdownRef = useRef<HTMLDivElement>(null);
+  const accountMenuId = useId();
 
   // Sliding pill indicator state and refs
   const [pillStyle, setPillStyle] = useState<{
@@ -152,13 +164,59 @@ export function TransactionsLedger({
   };
 
   const hasActiveFilters =
-    searchQuery !== "" || categoryFilter !== "all" || typeFilter !== "all" || Boolean(focusContext);
+    searchQuery !== "" ||
+    categoryFilter !== "all" ||
+    typeFilter !== "all" ||
+    selectedAccountIds.length > 0 ||
+    Boolean(focusContext);
 
   const clearFilters = () => {
     onSearchChange("");
     onCategoryChange("all");
     onTypeFilterChange("all");
+    onAccountIdsChange?.([]);
     onClearFocus?.();
+  };
+
+  useEffect(() => {
+    if (!isAccountDropdownOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (
+        accountDropdownRef.current &&
+        !accountDropdownRef.current.contains(e.target as Node)
+      ) {
+        setIsAccountDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsAccountDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isAccountDropdownOpen]);
+
+  const toggleAccountId = (accountId: string) => {
+    if (!onAccountIdsChange) return;
+    if (selectedAccountIds.includes(accountId)) {
+      onAccountIdsChange(selectedAccountIds.filter((id) => id !== accountId));
+    } else {
+      onAccountIdsChange([...selectedAccountIds, accountId]);
+    }
+  };
+
+  const getAccountFilterLabel = () => {
+    if (selectedAccountIds.length === 0) return "All Accounts";
+    if (selectedAccountIds.length === 1 && accounts) {
+      const acc = accounts.find((a) => a.id === selectedAccountIds[0]);
+      return acc ? getAccountDisplayName(acc) : "1 Account";
+    }
+    return `${selectedAccountIds.length} Accounts`;
   };
 
   return (
@@ -250,6 +308,108 @@ export function TransactionsLedger({
               Money In
             </button>
           </div>
+
+          {/* Accounts Multi-Select Dropdown */}
+          {accounts && accounts.length > 0 && onAccountIdsChange && (
+            <div ref={accountDropdownRef} className="relative">
+              <button
+                type="button"
+                aria-expanded={isAccountDropdownOpen}
+                aria-controls={accountMenuId}
+                onClick={() => setIsAccountDropdownOpen((prev) => !prev)}
+                className={`flex items-center justify-between gap-2 px-3 py-2 text-xs rounded-2xl border transition-all cursor-pointer min-w-[140px] max-w-[190px] ${
+                  selectedAccountIds.length > 0
+                    ? "bg-cyan-500/15 border-cyan-400/40 text-cyan-200 font-semibold"
+                    : "glass-input text-white/90 border-white/10 hover:border-white/20"
+                }`}
+              >
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <Wallet className={`w-3.5 h-3.5 shrink-0 ${selectedAccountIds.length > 0 ? "text-cyan-300" : "text-white/40"}`} />
+                  <span className="truncate">{getAccountFilterLabel()}</span>
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 text-white/40 transition-transform duration-150 ${
+                    isAccountDropdownOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {isAccountDropdownOpen && (
+                <div
+                  id={accountMenuId}
+                  role="group"
+                  aria-label="Filter transactions by accounts"
+                  className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-64 rounded-2xl bg-[#11162B] border border-white/15 shadow-2xl shadow-black/60 z-30 p-2 space-y-1"
+                >
+                  <div className="flex items-center justify-between px-2 py-1 border-b border-white/10">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+                      Filter by Account
+                    </span>
+                    {selectedAccountIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onAccountIdsChange([])}
+                        className="text-[11px] text-cyan-300 hover:text-cyan-200 font-medium cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onAccountIdsChange([])}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer ${
+                      selectedAccountIds.length === 0
+                        ? "bg-cyan-500/15 text-cyan-200 font-semibold"
+                        : "text-white/75 hover:bg-white/5"
+                    }`}
+                  >
+                    <span>All Accounts</span>
+                    {selectedAccountIds.length === 0 && <Check className="w-3.5 h-3.5 text-cyan-300" />}
+                  </button>
+
+                  <div className="max-h-60 overflow-y-auto space-y-0.5 pr-0.5">
+                    {accounts.map((acc) => {
+                      const isChecked = selectedAccountIds.includes(acc.id);
+                      const displayName = getAccountDisplayName(acc);
+                      return (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          onClick={() => toggleAccountId(acc.id)}
+                          aria-pressed={isChecked}
+                          className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-left transition-colors cursor-pointer ${
+                            isChecked
+                              ? "bg-cyan-500/15 text-white font-medium"
+                              : "text-white/75 hover:bg-white/5"
+                          }`}
+                        >
+                          <span
+                            className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                              isChecked
+                                ? "bg-cyan-500 border-cyan-400 text-[#0B0F1E]"
+                                : "border-white/25 bg-white/5"
+                            }`}
+                          >
+                            {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
+                          </span>
+                          <span className="flex-1 min-w-0">
+                            <span className="block truncate">{displayName}</span>
+                            {acc.mask && (
+                              <span className="block text-[10px] font-mono text-white/45">
+                                ••{acc.mask}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Category Dropdown */}
           <div className="relative w-[145px] sm:w-[160px]">

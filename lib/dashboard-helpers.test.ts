@@ -5,6 +5,7 @@ import {
   extractCategories,
   applyAccountTypeFilter,
   applyAccountFilter,
+  applyAccountsFilter,
   resetTransactionFilters,
   getAccountDisplayName,
   calculateCreditUtilization,
@@ -118,6 +119,7 @@ describe("Dashboard Helpers - Filter State Transitions", () => {
   const customState: TransactionFilterState = {
     selectedAccountType: "credit",
     selectedAccountId: "acc_card_1",
+    selectedAccountIds: ["acc_card_1"],
     categoryFilter: "Shopping",
     typeFilter: "expense",
     searchQuery: "Amazon",
@@ -125,10 +127,11 @@ describe("Dashboard Helpers - Filter State Transitions", () => {
     sortOrder: "asc",
   };
 
-  it("applyAccountTypeFilter resets accountId and categoryFilter", () => {
+  it("applyAccountTypeFilter resets accountId, accountIds, and categoryFilter", () => {
     const updated = applyAccountTypeFilter(customState, "depository");
     expect(updated.selectedAccountType).toBe("depository");
     expect(updated.selectedAccountId).toBe("all");
+    expect(updated.selectedAccountIds).toEqual([]);
     expect(updated.categoryFilter).toBe("all");
     // Preserves unrelated filters
     expect(updated.searchQuery).toBe("Amazon");
@@ -136,11 +139,36 @@ describe("Dashboard Helpers - Filter State Transitions", () => {
     expect(updated.sortBy).toBe("amount");
   });
 
-  it("applyAccountFilter updates accountId and resets categoryFilter", () => {
+  it("applyAccountFilter updates accountId, syncs selectedAccountIds, and resets categoryFilter", () => {
     const updated = applyAccountFilter(customState, "acc_card_2");
     expect(updated.selectedAccountId).toBe("acc_card_2");
+    expect(updated.selectedAccountIds).toEqual(["acc_card_2"]);
     expect(updated.categoryFilter).toBe("all");
     expect(updated.selectedAccountType).toBe("credit");
+  });
+
+  it("applyAccountsFilter supports multi-select, deduplication, and single-account sync", () => {
+    const multi = applyAccountsFilter(customState, ["acc_1", "acc_2", "acc_1", "all", ""]);
+    expect(multi.selectedAccountIds).toEqual(["acc_1", "acc_2"]);
+    expect(multi.selectedAccountId).toBe("all");
+    expect(multi.categoryFilter).toBe("all");
+
+    const single = applyAccountsFilter(customState, ["acc_2"]);
+    expect(single.selectedAccountIds).toEqual(["acc_2"]);
+    expect(single.selectedAccountId).toBe("acc_2");
+
+    const cleared = applyAccountsFilter(customState, []);
+    expect(cleared.selectedAccountIds).toEqual([]);
+    expect(cleared.selectedAccountId).toBe("all");
+  });
+
+  it("buildTransactionsQueryParams serializes multiple accountIds", () => {
+    const params = buildTransactionsQueryParams({
+      accountId: "acc_1",
+      accountIds: ["acc_1", "acc_2"],
+    });
+    expect(params.get("accountIds")).toBe("acc_1,acc_2");
+    expect(params.get("accountId")).toBeNull();
   });
 
   it("resetTransactionFilters resets back to defaults", () => {

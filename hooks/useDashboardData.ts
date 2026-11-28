@@ -35,6 +35,7 @@ export function useDashboardData({
 
   const {
     selectedAccountId,
+    selectedAccountIds,
     selectedAccountType,
     searchQuery,
     categoryFilter,
@@ -113,6 +114,7 @@ export function useDashboardData({
       setLoadingTransactions(true);
       const params = buildTransactionsQueryParams({
         accountId: selectedAccountId,
+        accountIds: selectedAccountIds,
         accountType: selectedAccountType,
         searchQuery,
         categoryFilter,
@@ -140,6 +142,7 @@ export function useDashboardData({
       if (isDownloadedOnPhone()) {
         const localResult = await pwaStorage.getTransactions({
           accountId: selectedAccountId !== "all" ? selectedAccountId : undefined,
+          accountIds: selectedAccountIds.length > 0 ? selectedAccountIds : undefined,
           accountType: selectedAccountType !== "all" ? selectedAccountType : undefined,
           search: searchQuery,
           category: categoryFilter !== "all" ? categoryFilter : undefined,
@@ -162,6 +165,7 @@ export function useDashboardData({
   }, [
     user,
     selectedAccountId,
+    selectedAccountIds,
     selectedAccountType,
     searchQuery,
     categoryFilter,

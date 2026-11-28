@@ -348,7 +348,10 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     }
     where.account = accountWhere;
 
-    if (filters.accountId && filters.accountId !== "all") {
+    const activeAccountIds = (filters.accountIds || []).filter((id) => id && id !== "all");
+    if (activeAccountIds.length > 0) {
+      where.accountId = { in: activeAccountIds };
+    } else if (filters.accountId && filters.accountId !== "all") {
       where.accountId = filters.accountId;
     }
 
@@ -430,7 +433,10 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     }
     where.account = accountWhere;
 
-    if (filters.accountId && filters.accountId !== "all") {
+    const activeAccountIds = (filters.accountIds || []).filter((id) => id && id !== "all");
+    if (activeAccountIds.length > 0) {
+      where.accountId = { in: activeAccountIds };
+    } else if (filters.accountId && filters.accountId !== "all") {
       where.accountId = filters.accountId;
     }
 

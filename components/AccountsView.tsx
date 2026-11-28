@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { Account, FinancialStats, Transaction } from "@/lib/db/types";
 import { formatCurrency } from "@/lib/format";
 import {
@@ -14,6 +14,7 @@ import { TransactionsLedger } from "./TransactionsLedger";
 import { PlaidLinkButton } from "./PlaidLinkButton";
 import { TabHeader } from "./TabHeader";
 import { EditAccountModal } from "./EditAccountModal";
+import { SlidingToggle } from "./SlidingToggle";
 import {
   Wallet,
   CreditCard,
@@ -29,6 +30,7 @@ import {
   DollarSign,
   Pencil,
   X,
+  ArrowUpDown,
 } from "lucide-react";
 
 interface AccountsViewProps {
@@ -38,6 +40,8 @@ interface AccountsViewProps {
   loadingStats: boolean;
   selectedAccountId: string;
   onSelectAccount: (accountId: string) => void;
+  selectedAccountIds?: string[];
+  onSelectAccounts?: (accountIds: string[]) => void;
   selectedAccountType: AccountTypeFilter;
   onSelectAccountType: (type: AccountTypeFilter) => void;
   transactions: Transaction[];
@@ -67,6 +71,8 @@ export function AccountsView({
   loadingStats: _loadingStats,
   selectedAccountId,
   onSelectAccount,
+  selectedAccountIds = [],
+  onSelectAccounts,
   selectedAccountType,
   onSelectAccountType,
   transactions,
@@ -90,6 +96,49 @@ export function AccountsView({
 }: AccountsViewProps) {
   const [accountSearch, setAccountSearch] = useState("");
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+  const [mobileView, setMobileView] = useState<"accounts" | "transactions">("accounts");
+
+  // If navigated here with a focus context (e.g. from Cashflow Breakdown or Benefits), show transactions on mobile
+  useEffect(() => {
+    if (focusContext) {
+      setMobileView("transactions");
+    }
+  }, [focusContext]);
+
+  const activeAccountIds = useMemo(() => {
+    if (selectedAccountIds.length > 0) return selectedAccountIds;
+    if (selectedAccountId && selectedAccountId !== "all") return [selectedAccountId];
+    return [];
+  }, [selectedAccountIds, selectedAccountId]);
+
+  const scrollToTransactions = () => {
+    if (typeof window === "undefined") return;
+    requestAnimationFrame(() => {
+      document
+        .getElementById("transactions-ledger-section")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
+  const handleAccountCardClick = (accountId: string) => {
+    if (onSelectAccounts) {
+      onSelectAccounts([accountId]);
+    } else {
+      onSelectAccount(accountId);
+    }
+    if (typeof window !== "undefined" && window.innerWidth < 640) {
+      setMobileView("transactions");
+    }
+    scrollToTransactions();
+  };
+
+  const handleClearAccountFilter = () => {
+    if (onSelectAccounts) {
+      onSelectAccounts([]);
+    } else {
+      onSelectAccount("all");
+    }
+  };
 
   // Grouped accounts
   const depositoryAccounts = useMemo(() => accounts.filter((a) => a.type === "depository"), [accounts]);
@@ -133,8 +182,16 @@ export function AccountsView({
   }, [accounts, selectedAccountType, accountSearch]);
 
   const selectedAccount = useMemo(
-    () => accounts.find((a) => a.id === selectedAccountId),
-    [accounts, selectedAccountId]
+    () =>
+      activeAccountIds.length === 1
+        ? accounts.find((a) => a.id === activeAccountIds[0])
+        : undefined,
+    [accounts, activeAccountIds]
+  );
+
+  const selectedAccountsList = useMemo(
+    () => accounts.filter((a) => activeAccountIds.includes(a.id)),
+    [accounts, activeAccountIds]
   );
 
   const tabs: {
@@ -227,6 +284,25 @@ export function AccountsView({
         actions={<PlaidLinkButton onSuccess={onRefresh} />}
       />
 
+      {/* Mobile-only View Switcher: Accounts OR Transactions */}
+      <div className="sm:hidden">
+        <SlidingToggle<"accounts" | "transactions">
+          value={mobileView}
+          onChange={setMobileView}
+          options={[
+            { id: "accounts", label: "Accounts", icon: Wallet, count: accounts.length },
+            { id: "transactions", label: "Transactions", icon: ArrowUpDown, count: totalTransactions },
+          ]}
+          fullWidth={true}
+          shape="rounded"
+          size="md"
+          activeColor="cyan"
+          aria-label="Accounts screen view"
+        />
+      </div>
+
+      {/* Accounts Section (hidden on mobile when viewing Transactions) */}
+      <div className={mobileView === "accounts" ? "space-y-6" : "hidden sm:block sm:space-y-6"}>
       {/* 2. Global Wealth & Balance Sheet Metrics */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="glass-card rounded-2xl p-4 border border-cyan-500/20 bg-gradient-to-br from-cyan-500/10 via-transparent to-transparent">
@@ -335,9 +411,9 @@ export function AccountsView({
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
         {/* "All Accounts" / Selected Category Selector Card */}
         <div
-          onClick={() => onSelectAccount("all")}
+          onClick={handleClearAccountFilter}
           className={`glass-card rounded-2xl p-4 border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
-            selectedAccountId === "all"
+            activeAccountIds.length === 0
               ? "border-cyan-400/80 bg-gradient-to-br from-cyan-500/15 via-[#161B33] to-[#0E1224] ring-2 ring-cyan-400/30 shadow-lg shadow-cyan-500/10"
               : "border-white/10 bg-[#13182C]/70 hover:border-white/20 hover:bg-[#13182C]"
           }`}
@@ -370,7 +446,7 @@ export function AccountsView({
 
           <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between">
             <span className="text-[11px] font-medium text-cyan-300 flex items-center gap-1">
-              {selectedAccountId === "all" ? (
+              {activeAccountIds.length === 0 ? (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>{activeSummary.viewingLabel}</span>
@@ -394,7 +470,7 @@ export function AccountsView({
 
         {/* Individual Account Cards */}
         {filteredAccounts.map((account) => {
-          const isSelected = selectedAccountId === account.id;
+          const isSelected = activeAccountIds.includes(account.id);
           const gradientClass = getAccountGradient(account);
           const subtypeLabel = getSubtypeLabel(account);
           const isCredit = account.type === "credit";
@@ -404,7 +480,7 @@ export function AccountsView({
           return (
             <div
               key={account.id}
-              onClick={() => onSelectAccount(account.id)}
+              onClick={() => handleAccountCardClick(account.id)}
               className={`glass-card rounded-2xl p-4 border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
                 isSelected
                   ? "border-cyan-400 ring-2 ring-cyan-400/40 shadow-xl shadow-cyan-500/10 bg-[#161B33]"
@@ -551,19 +627,31 @@ export function AccountsView({
           </button>
         </div>
       )}
+      </div>
 
       {/* 5. Scoped Transactions Ledger for Accounts Page */}
-      <div id="transactions-ledger-section" className="pt-2 border-t border-white/10 scroll-mt-6">
+      <div
+        id="transactions-ledger-section"
+        className={
+          mobileView === "transactions"
+            ? "pt-2 sm:border-t sm:border-white/10 scroll-mt-6"
+            : "hidden sm:block pt-2 border-t border-white/10 scroll-mt-6"
+        }
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg sm:text-xl font-bold text-white">
-                {selectedAccount ? `Transactions: ${getAccountDisplayName(selectedAccount)}` : "All Account Transactions"}
+                {selectedAccount
+                  ? `Transactions: ${getAccountDisplayName(selectedAccount)}`
+                  : activeAccountIds.length > 1
+                  ? `Transactions: ${activeAccountIds.length} Accounts`
+                  : "All Account Transactions"}
               </h2>
-              {selectedAccount && (
+              {activeAccountIds.length > 0 && (
                 <button
-                  onClick={() => onSelectAccount("all")}
-                  className="px-2 py-0.5 rounded-md bg-white/10 text-[11px] text-slate-300 hover:text-white flex items-center gap-1"
+                  onClick={handleClearAccountFilter}
+                  className="px-2 py-0.5 rounded-md bg-white/10 text-[11px] text-slate-300 hover:text-white flex items-center gap-1 cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                   <span>Clear account filter</span>
@@ -573,6 +661,8 @@ export function AccountsView({
             <p className="text-xs text-slate-400 mt-0.5">
               {selectedAccount
                 ? `Showing activity scoped to ${getAccountDisplayName(selectedAccount)} (${selectedAccount.mask ? `•••• ${selectedAccount.mask}` : selectedAccount.type})`
+                : activeAccountIds.length > 1
+                ? `Showing activity scoped to ${selectedAccountsList.map((a) => getAccountDisplayName(a)).join(", ")}`
                 : "Showing combined transaction history across all connected accounts."}
             </p>
           </div>
@@ -603,6 +693,12 @@ export function AccountsView({
           sortOrder={sortOrder}
           onSortChange={onSortChange}
           categories={categories}
+          accounts={accounts}
+          selectedAccountIds={activeAccountIds}
+          onAccountIdsChange={
+            onSelectAccounts ??
+            ((ids) => onSelectAccount(ids.length === 1 ? ids[0] : "all"))
+          }
           focusContext={focusContext}
           onClearFocus={onClearFocus}
         />

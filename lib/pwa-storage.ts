@@ -377,8 +377,12 @@ export const pwaStorage = {
     try {
       let txs = await getAllItems<Transaction>(STORES.TRANSACTIONS);
 
-      // Filter by account ID
-      if (filters.accountId && filters.accountId !== "all") {
+      // Filter by account ID(s)
+      const activeAccountIds = (filters.accountIds || []).filter((id) => id && id !== "all");
+      if (activeAccountIds.length > 0) {
+        const accountIdSet = new Set(activeAccountIds);
+        txs = txs.filter((t) => accountIdSet.has(t.account_id));
+      } else if (filters.accountId && filters.accountId !== "all") {
         txs = txs.filter((t) => t.account_id === filters.accountId);
       }
 

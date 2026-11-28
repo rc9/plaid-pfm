@@ -102,6 +102,8 @@ export default function Home() {
                 loadingStats={loadingStats || authLoading}
                 selectedAccountId={filters.selectedAccountId}
                 onSelectAccount={filters.handleSelectAccount}
+                selectedAccountIds={filters.selectedAccountIds}
+                onSelectAccounts={filters.handleSelectAccounts}
                 selectedAccountType={filters.selectedAccountType}
                 onSelectAccountType={filters.handleSelectAccountType}
                 transactions={transactions}
