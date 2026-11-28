@@ -457,7 +457,7 @@ export function BenefitsView({
 
                   return (
                     <div
-                      key={benefit.rule.id}
+                      key={`${card.account.id}-${benefit.rule.id}`}
                         onClick={() => {
                           if (hasMatchingTxs && onFocusBenefitTransactions) {
                             onFocusBenefitTransactions({

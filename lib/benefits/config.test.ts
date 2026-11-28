@@ -137,25 +137,26 @@ describe('Benefits Config - matchCardConfig with Plaid account names', () => {
 describe('Benefits Config - getCardConfigs & getCardConfigMap', () => {
   it('includes test cards in non-production and excludes them when VERCEL_ENV is production', () => {
     expect(getCardConfigs().some((c) => c.id === 'plaid_diamond')).toBe(true);
-    expect(getCardConfigs().some((c) => c.id === 'plaid_welcome_test')).toBe(true);
-    expect(getCardConfigs().some((c) => c.id === 'plaid_starter_test')).toBe(true);
-    expect(matchCardConfig('Plaid Credit Card', 'Plaid Diamond 12.5% APR Interest Credit Card')?.id).toBe(
-      'plaid_diamond'
+    const matchedDiamond = matchCardConfig(
+      'Plaid Credit Card',
+      'Plaid Diamond 12.5% APR Interest Credit Card'
     );
-    expect(matchCardConfig('Plaid Welcome Rewards Test Card', null)?.id).toBe('plaid_welcome_test');
-    expect(matchCardConfig('Plaid Starter Rewards Test Card', null)?.id).toBe('plaid_starter_test');
+    expect(matchedDiamond?.id).toBe('plaid_diamond');
+    expect(matchedDiamond?.benefits.some((b) => b.id === 'plaid_diamond_welcome_bonus')).toBe(true);
+    expect(
+      matchedDiamond?.benefits.some((b) => b.id === 'plaid_diamond_extended_welcome_bonus')
+    ).toBe(true);
+    expect(
+      matchedDiamond?.benefits.some((b) => b.id === 'plaid_diamond_starter_welcome_bonus')
+    ).toBe(true);
     expect(getCardConfigMap().has('plaid_diamond')).toBe(true);
-    expect(getCardConfigMap().has('plaid_welcome_test')).toBe(true);
 
     const origEnv = process.env.VERCEL_ENV;
     try {
       process.env.VERCEL_ENV = 'production';
       expect(getCardConfigs().some((c) => c.id === 'plaid_diamond')).toBe(false);
-      expect(getCardConfigs().some((c) => c.id === 'plaid_welcome_test')).toBe(false);
-      expect(getCardConfigs().some((c) => c.id === 'plaid_starter_test')).toBe(false);
       expect(PRIORITIZED_CARD_CONFIGS.some((c) => c.id === 'plaid_diamond')).toBe(false);
       expect(matchCardConfig('Plaid Credit Card', 'Plaid Diamond 12.5% APR Interest Credit Card')).toBeNull();
-      expect(matchCardConfig('Plaid Welcome Rewards Test Card', null)).toBeNull();
       expect(getCardConfigMap().has('plaid_diamond')).toBe(false);
     } finally {
       process.env.VERCEL_ENV = origEnv;

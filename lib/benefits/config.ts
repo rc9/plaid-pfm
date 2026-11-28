@@ -189,6 +189,34 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
       },
     },
     {
+      id: 'plaid_diamond_extended_welcome_bonus',
+      name: '100,000 Points 6-Month Welcome Offer',
+      description:
+        'Test benefit: earn 100,000 bonus points after spending $5,000 on eligible purchases in the first 180 days from account opening.',
+      period: BenefitPeriod.ONE_TIME,
+      limit: 5000,
+      timeLimitDays: 180,
+      type: BenefitType.SIGNUP_BONUS,
+      rewardDescription: '100,000 Test Bonus Points',
+      criteria: {
+        excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+      },
+    },
+    {
+      id: 'plaid_diamond_starter_welcome_bonus',
+      name: '$150 Starter Welcome Bonus',
+      description:
+        'Test benefit: earn a $150 welcome bonus after spending $500 on eligible purchases in the first 30 days from account opening.',
+      period: BenefitPeriod.ONE_TIME,
+      limit: 500,
+      timeLimitDays: 30,
+      type: BenefitType.SIGNUP_BONUS,
+      rewardDescription: '$150 Starter Bonus Cash Back',
+      criteria: {
+        excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+      },
+    },
+    {
       id: 'plaid_diamond_spend_threshold',
       name: '$15,000 Annual Diamond Milestone',
       description:
@@ -204,73 +232,7 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
   ],
 };
 
-/**
- * Additional non-production test cards for validating welcome offer durations and heuristics
- * (e.g. 180-day extended welcome offers and 30-day starter welcome offers).
- */
-export const PLAID_WELCOME_TEST_CONFIG: CardConfig = {
-  id: 'plaid_welcome_test',
-  name: 'Plaid Welcome Rewards Test Card',
-  shortName: 'Plaid Welcome Test',
-  matchNames: [
-    'plaid welcome test',
-    'plaid welcome rewards',
-    'plaid welcome rewards test card',
-  ],
-  cardGradient: 'from-violet-500 via-purple-600 to-indigo-800',
-  cardNetwork: 'VISA',
-  benefits: [
-    {
-      id: 'plaid_welcome_test_bonus',
-      name: '100,000 Points 6-Month Welcome Offer',
-      description:
-        'Test benefit: earn 100,000 bonus points after spending $5,000 on eligible purchases in the first 180 days from account opening.',
-      period: BenefitPeriod.ONE_TIME,
-      limit: 5000,
-      timeLimitDays: 180,
-      type: BenefitType.SIGNUP_BONUS,
-      rewardDescription: '100,000 Test Bonus Points',
-      criteria: {
-        excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
-      },
-    },
-  ],
-};
-
-export const PLAID_STARTER_TEST_CONFIG: CardConfig = {
-  id: 'plaid_starter_test',
-  name: 'Plaid Starter Rewards Test Card',
-  shortName: 'Plaid Starter Test',
-  matchNames: [
-    'plaid starter test',
-    'plaid starter rewards',
-    'plaid starter rewards test card',
-  ],
-  cardGradient: 'from-emerald-500 via-teal-600 to-cyan-800',
-  cardNetwork: 'VISA',
-  benefits: [
-    {
-      id: 'plaid_starter_welcome_bonus',
-      name: '$150 Starter Welcome Bonus',
-      description:
-        'Test benefit: earn a $150 welcome bonus after spending $500 on eligible purchases in the first 30 days from account opening.',
-      period: BenefitPeriod.ONE_TIME,
-      limit: 500,
-      timeLimitDays: 30,
-      type: BenefitType.SIGNUP_BONUS,
-      rewardDescription: '$150 Starter Bonus Cash Back',
-      criteria: {
-        excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
-      },
-    },
-  ],
-};
-
-export const TEST_CARD_CONFIGS: CardConfig[] = [
-  PLAID_DIAMOND_TEST_CONFIG,
-  PLAID_WELCOME_TEST_CONFIG,
-  PLAID_STARTER_TEST_CONFIG,
-];
+export const TEST_CARD_CONFIGS: CardConfig[] = [PLAID_DIAMOND_TEST_CONFIG];
 
 /**
  * Returns true if the current environment is NOT production Vercel.

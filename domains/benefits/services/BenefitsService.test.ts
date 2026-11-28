@@ -1098,29 +1098,34 @@ describe("BenefitsService - Service Layer Orchestration", () => {
   });
 
   it("marks 180-day test & production welcome offers ineligible on Plaid Trial 75-day pre-link history and skips recalculation on future syncs or loads", async () => {
+    const welcomeRuleIds = new Set([
+      "plaid_diamond_welcome_bonus",
+      "plaid_diamond_extended_welcome_bonus",
+      "plaid_diamond_starter_welcome_bonus",
+    ]);
     const upsertedInputs: UpsertAccountBenefitStateInput[] = [];
     const mockAccount: Account = {
-      id: "acc_welcome_test_trial",
-      plaid_account_id: "acc_welcome_test_trial",
+      id: "E8RbBoxQ3gFqMR4PAmvlCXjn4JPbqri4rnZp3",
+      plaid_account_id: "E8RbBoxQ3gFqMR4PAmvlCXjn4JPbqri4rnZp3",
       user_id: "user_trial",
-      item_id: "link_trial",
-      name: "Plaid Welcome Rewards Test Card",
-      official_name: "Plaid Welcome Rewards Test Card",
-      mask: "7701",
+      item_id: "item_Vdo6yV83q7CMkmZXedB1ipW7QWxvgBc6lB3Eo",
+      name: "Plaid Credit Card",
+      official_name: "Plaid Diamond 12.5% APR Interest Credit Card",
+      mask: "3333",
       type: "credit",
       subtype: "credit card",
-      current_balance: 500,
-      available_balance: 14500,
-      limit_amount: 15000,
+      current_balance: 410,
+      available_balance: null,
+      limit_amount: 2000,
       iso_currency_code: "USD",
-      color_gradient: null,
+      color_gradient: "from-pink-500 via-rose-500 to-yellow-400",
       created_at: "2026-10-01T00:00:00.000Z",
       updated_at: "2026-10-01T00:00:00.000Z",
     };
 
     const trialTx: Transaction = {
       id: "tx_trial_75d",
-      account_id: "acc_welcome_test_trial",
+      account_id: mockAccount.id,
       amount: 6000, // Even high spend in truncated trial window shouldn't trigger false completion
       date: "2026-07-18", // 75 days before Oct 1 link (< 180d, >= 60d pre-link)
       authorized_date: null,
@@ -1154,16 +1159,24 @@ describe("BenefitsService - Service Layer Orchestration", () => {
           spent_amount: input.spent_amount,
           status: input.status ?? BenefitStatus.ACTIVE,
           last_transaction_date_applied: input.last_transaction_date_applied ?? null,
-          updated_at: "2026-10-01T12:00:00.000Z",
+          // Keep non-terminal recurring rules fresh past trialTx.updated_at while terminal welcome rules remain older
+          updated_at: welcomeRuleIds.has(input.benefit_id)
+            ? "2026-10-01T12:00:00.000Z"
+            : "2026-10-03T00:00:00.000Z",
         };
-        existingStates.splice(0, existingStates.length, record);
+        const existingIdx = existingStates.findIndex((s) => s.benefit_id === input.benefit_id);
+        if (existingIdx >= 0) {
+          existingStates[existingIdx] = record;
+        } else {
+          existingStates.push(record);
+        }
         return record;
       }),
     });
 
     const service = new BenefitsService(mockRepo);
 
-    // 1. Initial sync persists status: 'ineligible'
+    // 1. Initial sync persists status: 'ineligible' for all Plaid Diamond welcome offers
     await service.evaluateAccountBenefits(
       {
         id: mockAccount.id,
@@ -1175,16 +1188,19 @@ describe("BenefitsService - Service Layer Orchestration", () => {
       },
       referenceNow
     );
-    expect(upsertedInputs.length).toBe(1);
-    expect(upsertedInputs[0].benefit_id).toBe("plaid_welcome_test_bonus");
-    expect(upsertedInputs[0].status).toBe("ineligible");
-    expect(upsertedInputs[0].spent_amount).toBe(0);
+    const welcomeUpserts = upsertedInputs.filter((u) => welcomeRuleIds.has(u.benefit_id));
+    expect(welcomeUpserts.length).toBe(3);
+    for (const u of welcomeUpserts) {
+      expect(u.status).toBe("ineligible");
+      expect(u.spent_amount).toBe(0);
+    }
 
-    // 2. Subsequent sync check returns shouldReload: false even when latest tx is newer
+    // 2. Subsequent sync check returns shouldReload: false (ignores older updated_at on terminal ineligible rules)
     const reloadCheck = await service.checkUserBenefitsNeedReload("user_trial", referenceNow);
     expect(reloadCheck.shouldReload).toBe(false);
 
-    // 3. Explicit evaluateAccountBenefits skips terminal ineligible welcome offer
+    // 3. Explicit evaluateAccountBenefits skips terminal ineligible welcome offers
+    const upsertCountBefore = upsertedInputs.length;
     await service.evaluateAccountBenefits(
       {
         id: mockAccount.id,
@@ -1196,15 +1212,21 @@ describe("BenefitsService - Service Layer Orchestration", () => {
       },
       referenceNow
     );
-    expect(upsertedInputs.length).toBe(1); // Not re-upserted!
+    const reupsertedWelcome = upsertedInputs
+      .slice(upsertCountBefore)
+      .filter((u) => welcomeRuleIds.has(u.benefit_id));
+    expect(reupsertedWelcome.length).toBe(0);
 
-    // 4. Dashboard load skips querying transactions and omits ineligible welcome offer
-    vi.mocked(mockRepo.getTransactionsForAccount).mockClear();
+    // 4. Dashboard load omits ineligible welcome offers and saves no welcome offer snapshots
     const dashboard = await service.getEvaluatedBenefitsDashboard("user_trial", referenceNow);
-    expect(mockRepo.getTransactionsForAccount).not.toHaveBeenCalled();
-    expect(mockRepo.saveBenefitPeriodSnapshots).not.toHaveBeenCalled();
-    expect(dashboard.cards[0].benefits).toEqual([]);
-    expect(dashboard.cards[0].previousBenefits).toEqual([]);
+    const dashboardSavedSnapshots = vi
+      .mocked(mockRepo.saveBenefitPeriodSnapshots)
+      .mock.calls.flatMap((call) => call[0]);
+    expect(dashboardSavedSnapshots.some((s) => welcomeRuleIds.has(s.benefit_id))).toBe(false);
+    expect(dashboard.cards[0].benefits.some((b) => welcomeRuleIds.has(b.rule.id))).toBe(false);
+    expect(dashboard.cards[0].previousBenefits.some((b) => welcomeRuleIds.has(b.rule.id))).toBe(
+      false
+    );
   });
 
   it("persists completed welcome offer state and snapshot on sync and skips recalculation afterwards", async () => {
@@ -1213,27 +1235,27 @@ describe("BenefitsService - Service Layer Orchestration", () => {
     const existingStates: AccountBenefitStateRecord[] = [];
 
     const mockStarterAccount: Account = {
-      id: "acc_starter_new",
-      plaid_account_id: "acc_starter_new",
+      id: "acc_diamond_new",
+      plaid_account_id: "acc_diamond_new",
       user_id: "user_starter",
       item_id: "link_starter",
-      name: "Plaid Starter Rewards Test Card",
-      official_name: "Plaid Starter Rewards Test Card",
-      mask: "7702",
+      name: "Plaid Credit Card",
+      official_name: "Plaid Diamond 12.5% APR Interest Credit Card",
+      mask: "3333",
       type: "credit",
       subtype: "credit card",
-      current_balance: 600,
-      available_balance: 4400,
-      limit_amount: 5000,
+      current_balance: 410,
+      available_balance: null,
+      limit_amount: 2000,
       iso_currency_code: "USD",
-      color_gradient: null,
+      color_gradient: "from-pink-500 via-rose-500 to-yellow-400",
       created_at: "2026-09-25T00:00:00.000Z",
       updated_at: "2026-09-25T00:00:00.000Z",
     };
 
     const spendTx: Transaction = {
       id: "tx_starter_1",
-      account_id: "acc_starter_new",
+      account_id: "acc_diamond_new",
       amount: 600,
       date: "2026-09-28",
       authorized_date: null,
@@ -1268,7 +1290,12 @@ describe("BenefitsService - Service Layer Orchestration", () => {
           last_transaction_date_applied: input.last_transaction_date_applied ?? null,
           updated_at: "2026-09-29T12:00:00.000Z",
         };
-        existingStates.splice(0, existingStates.length, rec);
+        const existingIdx = existingStates.findIndex((s) => s.benefit_id === input.benefit_id);
+        if (existingIdx >= 0) {
+          existingStates[existingIdx] = rec;
+        } else {
+          existingStates.push(rec);
+        }
         return rec;
       }),
       saveBenefitPeriodSnapshots: vi.fn().mockImplementation(async (snaps) => {
@@ -1289,18 +1316,22 @@ describe("BenefitsService - Service Layer Orchestration", () => {
       referenceNow
     );
 
-    expect(upsertedInputs.length).toBe(1);
-    expect(upsertedInputs[0].status).toBe("completed");
-    expect(upsertedInputs[0].spent_amount).toBe(500);
-    expect(savedSnapshots.length).toBe(1);
-    expect(savedSnapshots[0].status).toBe("completed");
-    expect(savedSnapshots[0].period_label).toBe("Welcome Offer");
+    const starterUpsert = upsertedInputs.find(
+      (u) => u.benefit_id === "plaid_diamond_starter_welcome_bonus"
+    );
+    expect(starterUpsert?.status).toBe("completed");
+    expect(starterUpsert?.spent_amount).toBe(500);
+    const starterSnap = savedSnapshots.find(
+      (s) => s.benefit_id === "plaid_diamond_starter_welcome_bonus"
+    );
+    expect(starterSnap?.status).toBe("completed");
+    expect(starterSnap?.period_label).toBe("Welcome Offer");
 
-    // Subsequent reload check does not trigger recalculation
+    // Subsequent reload check does not trigger recalculation (all states updated at 2026-09-29 > tx 2026-09-28)
     const reloadCheck = await service.checkUserBenefitsNeedReload("user_starter", referenceNow);
     expect(reloadCheck.shouldReload).toBe(false);
 
-    // After 30-day window passes, dashboard moves it to previousBenefits without saving new snapshots on load
+    // After 30-day window passes, dashboard moves starter welcome offer to previousBenefits without saving new snapshots on load
     vi.mocked(mockRepo.saveBenefitPeriodSnapshots).mockClear();
     const afterWindowNow = new Date("2026-11-15T12:00:00.000Z");
     const mockRepoAfter = createMockBenefitRepository({
@@ -1320,10 +1351,26 @@ describe("BenefitsService - Service Layer Orchestration", () => {
     });
     const serviceAfter = new BenefitsService(mockRepoAfter);
     const dashAfter = await serviceAfter.getEvaluatedBenefitsDashboard("user_starter", afterWindowNow);
-    expect(dashAfter.cards[0].benefits.length).toBe(0);
-    expect(dashAfter.cards[0].previousBenefits.length).toBe(1);
-    expect(dashAfter.cards[0].previousBenefits[0].status).toBe("completed");
-    expect(mockRepoAfter.saveBenefitPeriodSnapshots).not.toHaveBeenCalled();
+    expect(
+      dashAfter.cards[0].benefits.some(
+        (b) => b.rule.id === "plaid_diamond_starter_welcome_bonus"
+      )
+    ).toBe(false);
+    const prevStarter = dashAfter.cards[0].previousBenefits.find(
+      (b) => b.rule.id === "plaid_diamond_starter_welcome_bonus"
+    );
+    expect(prevStarter?.status).toBe("completed");
+    const afterLoadSavedSnapshots = vi
+      .mocked(mockRepoAfter.saveBenefitPeriodSnapshots)
+      .mock.calls.flatMap((call) => call[0]);
+    expect(
+      afterLoadSavedSnapshots.some(
+        (s) =>
+          s.benefit_id === "plaid_diamond_starter_welcome_bonus" ||
+          s.benefit_id === "plaid_diamond_welcome_bonus" ||
+          s.benefit_id === "plaid_diamond_extended_welcome_bonus"
+      )
+    ).toBe(false);
   });
 
   it("transitions active welcome offer to ineligible if Historical Update backfills older pre-link transactions", async () => {
