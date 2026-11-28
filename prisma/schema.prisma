@@ -186,6 +186,7 @@ enum BenefitStatus {
   active
   completed
   expired
+  ineligible
 }
 
 model Bill {

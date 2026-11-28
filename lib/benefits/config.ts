@@ -1,5 +1,5 @@
 import { CardConfig } from './types';
-import { DEFAULT_PAYMENT_EXCLUSIONS } from './constants';
+import { BenefitPeriod, BenefitType, DEFAULT_PAYMENT_EXCLUSIONS } from './constants';
 import { AMEX_CARD_CONFIGS } from './cards/amex';
 import { CHASE_CARD_CONFIGS } from './cards/chase';
 import { CAPITAL_ONE_CARD_CONFIGS } from './cards/capital_one';
@@ -39,9 +39,9 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
       name: '$50 Monthly Fitness & Climbing Credit',
       description:
         'Earn up to $50 each month in statement credits for fitness and climbing gym memberships (including Touchstone Climbing).',
-      period: 'monthly',
+      period: BenefitPeriod.MONTHLY,
       limit: 50,
-      type: 'credit',
+      type: BenefitType.CREDIT,
       rewardDescription: '$50 Fitness Credit',
       criteria: {
         merchants: ['touchstone', 'touchstone climbing', 'climbing'],
@@ -53,9 +53,9 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
       name: '$100 Monthly Flight Credit',
       description:
         'Earn up to $100 back in statement credits each month on purchases directly with partner airlines (including United Airlines).',
-      period: 'monthly',
+      period: BenefitPeriod.MONTHLY,
       limit: 100,
-      type: 'credit',
+      type: BenefitType.CREDIT,
       rewardDescription: '$100 Flight Credit',
       criteria: {
         merchants: ['united airlines', 'united'],
@@ -67,9 +67,9 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
       name: '$20 Monthly Fast Dining Credit',
       description:
         'Receive up to $20 back each month in statement credits on fast dining and takeout purchases.',
-      period: 'monthly',
+      period: BenefitPeriod.MONTHLY,
       limit: 20,
-      type: 'credit',
+      type: BenefitType.CREDIT,
       rewardDescription: '$20 Dining Credit',
       criteria: {
         merchants: ['kfc'],
@@ -81,9 +81,9 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
       name: '$30 Monthly Tech & Internet Credit',
       description:
         'Receive up to $30 back each month in statement credits for home internet, cable, and tech utility services (including Tectra Inc).',
-      period: 'monthly',
+      period: BenefitPeriod.MONTHLY,
       limit: 30,
-      type: 'credit',
+      type: BenefitType.CREDIT,
       rewardDescription: '$30 Tech Credit',
       criteria: {
         merchants: ['tectra', 'tectra inc'],
@@ -95,9 +95,9 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
       name: '$15 Monthly Digital Entertainment & Music Credit',
       description:
         'Receive up to $15 back each month on eligible music, streaming, and entertainment subscriptions (including Spotify).',
-      period: 'monthly',
+      period: BenefitPeriod.MONTHLY,
       limit: 15,
-      type: 'credit',
+      type: BenefitType.CREDIT,
       rewardDescription: '$15 Streaming Credit',
       criteria: {
         merchants: ['spotify'],
@@ -109,9 +109,9 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
       name: '$25 Monthly Grocery & Essentials Credit',
       description:
         "Get up to $25 in monthly statement credits on grocery purchases at supermarkets and specialty grocers (including Trader Joe's).",
-      period: 'monthly',
+      period: BenefitPeriod.MONTHLY,
       limit: 25,
-      type: 'credit',
+      type: BenefitType.CREDIT,
       rewardDescription: '$25 Grocery Credit',
       criteria: {
         merchants: ['trader joe', "trader joe's"],
@@ -123,9 +123,9 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
       name: '$25 Monthly Gas & Transit Credit',
       description:
         'Earn up to $25 back each month on fuel and transit expenses (including Shell).',
-      period: 'monthly',
+      period: BenefitPeriod.MONTHLY,
       limit: 25,
-      type: 'credit',
+      type: BenefitType.CREDIT,
       rewardDescription: '$25 Gas Credit',
       criteria: {
         merchants: ['shell'],
@@ -137,9 +137,9 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
       name: '$50 Quarterly Cycling & Micromobility Credit',
       description:
         'Earn up to $50 per calendar quarter on bike shop, rental, and micromobility purchases (including Madison Bicycle Shop).',
-      period: 'quarterly',
+      period: BenefitPeriod.QUARTERLY,
       limit: 50,
-      type: 'credit',
+      type: BenefitType.CREDIT,
       rewardDescription: '$50 Cycling Credit',
       criteria: {
         merchants: ['madison bicycle', 'bicycle'],
@@ -151,9 +151,9 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
       name: '$150 Semiannual Adventure & Travel Credit',
       description:
         'Earn up to $150 in statement credits every 6 months (Jan–Jun and Jul–Dec) on flights, bike equipment, and outdoor climbing.',
-      period: 'semiannually',
+      period: BenefitPeriod.SEMIANNUALLY,
       limit: 150,
-      type: 'credit',
+      type: BenefitType.CREDIT,
       rewardDescription: '$150 Adventure Credit',
       criteria: {
         merchants: ['united airlines', 'united', 'madison bicycle', 'touchstone climbing', 'touchstone'],
@@ -165,9 +165,9 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
       name: '$300 Annual Airline & Travel Credit',
       description:
         'Get up to $300 in automatic statement credits each calendar year for flight and airline incidental purchases.',
-      period: 'yearly',
+      period: BenefitPeriod.YEARLY,
       limit: 300,
-      type: 'credit',
+      type: BenefitType.CREDIT,
       rewardDescription: '$300 Travel Credit',
       criteria: {
         merchants: ['united airlines', 'united'],
@@ -179,11 +179,39 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
       name: '60,000 Bonus Points Welcome Offer',
       description:
         'Earn 60,000 bonus points after spending $3,000 on purchases in the first 90 days from account opening.',
-      period: 'one_time',
+      period: BenefitPeriod.ONE_TIME,
       limit: 3000,
       timeLimitDays: 90,
-      type: 'signup_bonus',
+      type: BenefitType.SIGNUP_BONUS,
       rewardDescription: '60,000 Bonus Points',
+      criteria: {
+        excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+      },
+    },
+    {
+      id: 'plaid_diamond_extended_welcome_bonus',
+      name: '100,000 Points 6-Month Welcome Offer',
+      description:
+        'Test benefit: earn 100,000 bonus points after spending $5,000 on eligible purchases in the first 180 days from account opening.',
+      period: BenefitPeriod.ONE_TIME,
+      limit: 5000,
+      timeLimitDays: 180,
+      type: BenefitType.SIGNUP_BONUS,
+      rewardDescription: '100,000 Test Bonus Points',
+      criteria: {
+        excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
+      },
+    },
+    {
+      id: 'plaid_diamond_starter_welcome_bonus',
+      name: '$150 Starter Welcome Bonus',
+      description:
+        'Test benefit: earn a $150 welcome bonus after spending $500 on eligible purchases in the first 30 days from account opening.',
+      period: BenefitPeriod.ONE_TIME,
+      limit: 500,
+      timeLimitDays: 30,
+      type: BenefitType.SIGNUP_BONUS,
+      rewardDescription: '$150 Starter Bonus Cash Back',
       criteria: {
         excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
       },
@@ -193,9 +221,9 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
       name: '$15,000 Annual Diamond Milestone',
       description:
         'Spend $15,000 annually across eligible purchases to unlock Diamond Premier status perks and 25,000 bonus points.',
-      period: 'yearly',
+      period: BenefitPeriod.YEARLY,
       limit: 15000,
-      type: 'spend_threshold',
+      type: BenefitType.SPEND_THRESHOLD,
       rewardDescription: '25,000 Bonus Points',
       criteria: {
         excludeDetailedCategories: DEFAULT_PAYMENT_EXCLUSIONS,
@@ -203,6 +231,8 @@ export const PLAID_DIAMOND_TEST_CONFIG: CardConfig = {
     },
   ],
 };
+
+export const TEST_CARD_CONFIGS: CardConfig[] = [PLAID_DIAMOND_TEST_CONFIG];
 
 /**
  * Returns true if the current environment is NOT production Vercel.
@@ -215,11 +245,11 @@ export function isNotProdVercel(): boolean {
 
 /**
  * Returns prioritized card configs.
- * Automatically appends PLAID_DIAMOND_TEST_CONFIG when NOT in production Vercel.
+ * Automatically appends TEST_CARD_CONFIGS when NOT in production Vercel.
  */
 export function getCardConfigs(): CardConfig[] {
   if (isNotProdVercel()) {
-    return [...PRODUCTION_CARD_CONFIGS, PLAID_DIAMOND_TEST_CONFIG];
+    return [...PRODUCTION_CARD_CONFIGS, ...TEST_CARD_CONFIGS];
   }
   return PRODUCTION_CARD_CONFIGS;
 }

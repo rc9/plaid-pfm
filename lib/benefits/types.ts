@@ -1,8 +1,6 @@
-export type BenefitPeriod = 'monthly' | 'quarterly' | 'semiannually' | 'yearly' | 'one_time';
+import { BenefitPeriod, BenefitType, CreditType, BenefitStatus } from './constants';
 
-export type BenefitType = 'credit' | 'spend_threshold' | 'signup_bonus';
-
-export type CreditType = 'rebate' | 'purchase';
+export { BenefitPeriod, BenefitType, CreditType, BenefitStatus };
 
 export type BenefitTypeFilter = 'all' | 'credit' | 'spend_threshold' | 'signup_bonus' | 'previous';
 
@@ -73,7 +71,7 @@ export interface EvaluatedBenefit {
   limitRounded: number;
   remainingAmountRounded: number;
   percentage: number;
-  status: 'active' | 'completed' | 'expired';
+  status: BenefitStatus;
   periodStart: string;
   periodEnd: string;
   periodLabel?: string;
