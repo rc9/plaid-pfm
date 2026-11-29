@@ -9,13 +9,13 @@ import type { Transaction } from "@/domains/transactions/models/Transaction";
 import type { BillRepositoryPort } from "../ports/BillRepositoryPort";
 import { PrismaBillAdapter } from "../adapters/PrismaBillAdapter";
 import { isCreditCardOrLoanPayment } from "@/lib/cashflow";
+import { getBillPastDueDate, isLoanBill } from "../utils";
 import { screenCache } from "@/lib/cache/screen-cache";
 import { ValidationError, NotFoundError } from "@/lib/errors";
 
 export { ValidationError, NotFoundError };
 
 export type BillStatus = "upcoming" | "due_soon" | "due_today" | "overdue" | "paid";
-export type BillStatementSource = "plaid_liability" | "transaction_derived" | "manual" | string;
 
 export interface EnrichedBillItem extends Bill {
   status: BillStatus;
@@ -444,9 +444,6 @@ export function deriveCreditCardBillAmount(
   const rounded = Math.round(netAmount * 100) / 100;
   return Math.max(0, rounded);
 }
-
-import { getBillPastDueDate, isLoanBill } from "../utils";
-export { getBillPastDueDate, isLoanBill };
 
 export const CC_PAYMENT_KEYWORDS =
   /\b(?:autopay|auto-pay|automatic\s+payment|payment\s*-\s*thank(?:\s*you)?|payment\s+thank\s+you|thank\s+you\s+for\s+your\s+payment|credit\s*card\s+(?:epay|payment|autopay)|card\s+payment|epay(?:\s+to|\s+payment)?|e-payment|online\s+payment\s*-\s*thank|mobile\s+payment\s*-\s*thank|payment\s+received\s*-\s*thank|payment\s+received|bill\s+payment|loan\s+payment|mortgage\s+payment|monthly\s+payment|installment\s+payment)\b/i;
