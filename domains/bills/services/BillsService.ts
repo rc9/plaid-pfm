@@ -445,38 +445,8 @@ export function deriveCreditCardBillAmount(
   return Math.max(0, rounded);
 }
 
-/**
- * Returns the date 30 days after the statement date, which is when the bill becomes past due / overdue.
- */
-export function getBillPastDueDate(statementDateStr: string): string {
-  const d = new Date(`${statementDateStr}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 30);
-  return d.toISOString().slice(0, 10);
-}
-
-/**
- * Determines whether a bill represents an installment loan or mortgage, as opposed to a revolving credit card.
- */
-export function isLoanBill(
-  bill?: { category?: string | null; name?: string | null } | null,
-  account?: { type?: string | null; subtype?: string | null } | null
-): boolean {
-  if (!bill && !account) return false;
-  const accType = (account?.type || "").toLowerCase();
-  const billCategory = (bill?.category || "").toLowerCase();
-  if (accType === "credit" || billCategory === "credit cards") return false;
-  if (accType === "loan" || billCategory === "loans & mortgages") return true;
-
-  const nameLower = `${bill?.name || ""} ${account?.subtype || ""}`.toLowerCase();
-  return (
-    nameLower.includes("mortgage") ||
-    nameLower.includes("loan") ||
-    nameLower.includes("nelnet") ||
-    nameLower.includes("student") ||
-    nameLower.includes("auto loan") ||
-    nameLower.includes("car payment")
-  );
-}
+import { getBillPastDueDate, isLoanBill } from "../utils";
+export { getBillPastDueDate, isLoanBill };
 
 export const CC_PAYMENT_KEYWORDS =
   /\b(?:autopay|auto-pay|automatic\s+payment|payment\s*-\s*thank(?:\s*you)?|payment\s+thank\s+you|thank\s+you\s+for\s+your\s+payment|credit\s*card\s+(?:epay|payment|autopay)|card\s+payment|epay(?:\s+to|\s+payment)?|e-payment|online\s+payment\s*-\s*thank|mobile\s+payment\s*-\s*thank|payment\s+received\s*-\s*thank|payment\s+received|bill\s+payment|loan\s+payment|mortgage\s+payment|monthly\s+payment|installment\s+payment)\b/i;
@@ -1031,7 +1001,6 @@ export class BillsService {
     for (const bill of sortedBills) {
       const acc = bill.accountId ? accountMap.get(bill.accountId) : null;
       const effectiveBill: Bill = { ...bill };
-      const isLoan = isLoanBill(effectiveBill, acc);
       const effectiveDueDate = effectiveBill.dueDateOverride || effectiveBill.dueDate;
 
       // For account bills: synchronize statement and bill amount from liability or payments
