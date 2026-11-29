@@ -9,6 +9,11 @@ import {
   CashflowBreakdownData,
 } from "@/lib/db/types";
 import { BenefitsDashboardData } from "@/lib/benefits/types";
+import {
+  BenefitPeriod,
+  BenefitStatus,
+  BenefitType,
+} from "@/lib/benefits/constants";
 import { BillsCalendarData } from "@/domains/bills/services/BillsService";
 import { screenCache } from "@/lib/cache/screen-cache";
 
@@ -59,7 +64,6 @@ describe("AccountsService - getUserAccountsAndLinks", () => {
         institution_name: "Chase",
         sync_cursor: null,
         status: "good",
-        client_id: "client_1",
         user_id: "user_test",
         created_at: "2026-01-01T00:00:00.000Z",
         updated_at: "2026-01-01T00:00:00.000Z",
@@ -191,7 +195,6 @@ describe("AccountsService - writeThroughAccountName validates complete screen sh
           institution_name: "Chase",
           sync_cursor: "cursor_abc",
           status: "good",
-          client_id: "client_1",
           user_id: "user_test",
           created_at: "2026-01-01T00:00:00.000Z",
           updated_at: "2026-01-01T00:00:00.000Z",
@@ -370,9 +373,9 @@ describe("AccountsService - writeThroughAccountName validates complete screen sh
               rule: {
                 id: "csp_hotel_credit",
                 name: "$50 Annual Ultimate Rewards Hotel Credit",
-                period: "yearly",
+                period: BenefitPeriod.YEARLY,
                 limit: 50,
-                type: "credit",
+                type: BenefitType.CREDIT,
                 rewardDescription: "$50 Annual Hotel Credit",
                 criteria: { highLevelCategories: ["TRAVEL"] },
               },
@@ -381,7 +384,7 @@ describe("AccountsService - writeThroughAccountName validates complete screen sh
               limitRounded: 50,
               remainingAmountRounded: 0,
               percentage: 100,
-              status: "completed",
+              status: BenefitStatus.COMPLETED,
               periodStart: "2026-01-01",
               periodEnd: "2026-12-31",
               periodLabel: "2026",

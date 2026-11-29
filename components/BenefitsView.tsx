@@ -31,6 +31,7 @@ import {
   BenefitTypeFilter,
   BenefitStatusFilter,
 } from "@/lib/benefits/types";
+import { BenefitPeriod, BenefitStatus, BenefitType } from "@/lib/benefits/constants";
 import { filterCardBenefits, computeBenefitStatusCounts } from "@/lib/benefits/filters";
 import { formatWholeDollar } from "@/lib/format";
 import { getAccountDisplayName } from "@/lib/dashboard-helpers";
@@ -145,13 +146,15 @@ export function BenefitsView({
         setLoading(true);
       }
 
-      const url = recalculate ? "/api/benefits?recalculate=true" : "/api/benefits";
-      const res = await fetch(url);
+      const res = recalculate
+        ? await fetch("/api/benefits", { method: "POST", cache: "no-store" })
+        : await fetch("/api/benefits");
       const json = await res.json();
       if (res.ok) {
-        setData(json);
+        const nextData = recalculate && json?.data ? json.data : json;
+        setData(nextData);
         if (isDownloadedOnPhone()) {
-          await pwaStorage.saveBenefits(json);
+          await pwaStorage.saveBenefits(nextData);
         }
       }
     } catch (err) {
@@ -262,10 +265,19 @@ export function BenefitsView({
     for (const card of data.cards) {
       if (selectedCardId !== "all" && card.account.id !== selectedCardId) continue;
       for (const b of card.benefits) {
-        if (b.rule.type === "signup_bonus" && b.status !== "expired") {
-          if (benefitStatusFilter === "completed" && b.status !== "completed") continue;
-          if (benefitStatusFilter === "active" && b.status !== "active") continue;
-          if (benefitStatusFilter === "expiring" && (b.status !== "active" || b.daysRemaining > 30)) continue;
+        if (
+          b.rule.type === BenefitType.SIGNUP_BONUS &&
+          b.status !== BenefitStatus.EXPIRED &&
+          b.status !== BenefitStatus.INELIGIBLE
+        ) {
+          if (benefitStatusFilter === "completed" && b.status !== BenefitStatus.COMPLETED) continue;
+          if (benefitStatusFilter === "active" && b.status !== BenefitStatus.ACTIVE) continue;
+          if (
+            benefitStatusFilter === "expiring" &&
+            (b.status !== BenefitStatus.ACTIVE || b.daysRemaining > 30)
+          ) {
+            continue;
+          }
           bonuses.push({ card, benefit: b });
         }
       }
@@ -445,7 +457,7 @@ export function BenefitsView({
 
                   return (
                     <div
-                      key={benefit.rule.id}
+                      key={`${card.account.id}-${benefit.rule.id}`}
                         onClick={() => {
                           if (hasMatchingTxs && onFocusBenefitTransactions) {
                             onFocusBenefitTransactions({
@@ -476,10 +488,17 @@ export function BenefitsView({
                             </h3>
                           </div>
 
-                          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0 flex items-center gap-1">
-                            <Clock className="w-3 h-3" />
-                            <span>{benefit.daysRemaining}d left</span>
-                          </span>
+                          {benefit.status === BenefitStatus.COMPLETED ? (
+                            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0 flex items-center gap-1">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Completed</span>
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0 flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              <span>{benefit.daysRemaining}d left</span>
+                            </span>
+                          )}
                         </div>
 
                         {/* Spend Progress */}
@@ -681,7 +700,7 @@ export function BenefitsView({
                 const totalCardLimit = isFiltered
                   ? cardBenefits.reduce((sum, b) => sum + b.limitRounded, 0)
                   : card.totalLimitRounded;
-                const maxedCount = cardBenefits.filter((b) => b.status === "completed").length;
+                const maxedCount = cardBenefits.filter((b) => b.status === BenefitStatus.COMPLETED).length;
 
                 return (
                   <div key={card.account.id} className="rounded-2xl glass-card border border-white/10 p-5 space-y-4">
@@ -739,8 +758,8 @@ export function BenefitsView({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     {cardBenefits.map((benefit) => {
                       const Icon = getBenefitIcon(benefit.rule.id, benefit.rule.name);
-                      const isCompleted = benefit.status === "completed";
-                      const isExpired = benefit.status === "expired";
+                      const isCompleted = benefit.status === BenefitStatus.COMPLETED;
+                      const isExpired = benefit.status === BenefitStatus.EXPIRED;
                       const isPartiallyUsed = !isCompleted && benefit.spentAmountRounded > 0;
 
                       const hasMatchingTxs = Boolean(
@@ -799,7 +818,9 @@ export function BenefitsView({
                                     )}
                                     {benefit.periodLabel && <span>•</span>}
                                     <span className="capitalize">
-                                      {benefit.rule.period === "one_time" ? "Signup Offer" : `${benefit.rule.period} limit`}
+                                      {benefit.rule.period === BenefitPeriod.ONE_TIME
+                                        ? "Signup Offer"
+                                        : `${benefit.rule.period} limit`}
                                     </span>
                                   </div>
                                 </div>
@@ -892,7 +913,7 @@ export function BenefitsView({
                                   year: "numeric",
                                   timeZone: "UTC",
                                 })}`
-                              : benefit.rule.period === "one_time"
+                              : benefit.rule.period === BenefitPeriod.ONE_TIME
                               ? `${benefit.daysRemaining}d remaining`
                               : `Resets in ${benefit.daysRemaining}d`}
                           </span>

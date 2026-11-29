@@ -6,6 +6,7 @@ import {
   getCardConfigMap,
   PRIORITIZED_CARD_CONFIGS,
   PRODUCTION_CARD_CONFIGS,
+  TEST_CARD_CONFIGS,
 } from './config';
 
 describe('Benefits Config - normalizeCardName', () => {
@@ -134,11 +135,20 @@ describe('Benefits Config - matchCardConfig with Plaid account names', () => {
 });
 
 describe('Benefits Config - getCardConfigs & getCardConfigMap', () => {
-  it('includes Plaid Diamond test card in non-production and excludes it when VERCEL_ENV is production', () => {
+  it('includes test cards in non-production and excludes them when VERCEL_ENV is production', () => {
     expect(getCardConfigs().some((c) => c.id === 'plaid_diamond')).toBe(true);
-    expect(matchCardConfig('Plaid Credit Card', 'Plaid Diamond 12.5% APR Interest Credit Card')?.id).toBe(
-      'plaid_diamond'
+    const matchedDiamond = matchCardConfig(
+      'Plaid Credit Card',
+      'Plaid Diamond 12.5% APR Interest Credit Card'
     );
+    expect(matchedDiamond?.id).toBe('plaid_diamond');
+    expect(matchedDiamond?.benefits.some((b) => b.id === 'plaid_diamond_welcome_bonus')).toBe(true);
+    expect(
+      matchedDiamond?.benefits.some((b) => b.id === 'plaid_diamond_extended_welcome_bonus')
+    ).toBe(true);
+    expect(
+      matchedDiamond?.benefits.some((b) => b.id === 'plaid_diamond_starter_welcome_bonus')
+    ).toBe(true);
     expect(getCardConfigMap().has('plaid_diamond')).toBe(true);
 
     const origEnv = process.env.VERCEL_ENV;
@@ -155,11 +165,11 @@ describe('Benefits Config - getCardConfigs & getCardConfigMap', () => {
 });
 
 describe('Benefits Config - Structural Invariants', () => {
-  it('ensures all production cards and benefits have unique IDs and valid fields', () => {
+  it('ensures all production and test cards and benefits have unique IDs and valid fields', () => {
     const cardIds = new Set<string>();
     const benefitIds = new Set<string>();
 
-    for (const card of PRODUCTION_CARD_CONFIGS) {
+    for (const card of [...PRODUCTION_CARD_CONFIGS, ...TEST_CARD_CONFIGS]) {
       expect(card.id).toMatch(/^[a-z0-9_]+$/);
       expect(cardIds.has(card.id)).toBe(false);
       cardIds.add(card.id);

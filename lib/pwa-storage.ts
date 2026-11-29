@@ -14,13 +14,6 @@ import type { BillsCalendarData } from "@/services/bills.service";
 import type { BenefitsDashboardData } from "@/lib/benefits/types";
 import type { AccountsResponse } from "@/app-services/accounts/AccountsService";
 
-export interface PlaidStoredConfig {
-  clientId: string;
-  secret: string;
-  environment: string;
-  updatedAt?: string;
-}
-
 /**
  * PWA local storage manager that uses IndexedDB to store financial data and API responses
  * ONLY when the application is downloaded / installed on a mobile phone.
@@ -384,8 +377,12 @@ export const pwaStorage = {
     try {
       let txs = await getAllItems<Transaction>(STORES.TRANSACTIONS);
 
-      // Filter by account ID
-      if (filters.accountId && filters.accountId !== "all") {
+      // Filter by account ID(s)
+      const activeAccountIds = (filters.accountIds || []).filter((id) => id && id !== "all");
+      if (activeAccountIds.length > 0) {
+        const accountIdSet = new Set(activeAccountIds);
+        txs = txs.filter((t) => accountIdSet.has(t.account_id));
+      } else if (filters.accountId && filters.accountId !== "all") {
         txs = txs.filter((t) => t.account_id === filters.accountId);
       }
 
@@ -458,73 +455,6 @@ export const pwaStorage = {
   },
 
   /**
-   * Save Plaid credentials locally in IndexedDB when downloaded on the phone.
-   */
-  async savePlaidConfig(config: PlaidStoredConfig): Promise<void> {
-    if (!isDownloadedOnPhone()) return;
-    try {
-      await putItem(STORES.KEY_VALUE, {
-        key: "plaid_config",
-        value: {
-          ...config,
-          updatedAt: new Date().toISOString(),
-        },
-      });
-    } catch (err) {
-      console.warn("Failed to save Plaid config to IndexedDB:", err);
-    }
-  },
-
-  /**
-   * Retrieve Plaid credentials from IndexedDB when downloaded on the phone.
-   */
-  async getPlaidConfig(): Promise<PlaidStoredConfig | null> {
-    if (!isDownloadedOnPhone()) return null;
-    try {
-      const record = await getItem<{ key: string; value: PlaidStoredConfig }>(
-        STORES.KEY_VALUE,
-        "plaid_config"
-      );
-      return record ? record.value : null;
-    } catch (err) {
-      console.warn("Failed to get Plaid config from IndexedDB:", err);
-      return null;
-    }
-  },
-
-  /**
-   * Save whether server environment variables configure Plaid in IndexedDB.
-   */
-  async saveServerPlaidStatus(isConfigured: boolean): Promise<void> {
-    if (!isDownloadedOnPhone()) return;
-    try {
-      await putItem(STORES.KEY_VALUE, {
-        key: "server_plaid_configured",
-        value: isConfigured,
-      });
-    } catch (err) {
-      console.warn("Failed to save server Plaid status to IndexedDB:", err);
-    }
-  },
-
-  /**
-   * Retrieve remembered server Plaid configuration status from IndexedDB.
-   */
-  async getServerPlaidStatus(): Promise<boolean | null> {
-    if (!isDownloadedOnPhone()) return null;
-    try {
-      const record = await getItem<{ key: string; value: boolean }>(
-        STORES.KEY_VALUE,
-        "server_plaid_configured"
-      );
-      return record !== null && record !== undefined ? record.value : null;
-    } catch (err) {
-      console.warn("Failed to get server Plaid status from IndexedDB:", err);
-      return null;
-    }
-  },
-
-  /**
    * Save authenticated user profile in IndexedDB when downloaded on the phone.
    */
   async saveAuthUser(user: { id: string; email: string; name: string | null; image: string | null } | null): Promise<void> {
@@ -566,7 +496,7 @@ export const pwaStorage = {
   /**
    * Invalidate all cached web API responses on client upon Plaid sync or demo seed.
    * Clears accounts, transactions, stats, and all API responses, while preserving
-   * user auth session (auth_user) and Plaid BYOK credentials (plaid_config).
+   * user auth session (auth_user).
    */
   async invalidateAllApiCache(): Promise<void> {
     if (!isDownloadedOnPhone()) return;

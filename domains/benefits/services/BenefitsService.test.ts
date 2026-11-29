@@ -7,6 +7,7 @@ import {
   UpsertAccountBenefitStateInput,
   Transaction,
 } from "@/lib/db/types";
+import { BenefitStatus } from "@/lib/benefits/constants";
 import { screenCache } from "@/lib/cache/screen-cache";
 import * as evaluator from "@/lib/benefits/evaluator";
 
@@ -238,7 +239,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
     expect(dashboard.lastSyncedAt).toBe("2026-10-02");
   });
 
-  it("omits expired signup bonus for United Club when oldest transaction is older than 90 days", async () => {
+  it("omits ineligible signup bonus for United Club when oldest transaction predates welcome window", async () => {
     const mockClubAccount: Account = {
       id: "acc_club",
       plaid_account_id: "acc_club",
@@ -277,10 +278,12 @@ describe("BenefitsService - Service Layer Orchestration", () => {
       updated_at: "2026-03-15T12:00:00.000Z",
     };
 
+    const mockSaveSnapshots = vi.fn().mockResolvedValue(undefined);
     const mockRepo = createMockBenefitRepository({
       getAccounts: vi.fn().mockResolvedValue([mockClubAccount]),
       getAccountBenefitStatesByUser: vi.fn().mockResolvedValue([]),
       getTransactionsForAccount: vi.fn().mockResolvedValue([oldTx]),
+      saveBenefitPeriodSnapshots: mockSaveSnapshots,
     });
 
     const service = new BenefitsService(mockRepo);
@@ -295,9 +298,13 @@ describe("BenefitsService - Service Layer Orchestration", () => {
     const welcomeInLimit = card.benefits.some((b) => b.limitRounded === 5000);
     expect(welcomeInLimit).toBe(false);
 
+    // Pre-existing welcome offers should not clutter previousBenefits or write snapshots on load
     const prevWelcome = card.previousBenefits.find((b) => b.rule.id === "club_welcome");
-    expect(prevWelcome).toBeDefined();
-    expect(prevWelcome!.periodLabel).toBe("Welcome Offer");
+    expect(prevWelcome).toBeUndefined();
+    const savedWelcomeSnapshots = mockSaveSnapshots.mock.calls
+      .flatMap((c) => c[0])
+      .filter((s: any) => s.benefit_id === "club_welcome");
+    expect(savedWelcomeSnapshots.length).toBe(0);
   });
 
   it("keeps signup bonus active for genuinely new United Club card with recent oldest transaction", async () => {
@@ -399,7 +406,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
     expect(activeWelcome!.periodStart.startsWith("2026-10-02")).toBe(true);
   });
 
-  it("evaluateAccountBenefits persists status: 'expired' in DB for signup bonuses on older accounts", async () => {
+  it("evaluateAccountBenefits persists status: 'ineligible' in DB for signup bonuses on older accounts", async () => {
     let savedWelcomeState: UpsertAccountBenefitStateInput | null = null;
 
     const mockClubAccount: Account = {
@@ -469,7 +476,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
     }, referenceNow);
 
     expect(savedWelcomeState).toBeDefined();
-    expect((savedWelcomeState as unknown as UpsertAccountBenefitStateInput).status).toBe("expired");
+    expect((savedWelcomeState as unknown as UpsertAccountBenefitStateInput).status).toBe("ineligible");
   });
 
   it("evaluates rebate credits from negative statement credits and positive rebates, capping at limit", async () => {
@@ -888,6 +895,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
       "amex_gold_uber",
       "amex_gold_resy",
       "amex_gold_dunkin",
+      "amex_gold_welcome",
     ].map((benefitId, idx) => ({
       id: `state_${idx}`,
       account_id: "acc_gold",
@@ -895,7 +903,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
       period_start: "2026-10-01T00:00:00.000Z",
       period_end: "2026-10-31T23:59:59.999Z",
       spent_amount: 5,
-      status: "active" as const,
+      status: benefitId === "amex_gold_welcome" ? BenefitStatus.INELIGIBLE : BenefitStatus.ACTIVE,
       last_transaction_date_applied: "2026-10-01",
       updated_at: "2026-10-02T10:00:00.000Z",
     }));
@@ -939,11 +947,12 @@ describe("BenefitsService - Service Layer Orchestration", () => {
       updated_at: "2026-01-01T00:00:00.000Z",
     };
 
-    // amex_gold_dining, amex_gold_uber, amex_gold_resy already exist; amex_gold_dunkin is missing
+    // amex_gold_dining, amex_gold_uber, amex_gold_resy, amex_gold_welcome already exist; amex_gold_dunkin is missing
     const existingStates: AccountBenefitStateRecord[] = [
       "amex_gold_dining",
       "amex_gold_uber",
       "amex_gold_resy",
+      "amex_gold_welcome",
     ].map((benefitId, idx) => ({
       id: `state_${idx}`,
       account_id: "acc_gold",
@@ -951,7 +960,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
       period_start: "2026-10-01T00:00:00.000Z",
       period_end: "2026-10-31T23:59:59.999Z",
       spent_amount: 5,
-      status: "active" as const,
+      status: benefitId === "amex_gold_welcome" ? BenefitStatus.INELIGIBLE : BenefitStatus.ACTIVE,
       last_transaction_date_applied: "2026-10-01",
       updated_at: "2026-10-02T10:00:00.000Z",
     }));
@@ -1013,5 +1022,468 @@ describe("BenefitsService - Service Layer Orchestration", () => {
         status: "completed",
       })
     );
+  });
+
+  it("matches CSR dining credit on FOOD_AND_DRINK and evaluates it as a rebate", async () => {
+    let savedDiningState: UpsertAccountBenefitStateInput | null = null;
+    const novNow = new Date("2026-11-26T12:00:00.000Z");
+
+    const mockCsrAccount: Account = {
+      id: "D7jnV8nJnMHDzkDJaVbEIRqV7wJXJzCqKNpNY",
+      plaid_account_id: "D7jnV8nJnMHDzkDJaVbEIRqV7wJXJzCqKNpNY",
+      user_id: "user_csr",
+      item_id: "link_csr",
+      name: "Chase Sapphire Reserve",
+      official_name: "Chase Sapphire Reserve",
+      mask: "9999",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 500,
+      available_balance: 9500,
+      limit_amount: 10000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    };
+
+    const diningCreditTx: Transaction = {
+      id: "RkV6L86Y6BuARPA7Og5QuMwQgbb9vqCeYeo9o",
+      account_id: "D7jnV8nJnMHDzkDJaVbEIRqV7wJXJzCqKNpNY",
+      amount: -150,
+      date: "2026-11-23",
+      authorized_date: "2026-11-22",
+      name: "DINING CREDIT $300/YEAR",
+      merchant_name: null,
+      category: "FOOD_AND_DRINK",
+      category_detailed: "FOOD_AND_DRINK_RESTAURANT",
+      pending: false,
+      payment_channel: "other",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-11-25T00:40:11.544Z",
+      updated_at: "2026-11-25T00:40:11.544Z",
+    };
+
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockCsrAccount]),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([diningCreditTx]),
+      upsertAccountBenefitState: vi.fn().mockImplementation(async (input) => {
+        if (input.benefit_id === "csr_dining_credit") {
+          savedDiningState = input;
+        }
+        return {
+          id: `state_${input.benefit_id}`,
+          ...input,
+          updated_at: new Date().toISOString(),
+        } as any;
+      }),
+    });
+
+    const service = new BenefitsService(mockRepo);
+    await service.evaluateAccountBenefits(
+      {
+        id: mockCsrAccount.id,
+        name: mockCsrAccount.name,
+        officialName: mockCsrAccount.official_name,
+        createdAt: mockCsrAccount.created_at,
+      },
+      novNow
+    );
+
+    expect(savedDiningState).toBeDefined();
+    expect((savedDiningState as unknown as UpsertAccountBenefitStateInput).spent_amount).toBe(150);
+    expect((savedDiningState as unknown as UpsertAccountBenefitStateInput).status).toBe("completed");
+    expect((savedDiningState as unknown as UpsertAccountBenefitStateInput).last_transaction_date_applied).toBe("2026-11-23");
+  });
+
+  it("marks 180-day test & production welcome offers ineligible on Plaid Trial 75-day pre-link history and skips recalculation on future syncs or loads", async () => {
+    const welcomeRuleIds = new Set([
+      "plaid_diamond_welcome_bonus",
+      "plaid_diamond_extended_welcome_bonus",
+      "plaid_diamond_starter_welcome_bonus",
+    ]);
+    const upsertedInputs: UpsertAccountBenefitStateInput[] = [];
+    const mockAccount: Account = {
+      id: "E8RbBoxQ3gFqMR4PAmvlCXjn4JPbqri4rnZp3",
+      plaid_account_id: "E8RbBoxQ3gFqMR4PAmvlCXjn4JPbqri4rnZp3",
+      user_id: "user_trial",
+      item_id: "item_Vdo6yV83q7CMkmZXedB1ipW7QWxvgBc6lB3Eo",
+      name: "Plaid Credit Card",
+      official_name: "Plaid Diamond 12.5% APR Interest Credit Card",
+      mask: "3333",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 410,
+      available_balance: null,
+      limit_amount: 2000,
+      iso_currency_code: "USD",
+      color_gradient: "from-pink-500 via-rose-500 to-yellow-400",
+      created_at: "2026-10-01T00:00:00.000Z",
+      updated_at: "2026-10-01T00:00:00.000Z",
+    };
+
+    const trialTx: Transaction = {
+      id: "tx_trial_75d",
+      account_id: mockAccount.id,
+      amount: 6000, // Even high spend in truncated trial window shouldn't trigger false completion
+      date: "2026-07-18", // 75 days before Oct 1 link (< 180d, >= 60d pre-link)
+      authorized_date: null,
+      name: "Electronics Purchase",
+      merchant_name: "Store",
+      category: "SHOPPING",
+      category_detailed: "SHOPPING_ELECTRONICS",
+      pending: false,
+      payment_channel: "in store",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-07-18T12:00:00.000Z",
+      updated_at: "2026-10-02T12:00:00.000Z",
+    };
+
+    const existingStates: AccountBenefitStateRecord[] = [];
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockAccount]),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([trialTx]),
+      getLatestTransactionForAccount: vi.fn().mockResolvedValue(trialTx),
+      getAccountBenefitStates: vi.fn().mockImplementation(async () => existingStates),
+      getAccountBenefitStatesByUser: vi.fn().mockImplementation(async () => existingStates),
+      upsertAccountBenefitState: vi.fn().mockImplementation(async (input: UpsertAccountBenefitStateInput) => {
+        upsertedInputs.push(input);
+        const record: AccountBenefitStateRecord = {
+          id: `state_${input.benefit_id}`,
+          account_id: input.account_id,
+          benefit_id: input.benefit_id,
+          period_start: String(input.period_start),
+          period_end: String(input.period_end),
+          spent_amount: input.spent_amount,
+          status: input.status ?? BenefitStatus.ACTIVE,
+          last_transaction_date_applied: input.last_transaction_date_applied ?? null,
+          // Keep non-terminal recurring rules fresh past trialTx.updated_at while terminal welcome rules remain older
+          updated_at: welcomeRuleIds.has(input.benefit_id)
+            ? "2026-10-01T12:00:00.000Z"
+            : "2026-10-03T00:00:00.000Z",
+        };
+        const existingIdx = existingStates.findIndex((s) => s.benefit_id === input.benefit_id);
+        if (existingIdx >= 0) {
+          existingStates[existingIdx] = record;
+        } else {
+          existingStates.push(record);
+        }
+        return record;
+      }),
+    });
+
+    const service = new BenefitsService(mockRepo);
+
+    // 1. Initial sync persists status: 'ineligible' for all Plaid Diamond welcome offers
+    await service.evaluateAccountBenefits(
+      {
+        id: mockAccount.id,
+        name: mockAccount.name,
+        officialName: mockAccount.official_name,
+        type: mockAccount.type,
+        subtype: mockAccount.subtype,
+        createdAt: mockAccount.created_at,
+      },
+      referenceNow
+    );
+    const welcomeUpserts = upsertedInputs.filter((u) => welcomeRuleIds.has(u.benefit_id));
+    expect(welcomeUpserts.length).toBe(3);
+    for (const u of welcomeUpserts) {
+      expect(u.status).toBe("ineligible");
+      expect(u.spent_amount).toBe(0);
+    }
+
+    // 2. Subsequent sync check returns shouldReload: false (ignores older updated_at on terminal ineligible rules)
+    const reloadCheck = await service.checkUserBenefitsNeedReload("user_trial", referenceNow);
+    expect(reloadCheck.shouldReload).toBe(false);
+
+    // 3. Explicit evaluateAccountBenefits skips terminal ineligible welcome offers
+    const upsertCountBefore = upsertedInputs.length;
+    await service.evaluateAccountBenefits(
+      {
+        id: mockAccount.id,
+        name: mockAccount.name,
+        officialName: mockAccount.official_name,
+        type: mockAccount.type,
+        subtype: mockAccount.subtype,
+        createdAt: mockAccount.created_at,
+      },
+      referenceNow
+    );
+    const reupsertedWelcome = upsertedInputs
+      .slice(upsertCountBefore)
+      .filter((u) => welcomeRuleIds.has(u.benefit_id));
+    expect(reupsertedWelcome.length).toBe(0);
+
+    // 4. Dashboard load omits ineligible welcome offers and saves no welcome offer snapshots
+    const dashboard = await service.getEvaluatedBenefitsDashboard("user_trial", referenceNow);
+    const dashboardSavedSnapshots = vi
+      .mocked(mockRepo.saveBenefitPeriodSnapshots)
+      .mock.calls.flatMap((call) => call[0]);
+    expect(dashboardSavedSnapshots.some((s) => welcomeRuleIds.has(s.benefit_id))).toBe(false);
+    expect(dashboard.cards[0].benefits.some((b) => welcomeRuleIds.has(b.rule.id))).toBe(false);
+    expect(dashboard.cards[0].previousBenefits.some((b) => welcomeRuleIds.has(b.rule.id))).toBe(
+      false
+    );
+  });
+
+  it("persists completed welcome offer state and snapshot on sync and skips recalculation afterwards", async () => {
+    const upsertedInputs: UpsertAccountBenefitStateInput[] = [];
+    const savedSnapshots: any[] = [];
+    const existingStates: AccountBenefitStateRecord[] = [];
+
+    const mockStarterAccount: Account = {
+      id: "acc_diamond_new",
+      plaid_account_id: "acc_diamond_new",
+      user_id: "user_starter",
+      item_id: "link_starter",
+      name: "Plaid Credit Card",
+      official_name: "Plaid Diamond 12.5% APR Interest Credit Card",
+      mask: "3333",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 410,
+      available_balance: null,
+      limit_amount: 2000,
+      iso_currency_code: "USD",
+      color_gradient: "from-pink-500 via-rose-500 to-yellow-400",
+      created_at: "2026-09-25T00:00:00.000Z",
+      updated_at: "2026-09-25T00:00:00.000Z",
+    };
+
+    const spendTx: Transaction = {
+      id: "tx_starter_1",
+      account_id: "acc_diamond_new",
+      amount: 600,
+      date: "2026-09-28",
+      authorized_date: null,
+      name: "Best Buy",
+      merchant_name: "Best Buy",
+      category: "SHOPPING",
+      category_detailed: "SHOPPING_ELECTRONICS",
+      pending: false,
+      payment_channel: "in store",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-09-28T12:00:00.000Z",
+      updated_at: "2026-09-28T12:00:00.000Z",
+    };
+
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockStarterAccount]),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([spendTx]),
+      getLatestTransactionForAccount: vi.fn().mockResolvedValue(spendTx),
+      getAccountBenefitStates: vi.fn().mockImplementation(async () => existingStates),
+      getAccountBenefitStatesByUser: vi.fn().mockImplementation(async () => existingStates),
+      upsertAccountBenefitState: vi.fn().mockImplementation(async (input: UpsertAccountBenefitStateInput) => {
+        upsertedInputs.push(input);
+        const rec: AccountBenefitStateRecord = {
+          id: `state_${input.benefit_id}`,
+          account_id: input.account_id,
+          benefit_id: input.benefit_id,
+          period_start: String(input.period_start),
+          period_end: String(input.period_end),
+          spent_amount: input.spent_amount,
+          status: input.status ?? BenefitStatus.ACTIVE,
+          last_transaction_date_applied: input.last_transaction_date_applied ?? null,
+          updated_at: "2026-09-29T12:00:00.000Z",
+        };
+        const existingIdx = existingStates.findIndex((s) => s.benefit_id === input.benefit_id);
+        if (existingIdx >= 0) {
+          existingStates[existingIdx] = rec;
+        } else {
+          existingStates.push(rec);
+        }
+        return rec;
+      }),
+      saveBenefitPeriodSnapshots: vi.fn().mockImplementation(async (snaps) => {
+        savedSnapshots.push(...snaps);
+      }),
+    });
+
+    const service = new BenefitsService(mockRepo);
+    await service.evaluateAccountBenefits(
+      {
+        id: mockStarterAccount.id,
+        name: mockStarterAccount.name,
+        officialName: mockStarterAccount.official_name,
+        type: mockStarterAccount.type,
+        subtype: mockStarterAccount.subtype,
+        createdAt: mockStarterAccount.created_at,
+      },
+      referenceNow
+    );
+
+    const starterUpsert = upsertedInputs.find(
+      (u) => u.benefit_id === "plaid_diamond_starter_welcome_bonus"
+    );
+    expect(starterUpsert?.status).toBe("completed");
+    expect(starterUpsert?.spent_amount).toBe(500);
+    const starterSnap = savedSnapshots.find(
+      (s) => s.benefit_id === "plaid_diamond_starter_welcome_bonus"
+    );
+    expect(starterSnap?.status).toBe("completed");
+    expect(starterSnap?.period_label).toBe("Welcome Offer");
+
+    // Subsequent reload check does not trigger recalculation (all states updated at 2026-09-29 > tx 2026-09-28)
+    const reloadCheck = await service.checkUserBenefitsNeedReload("user_starter", referenceNow);
+    expect(reloadCheck.shouldReload).toBe(false);
+
+    // After 30-day window passes, dashboard moves starter welcome offer to previousBenefits without saving new snapshots on load
+    vi.mocked(mockRepo.saveBenefitPeriodSnapshots).mockClear();
+    const afterWindowNow = new Date("2026-11-15T12:00:00.000Z");
+    const mockRepoAfter = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockStarterAccount]),
+      getAccountBenefitStatesByUser: vi.fn().mockResolvedValue(existingStates),
+      getBenefitPeriodSnapshotsByUser: vi.fn().mockResolvedValue(
+        savedSnapshots.map((s, i) => ({
+          id: `snap_${i}`,
+          ...s,
+          period_start: new Date(s.period_start).toISOString(),
+          period_end: new Date(s.period_end).toISOString(),
+          created_at: "2026-09-29T12:00:00.000Z",
+          updated_at: "2026-09-29T12:00:00.000Z",
+        }))
+      ),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([spendTx]),
+    });
+    const serviceAfter = new BenefitsService(mockRepoAfter);
+    const dashAfter = await serviceAfter.getEvaluatedBenefitsDashboard("user_starter", afterWindowNow);
+    expect(
+      dashAfter.cards[0].benefits.some(
+        (b) => b.rule.id === "plaid_diamond_starter_welcome_bonus"
+      )
+    ).toBe(false);
+    const prevStarter = dashAfter.cards[0].previousBenefits.find(
+      (b) => b.rule.id === "plaid_diamond_starter_welcome_bonus"
+    );
+    expect(prevStarter?.status).toBe("completed");
+    const afterLoadSavedSnapshots = vi
+      .mocked(mockRepoAfter.saveBenefitPeriodSnapshots)
+      .mock.calls.flatMap((call) => call[0]);
+    expect(
+      afterLoadSavedSnapshots.some(
+        (s) =>
+          s.benefit_id === "plaid_diamond_starter_welcome_bonus" ||
+          s.benefit_id === "plaid_diamond_welcome_bonus" ||
+          s.benefit_id === "plaid_diamond_extended_welcome_bonus"
+      )
+    ).toBe(false);
+  });
+
+  it("transitions active welcome offer to ineligible if Historical Update backfills older pre-link transactions", async () => {
+    const existingStates: AccountBenefitStateRecord[] = [
+      {
+        id: "state_cfu",
+        account_id: "acc_cfu_backfill",
+        benefit_id: "cfu_welcome",
+        period_start: "2026-10-01T00:00:00.000Z",
+        period_end: "2026-12-30T00:00:00.000Z",
+        spent_amount: 0,
+        status: BenefitStatus.ACTIVE,
+        last_transaction_date_applied: null,
+        updated_at: "2026-10-01T01:00:00.000Z",
+      },
+    ];
+    const upsertedInputs: UpsertAccountBenefitStateInput[] = [];
+
+    const mockCfuAccount: Account = {
+      id: "acc_cfu_backfill",
+      plaid_account_id: "acc_cfu_backfill",
+      user_id: "user_cfu",
+      item_id: "link_cfu",
+      name: "Chase Freedom Unlimited®",
+      official_name: "Freedom Unlimited",
+      mask: "8888",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 300,
+      available_balance: 4700,
+      limit_amount: 5000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-10-01T00:00:00.000Z",
+      updated_at: "2026-10-01T00:00:00.000Z",
+    };
+
+    // Historical Update arrives with a transaction from 70 days prior to linking
+    const backfilledTx: Transaction = {
+      id: "tx_backfill_1",
+      account_id: "acc_cfu_backfill",
+      amount: 250,
+      date: "2026-07-23",
+      authorized_date: null,
+      name: "Target",
+      merchant_name: "Target",
+      category: "SHOPPING",
+      category_detailed: "SHOPPING_RETAIL",
+      pending: false,
+      payment_channel: "in store",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-02T12:00:00.000Z",
+      updated_at: "2026-10-02T12:00:00.000Z",
+    };
+
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockCfuAccount]),
+      getAccountBenefitStates: vi.fn().mockResolvedValue(existingStates),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([backfilledTx]),
+      upsertAccountBenefitState: vi.fn().mockImplementation(async (input) => {
+        upsertedInputs.push(input);
+        return { id: "state_cfu", ...input, updated_at: new Date().toISOString() } as any;
+      }),
+    });
+
+    const service = new BenefitsService(mockRepo);
+    await service.evaluateAccountBenefits(
+      {
+        id: mockCfuAccount.id,
+        name: mockCfuAccount.name,
+        officialName: mockCfuAccount.official_name,
+        type: mockCfuAccount.type,
+        subtype: mockCfuAccount.subtype,
+        createdAt: mockCfuAccount.created_at,
+      },
+      referenceNow
+    );
+
+    expect(upsertedInputs.length).toBe(1);
+    expect(upsertedInputs[0].benefit_id).toBe("cfu_welcome");
+    expect(upsertedInputs[0].status).toBe("ineligible");
+  });
+
+  it("checkUserBenefitsNeedReload returns true for newly linked card with 0 transactions and missing states", async () => {
+    const mockNewAccount: Account = {
+      id: "acc_new_empty",
+      plaid_account_id: "acc_new_empty",
+      user_id: "user_new",
+      item_id: "link_new",
+      name: "Chase Freedom Unlimited®",
+      official_name: "Freedom Unlimited",
+      mask: "1111",
+      type: "credit",
+      subtype: "credit card",
+      current_balance: 0,
+      available_balance: 5000,
+      limit_amount: 5000,
+      iso_currency_code: "USD",
+      color_gradient: null,
+      created_at: "2026-10-02T00:00:00.000Z",
+      updated_at: "2026-10-02T00:00:00.000Z",
+    };
+
+    const mockRepo = createMockBenefitRepository({
+      getAccounts: vi.fn().mockResolvedValue([mockNewAccount]),
+      getAccountBenefitStates: vi.fn().mockResolvedValue([]),
+      getLatestTransactionForAccount: vi.fn().mockResolvedValue(null),
+    });
+
+    const service = new BenefitsService(mockRepo);
+    const result = await service.checkUserBenefitsNeedReload("user_new", referenceNow);
+    expect(result.shouldReload).toBe(true);
+    expect(result.accountsToReload.map((a) => a.id)).toEqual(["acc_new_empty"]);
   });
 });

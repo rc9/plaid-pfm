@@ -10,9 +10,18 @@ export async function GET(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
 
+    const accountIdsParam = searchParams.get("accountIds");
+    const accountIds = accountIdsParam
+      ? accountIdsParam
+          .split(",")
+          .map((id) => id.trim())
+          .filter((id) => id && id !== "all")
+      : undefined;
+
     const filters: TransactionFilters = {
       userId: user.id,
       accountId: searchParams.get("accountId") || undefined,
+      accountIds: accountIds && accountIds.length > 0 ? accountIds : undefined,
       accountType: searchParams.get("accountType") || undefined,
       search: searchParams.get("search") || undefined,
       category: searchParams.get("category") || undefined,

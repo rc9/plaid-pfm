@@ -46,6 +46,7 @@ export async function POST(req: NextRequest) {
       const { user } = await requireAuth(req);
       span.setAttribute("user.id", user.id);
 
+      screenCache.invalidateScreen(user.id, "benefits");
       await benefitsService.evaluateAllUserBenefits(user.id);
       const data = await benefitsService.getEvaluatedBenefitsDashboard(user.id);
       return NextResponse.json({ success: true, data });

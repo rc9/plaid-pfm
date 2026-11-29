@@ -7,6 +7,7 @@ import {
   TransactionFilterState,
   applyAccountTypeFilter,
   applyAccountFilter,
+  applyAccountsFilter,
   resetTransactionFilters,
 } from "@/lib/dashboard-helpers";
 
@@ -22,6 +23,10 @@ export function useTransactionFilters(initialState?: Partial<TransactionFilterSt
 
   const handleSelectAccount = useCallback((accountId: string) => {
     setFilters((prev) => applyAccountFilter(prev, accountId));
+  }, []);
+
+  const handleSelectAccounts = useCallback((accountIds: string[]) => {
+    setFilters((prev) => applyAccountsFilter(prev, accountIds));
   }, []);
 
   const handleResetAllFilters = useCallback(() => {
@@ -66,6 +71,7 @@ export function useTransactionFilters(initialState?: Partial<TransactionFilterSt
         ...prev,
         selectedAccountType: "all",
         selectedAccountId: params.accountId || "all",
+        selectedAccountIds: params.accountId && params.accountId !== "all" ? [params.accountId] : [],
         searchQuery: "",
         categoryFilter: "all",
         typeFilter: "all",
@@ -96,6 +102,7 @@ export function useTransactionFilters(initialState?: Partial<TransactionFilterSt
         ...prev,
         selectedAccountType: "all",
         selectedAccountId: params.accountId || "all",
+        selectedAccountIds: params.accountId && params.accountId !== "all" ? [params.accountId] : [],
         searchQuery: "",
         categoryFilter: params.category || "all",
         typeFilter: params.type || "all",
@@ -126,6 +133,7 @@ export function useTransactionFilters(initialState?: Partial<TransactionFilterSt
     filters,
     selectedAccountType: filters.selectedAccountType,
     selectedAccountId: filters.selectedAccountId,
+    selectedAccountIds: filters.selectedAccountIds,
     searchQuery: filters.searchQuery,
     categoryFilter: filters.categoryFilter,
     typeFilter: filters.typeFilter,
@@ -134,6 +142,7 @@ export function useTransactionFilters(initialState?: Partial<TransactionFilterSt
     focusContext: filters.focusContext,
     handleSelectAccountType,
     handleSelectAccount,
+    handleSelectAccounts,
     handleResetAllFilters,
     setSearchQuery,
     setCategoryFilter,

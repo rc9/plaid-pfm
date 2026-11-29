@@ -5,9 +5,11 @@ import {
   extractCategories,
   applyAccountTypeFilter,
   applyAccountFilter,
+  applyAccountsFilter,
   resetTransactionFilters,
   getAccountDisplayName,
   calculateCreditUtilization,
+  computeAccountCategorySummaries,
   DEFAULT_TRANSACTION_FILTERS,
   TransactionFilterState,
 } from "./dashboard-helpers";
@@ -117,6 +119,7 @@ describe("Dashboard Helpers - Filter State Transitions", () => {
   const customState: TransactionFilterState = {
     selectedAccountType: "credit",
     selectedAccountId: "acc_card_1",
+    selectedAccountIds: ["acc_card_1"],
     categoryFilter: "Shopping",
     typeFilter: "expense",
     searchQuery: "Amazon",
@@ -124,10 +127,11 @@ describe("Dashboard Helpers - Filter State Transitions", () => {
     sortOrder: "asc",
   };
 
-  it("applyAccountTypeFilter resets accountId and categoryFilter", () => {
+  it("applyAccountTypeFilter resets accountId, accountIds, and categoryFilter", () => {
     const updated = applyAccountTypeFilter(customState, "depository");
     expect(updated.selectedAccountType).toBe("depository");
     expect(updated.selectedAccountId).toBe("all");
+    expect(updated.selectedAccountIds).toEqual([]);
     expect(updated.categoryFilter).toBe("all");
     // Preserves unrelated filters
     expect(updated.searchQuery).toBe("Amazon");
@@ -135,11 +139,36 @@ describe("Dashboard Helpers - Filter State Transitions", () => {
     expect(updated.sortBy).toBe("amount");
   });
 
-  it("applyAccountFilter updates accountId and resets categoryFilter", () => {
+  it("applyAccountFilter updates accountId, syncs selectedAccountIds, and resets categoryFilter", () => {
     const updated = applyAccountFilter(customState, "acc_card_2");
     expect(updated.selectedAccountId).toBe("acc_card_2");
+    expect(updated.selectedAccountIds).toEqual(["acc_card_2"]);
     expect(updated.categoryFilter).toBe("all");
     expect(updated.selectedAccountType).toBe("credit");
+  });
+
+  it("applyAccountsFilter supports multi-select, deduplication, and single-account sync", () => {
+    const multi = applyAccountsFilter(customState, ["acc_1", "acc_2", "acc_1", "all", ""]);
+    expect(multi.selectedAccountIds).toEqual(["acc_1", "acc_2"]);
+    expect(multi.selectedAccountId).toBe("all");
+    expect(multi.categoryFilter).toBe("all");
+
+    const single = applyAccountsFilter(customState, ["acc_2"]);
+    expect(single.selectedAccountIds).toEqual(["acc_2"]);
+    expect(single.selectedAccountId).toBe("acc_2");
+
+    const cleared = applyAccountsFilter(customState, []);
+    expect(cleared.selectedAccountIds).toEqual([]);
+    expect(cleared.selectedAccountId).toBe("all");
+  });
+
+  it("buildTransactionsQueryParams serializes multiple accountIds", () => {
+    const params = buildTransactionsQueryParams({
+      accountId: "acc_1",
+      accountIds: ["acc_1", "acc_2"],
+    });
+    expect(params.get("accountIds")).toBe("acc_1,acc_2");
+    expect(params.get("accountId")).toBeNull();
   });
 
   it("resetTransactionFilters resets back to defaults", () => {
@@ -301,6 +330,72 @@ describe("Dashboard Helpers - calculateCreditUtilization", () => {
         current_balance: 100,
       })
     ).toBeNull();
+  });
+});
+
+describe("Dashboard Helpers - computeAccountCategorySummaries", () => {
+  it("computes counts, totals, and titles for each category and overall assets", () => {
+    const accounts = [
+      { type: "depository", current_balance: 1500 },
+      { type: "depository", current_balance: 3500 },
+      { type: "investment", current_balance: 25000 },
+      { type: "credit", current_balance: 1200 },
+      { type: "credit", current_balance: 300 },
+      { type: "loan", current_balance: 18000 },
+      { type: "depository", current_balance: null },
+    ];
+
+    const summaries = computeAccountCategorySummaries(accounts);
+
+    expect(summaries.all).toMatchObject({
+      id: "all",
+      title: "All Accounts Combined",
+      count: 7,
+      total: 10500,
+    });
+
+    expect(summaries.depository).toMatchObject({
+      id: "depository",
+      title: "Total Cash & Checking Accounts",
+      count: 3,
+      total: 5000,
+    });
+
+    expect(summaries.investment).toMatchObject({
+      id: "investment",
+      title: "Total Investment Accounts",
+      count: 1,
+      total: 25000,
+    });
+
+    expect(summaries.credit).toMatchObject({
+      id: "credit",
+      title: "Total Credit Card Accounts",
+      count: 2,
+      total: 1500,
+    });
+
+    expect(summaries.loan).toMatchObject({
+      id: "loan",
+      title: "Total Loan & Mortgage Accounts",
+      count: 1,
+      total: 18000,
+    });
+  });
+
+  it("returns zero counts and totals when accounts list is empty", () => {
+    const summaries = computeAccountCategorySummaries([]);
+
+    expect(summaries.all.count).toBe(0);
+    expect(summaries.all.total).toBe(0);
+    expect(summaries.depository.count).toBe(0);
+    expect(summaries.depository.total).toBe(0);
+    expect(summaries.investment.count).toBe(0);
+    expect(summaries.investment.total).toBe(0);
+    expect(summaries.credit.count).toBe(0);
+    expect(summaries.credit.total).toBe(0);
+    expect(summaries.loan.count).toBe(0);
+    expect(summaries.loan.total).toBe(0);
   });
 });
 

@@ -318,6 +318,79 @@ export function getCategoryMeta(
   return DEFAULT_CATEGORY_META;
 }
 
+function findCategoryDefinitionForTarget(target: string): CategoryDefinition | undefined {
+  const trimmed = target.trim();
+  if (!trimmed) return undefined;
+
+  const lower = trimmed.toLowerCase();
+  const normalizedPfc = trimmed.toUpperCase().replace(/\s+/g, "_");
+
+  for (const def of CATEGORY_DEFINITIONS) {
+    if (def.id.toLowerCase() === lower) {
+      return def;
+    }
+    if (def.plaidPfcPrefixes) {
+      for (const prefix of def.plaidPfcPrefixes) {
+        if (
+          normalizedPfc === prefix ||
+          normalizedPfc.startsWith(`${prefix}_`)
+        ) {
+          return def;
+        }
+      }
+    }
+  }
+
+  for (const def of CATEGORY_DEFINITIONS) {
+    if (def.keywords.some((kw) => lower.includes(kw))) {
+      return def;
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Checks whether a transaction's raw category matches a target category rule
+ * using only Plaid PFC prefixes and category keywords (never display names).
+ */
+export function categoryMatchesTarget(
+  rawCategory: string | null | undefined,
+  target: string
+): boolean {
+  if (!rawCategory || typeof rawCategory !== "string") return false;
+  const trimmedRaw = rawCategory.trim();
+  const trimmedTarget = target.trim();
+  if (!trimmedRaw || !trimmedTarget) return false;
+
+  const normalizedRaw = trimmedRaw.toUpperCase().replace(/\s+/g, "_");
+  const normalizedTarget = trimmedTarget.toUpperCase().replace(/\s+/g, "_");
+
+  if (
+    normalizedRaw === normalizedTarget ||
+    normalizedRaw.startsWith(`${normalizedTarget}_`)
+  ) {
+    return true;
+  }
+
+  const def = findCategoryDefinitionForTarget(trimmedTarget);
+  if (!def) return false;
+
+  if (def.plaidPfcPrefixes) {
+    for (const prefix of def.plaidPfcPrefixes) {
+      if (
+        normalizedRaw === prefix ||
+        normalizedRaw.startsWith(`${prefix}_`)
+      ) {
+        return true;
+      }
+    }
+  }
+
+  const lowerRaw = trimmedRaw.toLowerCase();
+  return def.keywords.some((kw) => lowerRaw.includes(kw));
+}
+
 /**
  * Returns metadata for all supported high-level categories.
  */

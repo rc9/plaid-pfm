@@ -1,4 +1,6 @@
 
+import { BenefitStatus } from "@/lib/benefits/constants";
+
 export interface PlaidLink {
   id: string;
   access_token: string;
@@ -7,7 +9,6 @@ export interface PlaidLink {
   institution_name: string | null;
   sync_cursor: string | null;
   status: string;
-  client_id?: string | null;
   user_id: string;
   created_at: string;
   updated_at: string;
@@ -64,6 +65,7 @@ export interface Transaction {
 export interface TransactionFilters {
   userId: string;
   accountId?: string;
+  accountIds?: string[];
   accountType?: string;
   linkIds?: string[];
   search?: string;
@@ -81,6 +83,7 @@ export interface TransactionFilters {
 export interface TransactionStatsFilters {
   userId: string;
   accountId?: string;
+  accountIds?: string[];
   accountType?: string;
   startDate?: string;
   endDate?: string;
@@ -301,7 +304,7 @@ export interface DatabaseAdapter {
   upsertBillNotificationSettings(settings: UpsertBillNotificationSettingsInput): Promise<BillNotificationSettings>;
 }
 
-export type BenefitStatus = "active" | "completed" | "expired";
+export { BenefitStatus };
 
 export interface AccountBenefitStateRecord {
   id: string;

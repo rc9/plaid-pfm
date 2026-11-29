@@ -65,14 +65,12 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       institution_name: "Test Bank PG",
       sync_cursor: "cursor_initial",
       status: "good",
-      client_id: "client_byok_test",
       user_id: testUser.id,
     });
 
     assert.equal(saved.id, "item_test_pg_1");
     assert.equal(saved.item_id, "plaid_id_pg_1");
     assert.equal(saved.institution_name, "Test Bank PG");
-    assert.equal(saved.client_id, "client_byok_test");
     assert.equal(saved.user_id, testUser.id);
 
     // 2. Retrieve PlaidLink by id and item_id
@@ -568,7 +566,7 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
     const amexGold = matchCardConfig("American Express Gold Card", "Gold Card");
     assert.ok(amexGold);
     assert.equal(amexGold?.id, "amex_gold");
-    assert.equal(amexGold?.benefits.length, 4);
+    assert.equal(amexGold?.benefits.length, 5);
 
     const quest = matchCardConfig("United Quest Card", "Chase United Quest");
     assert.ok(quest);
@@ -842,11 +840,14 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
   });
 
   await t.test("Plaid Diamond Test Card & Benefits Evaluation (Local Docker Postgres)", async () => {
-    // 1. In non-prod environment (default), Plaid Diamond test card is included and matched
+    // 1. In non-prod environment (default), test cards are included and matched
     const matched = matchCardConfig("Plaid Credit Card", "Plaid Diamond 12.5% APR Interest Credit Card");
     assert.ok(matched, "Plaid Diamond test card config matched in non-prod");
     assert.equal(matched?.id, "plaid_diamond");
-    assert.equal(matched?.benefits.length, 5);
+    assert.equal(matched?.benefits.length, 14);
+    assert.ok(matched?.benefits.some((b) => b.id === "plaid_diamond_welcome_bonus"));
+    assert.ok(matched?.benefits.some((b) => b.id === "plaid_diamond_extended_welcome_bonus"));
+    assert.ok(matched?.benefits.some((b) => b.id === "plaid_diamond_starter_welcome_bonus"));
 
     // 2. In prod Vercel (VERCEL_ENV=production), test card is strictly excluded
     const origEnv = process.env.VERCEL_ENV;
@@ -908,6 +909,123 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
         assert.equal(totalExpiringPerks, 2, "exactly 2 active monthly benefits expiring within 30 days");
       }
     }
+
+    // 4. Validate welcome offer eligibility states (active, completed, ineligible) in PostgreSQL
+    const welcomePgUser = await adapter.upsertUser({
+      email: "welcome_pg_tester@egopfm.local",
+      name: "Welcome PG Tester",
+    });
+    const testAccIds = [
+      "acc_pg_welcome_active",
+      "acc_pg_welcome_ineligible",
+    ];
+    await prisma.accountBenefitPeriodSnapshot.deleteMany({ where: { accountId: { in: testAccIds } } });
+    await prisma.accountBenefitState.deleteMany({ where: { accountId: { in: testAccIds } } });
+    await prisma.transaction.deleteMany({ where: { accountId: { in: testAccIds } } });
+    await prisma.account.deleteMany({ where: { id: { in: testAccIds } } });
+
+    await adapter.saveAccounts([
+      {
+        id: "acc_pg_welcome_active",
+        plaid_account_id: "acc_pg_welcome_active",
+        user_id: welcomePgUser.id,
+        item_id: null,
+        name: "Plaid Credit Card",
+        official_name: "Plaid Diamond 12.5% APR Interest Credit Card",
+        mask: "3333",
+        type: "credit",
+        subtype: "credit card",
+        current_balance: 1500,
+        available_balance: 500,
+        limit_amount: 2000,
+        iso_currency_code: "USD",
+        color_gradient: "from-pink-500 via-rose-500 to-yellow-400",
+      },
+      {
+        id: "acc_pg_welcome_ineligible",
+        plaid_account_id: "acc_pg_welcome_ineligible",
+        user_id: welcomePgUser.id,
+        item_id: null,
+        name: "Plaid Credit Card",
+        official_name: "Plaid Diamond 12.5% APR Interest Credit Card",
+        mask: "3333",
+        type: "credit",
+        subtype: "credit card",
+        current_balance: 410,
+        available_balance: null,
+        limit_amount: 2000,
+        iso_currency_code: "USD",
+        color_gradient: "from-pink-500 via-rose-500 to-yellow-400",
+      },
+    ]);
+
+    const pgNow = new Date();
+    const daysAgoIso = (days: number) => {
+      const d = new Date(pgNow.getTime() - days * 24 * 60 * 60 * 1000);
+      return d.toISOString().split("T")[0];
+    };
+
+    await adapter.upsertTransactions([
+      {
+        id: "tx_pg_w_active",
+        account_id: "acc_pg_welcome_active",
+        amount: 1500,
+        date: daysAgoIso(5),
+        authorized_date: null,
+        name: "Flight Booking",
+        merchant_name: "United",
+        category: "TRAVEL",
+        category_detailed: "TRAVEL_FLIGHTS",
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+      {
+        id: "tx_pg_w_ineligible",
+        account_id: "acc_pg_welcome_ineligible",
+        amount: 400,
+        date: daysAgoIso(75), // >= 60d pre-link history (Plaid Trial window)
+        authorized_date: null,
+        name: "Old Restaurant",
+        merchant_name: "Bistro",
+        category: "FOOD_AND_DRINK",
+        category_detailed: "FOOD_AND_DRINK_RESTAURANT",
+        pending: false,
+        payment_channel: "in store",
+        iso_currency_code: "USD",
+        notes: null,
+      },
+    ]);
+
+    const pgBenefitsService = new BenefitsService(adapter);
+    await pgBenefitsService.checkAndReloadUserBenefits(welcomePgUser.id, pgNow);
+
+    const activeRow = await adapter.getAccountBenefitState("acc_pg_welcome_active", "plaid_diamond_extended_welcome_bonus");
+    const completedRow = await adapter.getAccountBenefitState("acc_pg_welcome_active", "plaid_diamond_starter_welcome_bonus");
+    const ineligibleRow = await adapter.getAccountBenefitState("acc_pg_welcome_ineligible", "plaid_diamond_extended_welcome_bonus");
+
+    assert.equal(activeRow?.status, "active");
+    assert.equal(completedRow?.status, "completed");
+    assert.equal(ineligibleRow?.status, "ineligible");
+
+    const reloadCheck = await pgBenefitsService.checkUserBenefitsNeedReload(welcomePgUser.id, pgNow);
+    assert.equal(reloadCheck.accountsToReload.some((a) => a.id === "acc_pg_welcome_ineligible"), false);
+
+    const pgDash = await pgBenefitsService.getEvaluatedBenefitsDashboard(welcomePgUser.id, pgNow);
+    const pgIneligibleCard = pgDash.cards.find((c) => c.account.id === "acc_pg_welcome_ineligible");
+    const welcomeIds = new Set([
+      "plaid_diamond_welcome_bonus",
+      "plaid_diamond_extended_welcome_bonus",
+      "plaid_diamond_starter_welcome_bonus",
+    ]);
+    assert.equal(pgIneligibleCard?.benefits.some((b) => welcomeIds.has(b.rule.id)), false);
+    assert.equal(pgIneligibleCard?.previousBenefits.some((b) => welcomeIds.has(b.rule.id)), false);
+
+    await prisma.accountBenefitPeriodSnapshot.deleteMany({ where: { accountId: { in: testAccIds } } });
+    await prisma.accountBenefitState.deleteMany({ where: { accountId: { in: testAccIds } } });
+    await prisma.transaction.deleteMany({ where: { accountId: { in: testAccIds } } });
+    await prisma.account.deleteMany({ where: { id: { in: testAccIds } } });
   });
 
   await t.test("Bills Lifecycle: payment guessing heuristic and user overrides (PostgreSQL)", async () => {
@@ -923,7 +1041,6 @@ test("PostgreSQL + Prisma Database Layer", async (t) => {
       sync_cursor: null,
       status: "good",
       user_id: testUser.id,
-      client_id: "test_client",
     });
 
     // 1. Setup a test credit card account for testUser

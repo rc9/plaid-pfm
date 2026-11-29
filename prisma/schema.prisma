@@ -71,7 +71,6 @@ model PlaidLink {
   institutionName String?  @map("institution_name")
   syncCursor      String?  @map("sync_cursor")
   status          String   @default("good")
-  clientId        String?  @map("client_id")
   userId          String   @map("user_id")
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
@@ -187,6 +186,7 @@ enum BenefitStatus {
   active
   completed
   expired
+  ineligible
 }
 
 model Bill {

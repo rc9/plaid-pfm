@@ -3,7 +3,6 @@ import type { Transaction } from "@/domains/transactions/models/Transaction";
 import type { PlaidRepositoryPort } from "../ports/PlaidRepositoryPort";
 import { PrismaPlaidAdapter } from "../adapters/PrismaPlaidAdapter";
 import {
-  PlaidCredentials,
   syncPlaidTransactions,
   fetchPlaidAccounts,
   fetchPlaidLiabilities,
@@ -11,11 +10,6 @@ import {
   NormalizedAccountLiability,
   exchangePlaidPublicToken,
   createPlaidLinkToken,
-  verifyPlaidCredentials,
-  getPlaidConfig,
-  isServerPlaidConfigured,
-  setPlaidRuntimeCredentials,
-  persistPlaidEnv,
 } from "@/lib/plaid";
 import { benefitsService as defaultBenefitsService, BenefitsService } from "@/domains/benefits/services/BenefitsService";
 import { deriveMinimumPayment } from "@/domains/bills/services/BillsService";
@@ -54,7 +48,6 @@ export interface ExchangeAndLinkParams {
     institution_id?: string;
     name?: string;
   } | null;
-  credentials: PlaidCredentials;
 }
 
 /**
@@ -99,33 +92,12 @@ export interface ExchangeAndLinkResult {
   syncedTransactions: number;
 }
 
-export interface PlaidConfigSummary {
-  serverConfigured: boolean;
-  clientId: string;
-  maskedClientId: string;
-  environment: string;
-  hasSecret: boolean;
-}
-
-export interface ConfigureCredentialsOptions {
-  clientId: string;
-  secret: string;
-  environment?: string;
-  skipVerification?: boolean;
-  persistToLocalEnv?: boolean;
-}
-
 export interface PlaidApiAdapter {
-  fetchPlaidAccounts: (accessToken: string, credentials: PlaidCredentials) => Promise<any>;
-  fetchPlaidLiabilities?: (accessToken: string, credentials: PlaidCredentials) => Promise<any>;
-  syncPlaidTransactions: (accessToken: string, cursor: string | null, credentials: PlaidCredentials) => Promise<any>;
-  exchangePlaidPublicToken: (publicToken: string, credentials: PlaidCredentials) => Promise<{ access_token: string; item_id: string }>;
-  createPlaidLinkToken: (userId: string, credentials: PlaidCredentials) => Promise<{ link_token: string; expiration: string }>;
-  verifyPlaidCredentials: (clientId: string, secret: string, env?: string) => Promise<any>;
-  getPlaidConfig: () => PlaidCredentials;
-  isServerPlaidConfigured: () => boolean;
-  setPlaidRuntimeCredentials: (clientId: string, secret: string, env: string) => void;
-  persistPlaidEnv: (clientId: string, secret: string, env: string) => void;
+  fetchPlaidAccounts: (accessToken: string) => Promise<any>;
+  fetchPlaidLiabilities?: (accessToken: string) => Promise<any>;
+  syncPlaidTransactions: (accessToken: string, cursor: string | null) => Promise<any>;
+  exchangePlaidPublicToken: (publicToken: string) => Promise<{ access_token: string; item_id: string }>;
+  createPlaidLinkToken: (userId: string) => Promise<{ link_token: string; expiration: string }>;
 }
 
 export class PlaidService {
@@ -144,11 +116,6 @@ export class PlaidService {
       syncPlaidTransactions,
       exchangePlaidPublicToken,
       createPlaidLinkToken,
-      verifyPlaidCredentials,
-      getPlaidConfig,
-      isServerPlaidConfigured,
-      setPlaidRuntimeCredentials,
-      persistPlaidEnv,
       ...plaidApi,
     };
   }
@@ -195,11 +162,8 @@ export class PlaidService {
   /**
    * Synchronizes balances and incremental transactions for all connected links of a user.
    */
-  async syncUserData(userId: string, credentials: PlaidCredentials): Promise<SyncUserDataResult> {
-    const allLinks = await this.repository.getPlaidLinks(userId);
-    const links = allLinks.filter(
-      (link) => !link.client_id || link.client_id === credentials.clientId
-    );
+  async syncUserData(userId: string): Promise<SyncUserDataResult> {
+    const links = await this.repository.getPlaidLinks(userId);
 
     if (links.length === 0) {
       let benefitsCheck = { checked: true, reloaded: false, reloadedAccountIds: [] as string[] };
@@ -211,7 +175,7 @@ export class PlaidService {
 
       return {
         success: true,
-        message: "No connected accounts to sync for this Plaid configuration.",
+        message: "No connected accounts to sync.",
         lastRefreshedAt: new Date().toISOString(),
         synced: { added: 0, modified: 0, removed: 0 },
         benefits: benefitsCheck,
@@ -231,7 +195,7 @@ export class PlaidService {
       let liabilitiesMap = new Map<string, NormalizedAccountLiability>();
       if (this.plaidApi.fetchPlaidLiabilities) {
         try {
-          const liabilitiesData = await this.plaidApi.fetchPlaidLiabilities(link.access_token, credentials);
+          const liabilitiesData = await this.plaidApi.fetchPlaidLiabilities(link.access_token);
           liabilitiesMap = extractNormalizedLiabilities(liabilitiesData?.liabilities);
         } catch (err: any) {
           // Liabilities product may not be supported by the item or institution (e.g. depository-only banks)
@@ -240,7 +204,7 @@ export class PlaidService {
       }
 
       try {
-        const accountsData = await this.plaidApi.fetchPlaidAccounts(link.access_token, credentials);
+        const accountsData = await this.plaidApi.fetchPlaidAccounts(link.access_token);
         const existingAccounts = await this.repository.getAccounts({ userId, itemId: link.id });
         const existingMap = new Map(
           existingAccounts.map((ea) => [ea.plaid_account_id, ea])
@@ -350,7 +314,7 @@ export class PlaidService {
 
       // 2. Sync transactions
       try {
-        const syncResult = await this.plaidApi.syncPlaidTransactions(link.access_token, link.sync_cursor, credentials);
+        const syncResult = await this.plaidApi.syncPlaidTransactions(link.access_token, link.sync_cursor);
 
         const allUpserts = [...syncResult.added, ...syncResult.modified];
         if (allUpserts.length > 0) {
@@ -425,10 +389,10 @@ export class PlaidService {
     userId: string,
     params: ExchangeAndLinkParams
   ): Promise<ExchangeAndLinkResult> {
-    const { publicToken, institution, credentials } = params;
+    const { publicToken, institution } = params;
 
     // 1. Exchange public token for access token
-    const exchangeData = await this.plaidApi.exchangePlaidPublicToken(publicToken, credentials);
+    const exchangeData = await this.plaidApi.exchangePlaidPublicToken(publicToken);
     const accessToken = exchangeData.access_token;
     const itemId = exchangeData.item_id;
 
@@ -456,7 +420,6 @@ export class PlaidService {
       institution_name: institution?.name || "Connected Bank",
       sync_cursor: null,
       status: "good",
-      client_id: credentials.clientId,
       user_id: userId,
     });
 
@@ -464,14 +427,14 @@ export class PlaidService {
     let liabilitiesMap = new Map<string, NormalizedAccountLiability>();
     if (this.plaidApi.fetchPlaidLiabilities) {
       try {
-        const liabilitiesData = await this.plaidApi.fetchPlaidLiabilities(accessToken, credentials);
+        const liabilitiesData = await this.plaidApi.fetchPlaidLiabilities(accessToken);
         liabilitiesMap = extractNormalizedLiabilities(liabilitiesData?.liabilities);
       } catch (err: any) {
         console.log(`Liabilities not available for new link ${plaidLink.id}:`, err?.message);
       }
     }
 
-    const accountsData = await this.plaidApi.fetchPlaidAccounts(accessToken, credentials);
+    const accountsData = await this.plaidApi.fetchPlaidAccounts(accessToken);
     const existingAccountMap = new Map<string, Account>();
     for (const ea of existingAccounts) {
       existingAccountMap.set(ea.id, ea);
@@ -642,7 +605,7 @@ export class PlaidService {
     }
 
     // 5. Initial transaction sync
-    const syncRes = await this.plaidApi.syncPlaidTransactions(accessToken, null, credentials);
+    const syncRes = await this.plaidApi.syncPlaidTransactions(accessToken, null);
 
     if (syncRes.added.length > 0 || syncRes.modified.length > 0) {
       // Map inbound Plaid account IDs to resolved account IDs (for matched accounts)
@@ -678,6 +641,13 @@ export class PlaidService {
       await this.repository.updatePlaidLinkCursor(plaidLink.id, syncRes.nextCursor);
     }
 
+    // 6. Evaluate card benefits (including welcome offer eligibility) on initial account link/sync
+    try {
+      await this.getBenefits().checkAndReloadUserBenefits(userId);
+    } catch (err: any) {
+      console.error("Error evaluating benefits after Plaid link:", err?.message);
+    }
+
     screenCache.invalidateUser(userId);
 
     return {
@@ -692,83 +662,8 @@ export class PlaidService {
   /**
    * Initializes a Plaid link token for the client.
    */
-  async createLinkToken(userId: string, credentials: PlaidCredentials) {
-    return this.plaidApi.createPlaidLinkToken(userId, credentials);
-  }
-
-  /**
-   * Formats a summary of the current Plaid environment and masked client ID for display.
-   */
-  getPlaidConfigSummary(): PlaidConfigSummary {
-    const isServerConfigured = this.plaidApi.isServerPlaidConfigured();
-    const config = this.plaidApi.getPlaidConfig();
-    const hasSecret = Boolean(config.secret && config.secret.trim());
-
-    let maskedClientId = "";
-    if (config.clientId) {
-      if (config.clientId.length > 8) {
-        maskedClientId = `${config.clientId.slice(0, 4)}...${config.clientId.slice(-4)}`;
-      } else {
-        maskedClientId = config.clientId;
-      }
-    }
-
-    return {
-      serverConfigured: isServerConfigured,
-      clientId: isServerConfigured ? config.clientId : "",
-      maskedClientId: isServerConfigured ? maskedClientId : "",
-      environment: config.env || "sandbox",
-      hasSecret,
-    };
-  }
-
-  /**
-   * Validates and verifies Plaid credentials, and optionally saves them to runtime / env.
-   */
-  async configureCredentials(options: ConfigureCredentialsOptions): Promise<{
-    success: boolean;
-    isConfigured: boolean;
-    environment: string;
-    message: string;
-  }> {
-    const clientId = (options.clientId || "").trim();
-    const secret = (options.secret || "").trim();
-    const environment = (options.environment || "sandbox").trim().toLowerCase();
-    const skipVerification = Boolean(options.skipVerification);
-    const persistToEnv = Boolean(options.persistToLocalEnv);
-
-    if (!clientId) {
-      throw new Error("Plaid Client ID is required.");
-    }
-
-    if (!secret) {
-      throw new Error("Plaid Secret is required.");
-    }
-
-    const validEnvs = ["sandbox", "development", "production"];
-    if (!validEnvs.includes(environment)) {
-      throw new Error(`Invalid environment '${environment}'. Must be one of: ${validEnvs.join(", ")}`);
-    }
-
-    if (!skipVerification) {
-      await this.plaidApi.verifyPlaidCredentials(clientId, secret, environment);
-    }
-
-    if (persistToEnv) {
-      try {
-        this.plaidApi.setPlaidRuntimeCredentials(clientId, secret, environment);
-        this.plaidApi.persistPlaidEnv(clientId, secret, environment);
-      } catch (persistErr) {
-        console.warn("Could not write to .env.local file:", persistErr);
-      }
-    }
-
-    return {
-      success: true,
-      isConfigured: true,
-      environment,
-      message: "Plaid credentials verified successfully!",
-    };
+  async createLinkToken(userId: string) {
+    return this.plaidApi.createPlaidLinkToken(userId);
   }
 }
 

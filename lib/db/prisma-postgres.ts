@@ -101,7 +101,6 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         institutionName: link.institution_name || null,
         syncCursor: link.sync_cursor || null,
         status: link.status || "good",
-        clientId: link.client_id || null,
         userId: link.user_id,
       },
       update: {
@@ -110,7 +109,6 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         institutionName: link.institution_name || null,
         syncCursor: link.sync_cursor || null,
         status: link.status || "good",
-        clientId: link.client_id || null,
         userId: link.user_id,
       },
     });
@@ -350,7 +348,10 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     }
     where.account = accountWhere;
 
-    if (filters.accountId && filters.accountId !== "all") {
+    const activeAccountIds = (filters.accountIds || []).filter((id) => id && id !== "all");
+    if (activeAccountIds.length > 0) {
+      where.accountId = { in: activeAccountIds };
+    } else if (filters.accountId && filters.accountId !== "all") {
       where.accountId = filters.accountId;
     }
 
@@ -432,7 +433,10 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     }
     where.account = accountWhere;
 
-    if (filters.accountId && filters.accountId !== "all") {
+    const activeAccountIds = (filters.accountIds || []).filter((id) => id && id !== "all");
+    if (activeAccountIds.length > 0) {
+      where.accountId = { in: activeAccountIds };
+    } else if (filters.accountId && filters.accountId !== "all") {
       where.accountId = filters.accountId;
     }
 
@@ -1281,7 +1285,6 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       institution_name: raw.institutionName ?? null,
       sync_cursor: raw.syncCursor ?? null,
       status: raw.status,
-      client_id: raw.clientId ?? null,
       user_id: raw.userId ?? null,
       created_at: raw.createdAt instanceof Date ? raw.createdAt.toISOString() : String(raw.createdAt),
       updated_at: raw.updatedAt instanceof Date ? raw.updatedAt.toISOString() : String(raw.updatedAt),
@@ -1798,7 +1801,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       period_start: periodStart instanceof Date ? periodStart.toISOString() : String(periodStart),
       period_end: periodEnd instanceof Date ? periodEnd.toISOString() : String(periodEnd),
       spent_amount: Number(raw.spentAmount ?? raw.spent_amount ?? 0),
-      status: (raw.status as BenefitStatus) ?? "active",
+      status: (raw.status as BenefitStatus) ?? BenefitStatus.ACTIVE,
       last_transaction_date_applied: raw.lastTransactionDateApplied ?? raw.last_transaction_date_applied ?? null,
       updated_at: updatedAt instanceof Date ? updatedAt.toISOString() : String(updatedAt),
     };
@@ -1855,14 +1858,14 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         periodStart,
         periodEnd,
         spentAmount: data.spent_amount,
-        status: data.status ?? "active",
+        status: data.status ?? BenefitStatus.ACTIVE,
         lastTransactionDateApplied: data.last_transaction_date_applied ?? null,
       },
       update: {
         periodStart,
         periodEnd,
         spentAmount: data.spent_amount,
-        status: data.status ?? "active",
+        status: data.status ?? BenefitStatus.ACTIVE,
         lastTransactionDateApplied: data.last_transaction_date_applied ?? null,
       },
     });
@@ -1890,7 +1893,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       period_start: periodStart instanceof Date ? periodStart.toISOString() : String(periodStart),
       period_end: periodEnd instanceof Date ? periodEnd.toISOString() : String(periodEnd),
       spent_amount: Number(raw.spentAmount ?? raw.spent_amount ?? 0),
-      status: (raw.status as BenefitStatus) ?? "expired",
+      status: (raw.status as BenefitStatus) ?? BenefitStatus.EXPIRED,
       last_transaction_date_applied: raw.lastTransactionDateApplied ?? raw.last_transaction_date_applied ?? null,
       matching_transaction_ids: Array.isArray(raw.matchingTransactionIds ?? raw.matching_transaction_ids)
         ? (raw.matchingTransactionIds ?? raw.matching_transaction_ids)
@@ -1941,7 +1944,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           periodStart,
           periodEnd,
           spentAmount: data.spent_amount,
-          status: data.status ?? "expired",
+          status: data.status ?? BenefitStatus.EXPIRED,
           lastTransactionDateApplied: data.last_transaction_date_applied ?? null,
           matchingTransactionIds: data.matching_transaction_ids ?? [],
         },
@@ -1949,7 +1952,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
           periodLabel: data.period_label,
           periodEnd,
           spentAmount: data.spent_amount,
-          status: data.status ?? "expired",
+          status: data.status ?? BenefitStatus.EXPIRED,
           lastTransactionDateApplied: data.last_transaction_date_applied ?? null,
           matchingTransactionIds: data.matching_transaction_ids ?? [],
         },
