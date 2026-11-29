@@ -3,7 +3,8 @@
 import React from "react";
 import { Check, CreditCard, AlertCircle, Sparkles } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
-import { EnrichedBillItem, isLoanBill } from "@/services/bills.service";
+import type { EnrichedBillItem } from "@/services/bills.service";
+import { isLoanBill } from "@/domains/bills/utils";
 import { BillStatusBadge } from "./BillStatusBadge";
 
 interface BillsAgendaViewProps {

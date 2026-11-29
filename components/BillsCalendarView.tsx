@@ -9,7 +9,8 @@ import {
   CalendarDays,
 } from "lucide-react";
 import { TabHeader } from "./TabHeader";
-import { EnrichedBillItem, BillsCalendarData, BillStatus, getBillPastDueDate, isLoanBill } from "@/services/bills.service";
+import type { EnrichedBillItem, BillsCalendarData, BillStatus } from "@/services/bills.service";
+import { getBillPastDueDate, isLoanBill } from "@/domains/bills/utils";
 import { billsClientService } from "@/app-services/bills/BillsService";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
