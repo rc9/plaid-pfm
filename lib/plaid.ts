@@ -1,4 +1,4 @@
-import { Configuration, CountryCode, PlaidApi, PlaidEnvironments, Products } from "plaid";
+import { Configuration, CountryCode, PlaidApi, PlaidEnvironments, Products } from "plaid/legacy";
 
 export interface PlaidCredentials {
   clientId: string;
