@@ -6,9 +6,7 @@ generator client {
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("POSTGRES_URL")
-  directUrl = env("POSTGRES_URL_NON_POOLING")
+  provider = "postgresql"
 }
 
 model User {
@@ -83,35 +81,35 @@ model PlaidLink {
 }
 
 model Account {
-  id               String   @id
-  plaidAccountId   String   @map("plaid_account_id")
-  userId           String   @map("user_id")
-  itemId           String?  @map("item_id")
-  name             String
-  officialName     String?  @map("official_name")
-  mask             String?
-  type             String
-  subtype          String?
-  currentBalance   Float    @default(0) @map("current_balance")
-  availableBalance Float?   @map("available_balance")
-  limitAmount      Float?   @map("limit_amount")
-  isoCurrencyCode  String?  @default("USD") @map("iso_currency_code")
-  colorGradient    String?  @map("color_gradient")
-  nextPaymentDueDate String?  @map("next_payment_due_date")
-  nextPaymentAmount Float?   @map("next_payment_amount")
-  lastPaymentAmount Float?   @map("last_payment_amount")
-  lastPaymentDate  String?  @map("last_payment_date")
-  minimumPaymentAmount Float? @map("minimum_payment_amount")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  id                   String   @id
+  plaidAccountId       String   @map("plaid_account_id")
+  userId               String   @map("user_id")
+  itemId               String?  @map("item_id")
+  name                 String
+  officialName         String?  @map("official_name")
+  mask                 String?
+  type                 String
+  subtype              String?
+  currentBalance       Float    @default(0) @map("current_balance")
+  availableBalance     Float?   @map("available_balance")
+  limitAmount          Float?   @map("limit_amount")
+  isoCurrencyCode      String?  @default("USD") @map("iso_currency_code")
+  colorGradient        String?  @map("color_gradient")
+  nextPaymentDueDate   String?  @map("next_payment_due_date")
+  nextPaymentAmount    Float?   @map("next_payment_amount")
+  lastPaymentAmount    Float?   @map("last_payment_amount")
+  lastPaymentDate      String?  @map("last_payment_date")
+  minimumPaymentAmount Float?   @map("minimum_payment_amount")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
 
-  user          User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  link          PlaidLink?            @relation(fields: [itemId], references: [id], onDelete: SetNull)
-  transactions  Transaction[]
-  benefitStates AccountBenefitState[]
+  user             User                           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  link             PlaidLink?                     @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  transactions     Transaction[]
+  benefitStates    AccountBenefitState[]
   benefitSnapshots AccountBenefitPeriodSnapshot[]
-  bills         Bill[]
-  statements    Statement[]
+  bills            Bill[]
+  statements       Statement[]
 
   @@index([userId])
   @@index([itemId])
@@ -145,11 +143,11 @@ model Transaction {
 }
 
 model AccountBenefitState {
-  id                         String   @id @default(cuid())
-  accountId                  String   @map("account_id")
-  benefitId                  String   @map("benefit_id")
-  periodStart                DateTime @map("period_start")
-  periodEnd                  DateTime @map("period_end")
+  id                         String        @id @default(cuid())
+  accountId                  String        @map("account_id")
+  benefitId                  String        @map("benefit_id")
+  periodStart                DateTime      @map("period_start")
+  periodEnd                  DateTime      @map("period_end")
   spentAmount                Float         @default(0) @map("spent_amount")
   status                     BenefitStatus @default(active) @map("status")
   lastTransactionDateApplied String?       @map("last_transaction_date_applied")
@@ -190,26 +188,26 @@ enum BenefitStatus {
 }
 
 model Bill {
-  id               String   @id @default(cuid())
-  userId           String   @map("user_id")
-  accountId        String?  @map("account_id")
-  name             String
-  statementAmount  Float    @map("statement_amount")
-  minimumAmountDue Float?   @map("minimum_amount_due")
-  dueDate          String   @map("due_date") // "YYYY-MM-DD"
-  dueDateOverride  String?  @map("due_date_override") // "YYYY-MM-DD"
-  statementDate    String?  @map("statement_date") // "YYYY-MM-DD"
-  source           String?  @default("transaction_derived") @map("source")
-  isFinalized      Boolean  @default(false) @map("is_finalized")
-  isPaid           Boolean  @default(false) @map("is_paid")
-  paidDate         String?  @map("paid_date")
-  isPaidOverridden Boolean  @default(false) @map("is_paid_overridden")
+  id                 String   @id @default(cuid())
+  userId             String   @map("user_id")
+  accountId          String?  @map("account_id")
+  name               String
+  statementAmount    Float    @map("statement_amount")
+  minimumAmountDue   Float?   @map("minimum_amount_due")
+  dueDate            String   @map("due_date") // "YYYY-MM-DD"
+  dueDateOverride    String?  @map("due_date_override") // "YYYY-MM-DD"
+  statementDate      String?  @map("statement_date") // "YYYY-MM-DD"
+  source             String?  @default("transaction_derived") @map("source")
+  isFinalized        Boolean  @default(false) @map("is_finalized")
+  isPaid             Boolean  @default(false) @map("is_paid")
+  paidDate           String?  @map("paid_date")
+  isPaidOverridden   Boolean  @default(false) @map("is_paid_overridden")
   paidTransactionIds String[] @default([]) @map("paid_transaction_ids")
-  autoPayEnabled   Boolean  @default(false) @map("auto_pay_enabled")
-  category         String?  @default("Bills")
-  notes            String?
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  autoPayEnabled     Boolean  @default(false) @map("auto_pay_enabled")
+  category           String?  @default("Bills")
+  notes              String?
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
 
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   account Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
@@ -236,17 +234,17 @@ model BillNotificationSettings {
 }
 
 model Statement {
-  id               String   @id @default(cuid())
-  userId           String   @map("user_id")
-  accountId        String   @map("account_id")
-  statementDate    String   @map("statement_date") // "YYYY-MM-DD"
-  dueDate          String   @map("due_date")       // "YYYY-MM-DD"
-  statementAmount  Float    @map("statement_amount")
-  minimumDue       Float?   @map("minimum_due")
-  isFinalized      Boolean  @default(false) @map("is_finalized")
-  source           String   @default("transaction_derived") @map("source") // "plaid_liability" | "transaction_derived" | "manual"
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  id              String   @id @default(cuid())
+  userId          String   @map("user_id")
+  accountId       String   @map("account_id")
+  statementDate   String   @map("statement_date") // "YYYY-MM-DD"
+  dueDate         String   @map("due_date") // "YYYY-MM-DD"
+  statementAmount Float    @map("statement_amount")
+  minimumDue      Float?   @map("minimum_due")
+  isFinalized     Boolean  @default(false) @map("is_finalized")
+  source          String   @default("transaction_derived") @map("source") // "plaid_liability" | "transaction_derived" | "manual"
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
 
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
@@ -257,4 +255,3 @@ model Statement {
   @@index([accountId])
   @@map("statements")
 }
-

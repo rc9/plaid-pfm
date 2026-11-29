@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { getEffectiveDbSchema, normalizePostgresUrl } from "../lib/prisma";
 import { PrismaPostgresAdapter } from "../lib/db/prisma-postgres";
 import { execSync } from "node:child_process";
@@ -50,8 +51,12 @@ async function main() {
   const publicUrl = normalizePostgresUrl(baseDbUrl, "public");
   const stageUrl = normalizePostgresUrl(baseDbUrl, "stage");
 
-  const publicPrisma = new PrismaClient({ datasourceUrl: publicUrl });
-  const stagePrisma = new PrismaClient({ datasourceUrl: stageUrl });
+  const publicPrisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: publicUrl }),
+  });
+  const stagePrisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: stageUrl }),
+  });
 
   try {
     // Deploy migrations to stage schema
