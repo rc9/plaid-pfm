@@ -9,13 +9,11 @@ import {
   resolveAccountBillDueDate,
   guessBillPayment,
   isPaymentTransaction,
-  isLoanBill,
   isMonthWithinHorizon,
   deriveLoanMonthlyAmount,
   deriveCreditCardBillAmount,
-  ValidationError,
-  NotFoundError,
 } from "@/domains";
+import { isLoanBill } from "@/domains/bills/utils";
 import {
   Account,
   Bill,
@@ -23,6 +21,7 @@ import {
   BillNotificationSettings,
   Transaction,
 } from "@/lib/db/types";
+import { ValidationError, NotFoundError } from "@/lib/errors";
 import { screenCache } from "@/lib/cache/screen-cache";
 
 beforeEach(() => {
