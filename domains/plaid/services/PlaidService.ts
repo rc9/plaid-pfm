@@ -616,7 +616,6 @@ export class PlaidService {
       const plaidToResolvedAccountId = new Map<string, string>();
       for (const acc of accountsToSave) {
         plaidToResolvedAccountId.set(acc.plaid_account_id, acc.id);
-        plaidToResolvedAccountId.set(acc.id, acc.id);
       }
 
       const rawTx = [...syncRes.added, ...syncRes.modified];
