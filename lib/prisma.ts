@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 
 declare const __non_webpack_require__: any;
 
@@ -53,11 +54,21 @@ export function normalizePostgresUrl(rawUrl: string, targetSchema?: string): str
   }
 }
 
+function createAdapter(url?: string): PrismaPg {
+  const connectionString =
+    url ||
+    process.env.POSTGRES_URL ||
+    process.env.DATABASE_URL ||
+    "postgresql://localhost:5432/postgres";
+  return new PrismaPg({ connectionString });
+}
+
 function instantiatePrismaClient(url?: string): PrismaClient {
   let ClientCtor: any = PrismaClient;
+  const options = { adapter: createAdapter(url) };
 
   try {
-    const probe = new ClientCtor(url ? { datasourceUrl: url } : undefined);
+    const probe = new ClientCtor(options);
     // If static @prisma/client is missing the 'user' model due to bundler / dev server caching
     if (!(probe as any).user) {
       try {
@@ -75,7 +86,7 @@ function instantiatePrismaClient(url?: string): PrismaClient {
     }
   } catch {}
 
-  return new ClientCtor(url ? { datasourceUrl: url } : undefined);
+  return new ClientCtor(options);
 }
 
 export function getPrismaClient(datasourceUrl?: string): PrismaClient {

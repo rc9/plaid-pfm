@@ -240,6 +240,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         );
         if (duplicate) {
           a.id = duplicate.id;
+          rawAccount.id = duplicate.id;
           matchedExisting = duplicate;
         }
       }

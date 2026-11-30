@@ -2,7 +2,8 @@
 
 import React from "react";
 import { Check, AlertCircle, Clock } from "lucide-react";
-import { EnrichedBillItem, isLoanBill } from "@/services/bills.service";
+import type { EnrichedBillItem } from "@/services/bills.service";
+import { isLoanBill } from "@/domains/bills/utils";
 
 interface BillStatusBadgeProps {
   bill: Pick<EnrichedBillItem, "isPaid" | "status" | "daysRemaining"> &
