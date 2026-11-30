@@ -13,8 +13,6 @@ import { getBillPastDueDate, isLoanBill } from "../utils";
 import { screenCache } from "@/lib/cache/screen-cache";
 import { ValidationError, NotFoundError } from "@/lib/errors";
 
-export { ValidationError, NotFoundError };
-
 export type BillStatus = "upcoming" | "due_soon" | "due_today" | "overdue" | "paid";
 
 export interface EnrichedBillItem extends Bill {
