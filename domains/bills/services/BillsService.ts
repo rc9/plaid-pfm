@@ -107,29 +107,10 @@ export function getAccountLiabilityAmountDue(account: Account): {
   const dueDate = account.next_payment_due_date || null;
   const statementDate = dueDate ? deriveStatementClosingDate(dueDate) : null;
 
-  if (isLoanBill(null, account)) {
-    if (typeof account.minimum_payment_amount === "number") {
-      return {
-        statementAmount: account.minimum_payment_amount,
-        minimumAmountDue: account.minimum_payment_amount,
-        dueDate,
-        statementDate,
-      };
-    }
-
-    if (account.next_payment_amount !== null && account.next_payment_amount !== undefined) {
-      const nextPaymentDollars = Number(account.next_payment_amount);
-      return {
-        statementAmount: nextPaymentDollars,
-        minimumAmountDue: nextPaymentDollars,
-        dueDate,
-        statementDate,
-      };
-    }
-
+  if (isLoanBill(null, account) && typeof account.minimum_payment_amount === "number") {
     return {
-      statementAmount: 0,
-      minimumAmountDue: 0,
+      statementAmount: account.minimum_payment_amount,
+      minimumAmountDue: account.minimum_payment_amount,
       dueDate,
       statementDate,
     };
@@ -409,10 +390,10 @@ export function deriveLoanMonthlyAmount(
 }
 
 /**
- * Resolves due date, statement date, and bill amounts for an account, falling back to
- * historical loan payment amounts when a loan account lacks explicit liability payment fields.
+ * Resolves due date, statement date, and bill amounts when persisting a bill/statement,
+ * ensuring loan bills record the minimum or derived monthly payment rather than remaining balance.
  */
-function resolveAccountBillAmounts(
+function resolveBillWriteAmounts(
   account: Account,
   previousBills: Bill[] = [],
   transactions: Transaction[] = []
@@ -421,17 +402,22 @@ function resolveAccountBillAmounts(
 
   if (
     isLoanBill(null, account) &&
-    typeof account.minimum_payment_amount !== "number" &&
-    (account.next_payment_amount === null || account.next_payment_amount === undefined)
+    typeof account.minimum_payment_amount !== "number"
   ) {
-    const derivedAmount = deriveLoanMonthlyAmount(account, previousBills, transactions);
-    if (derivedAmount > 0) {
+    if (account.next_payment_amount !== null && account.next_payment_amount !== undefined) {
+      const nextPaymentDollars = Number(account.next_payment_amount);
       return {
         ...liabilityDue,
-        statementAmount: derivedAmount,
-        minimumAmountDue: derivedAmount,
+        statementAmount: nextPaymentDollars,
+        minimumAmountDue: nextPaymentDollars,
       };
     }
+    const derivedAmount = deriveLoanMonthlyAmount(account, previousBills, transactions);
+    return {
+      ...liabilityDue,
+      statementAmount: derivedAmount,
+      minimumAmountDue: derivedAmount,
+    };
   }
 
   return liabilityDue;
@@ -852,14 +838,12 @@ export class BillsService {
       (a) => a.type === "credit" || a.type === "loan"
     );
 
-    const allTransactions = Array.from(accountTransactionsMap.values()).flat();
-
     for (const acc of liabilityAccounts) {
       if (accountsWithBillsInMonth.has(acc.id)) {
         continue;
       }
 
-      const liabilityDue = resolveAccountBillAmounts(acc, allUserBills, allTransactions);
+      const liabilityDue = getAccountLiabilityAmountDue(acc);
       const liabilityDueDate = liabilityDue.dueDate;
       const hasLiveLiability = Boolean(liabilityDueDate && liabilityDueDate.startsWith(targetMonth));
 
@@ -931,14 +915,16 @@ export class BillsService {
 
       if (!mergedBillsMap.has(key)) {
         if (dueInfo.source === "previous_override") {
+          const allTransactions = Array.from(accountTransactionsMap.values()).flat();
+          const writeAmounts = resolveBillWriteAmounts(acc, allUserBills, allTransactions);
           const statementDate = deriveStatementClosingDate(effectiveDueDate);
           const isFinalized = todayStr >= statementDate;
           const persistedBill = await this.repository.upsertBill({
             userId,
             accountId: acc.id,
             name: acc.official_name || acc.name,
-            statementAmount,
-            minimumAmountDue: minDue,
+            statementAmount: writeAmounts.statementAmount,
+            minimumAmountDue: writeAmounts.minimumAmountDue,
             dueDate,
             dueDateOverride,
             isDueDateOverridden: true,
@@ -1073,8 +1059,6 @@ export class BillsService {
       return a.name.localeCompare(b.name);
     });
 
-    const allTransactions = Array.from(accountTransactionsMap.values()).flat();
-
     for (const bill of sortedBills) {
       const acc = bill.accountId ? accountMap.get(bill.accountId) : null;
       const effectiveBill: Bill = { ...bill };
@@ -1082,7 +1066,7 @@ export class BillsService {
 
       // For account bills: synchronize statement and bill amount from liability or payments
       if (effectiveBill.accountId && acc) {
-        const liabilityDue = resolveAccountBillAmounts(acc, allUserBills, allTransactions);
+        const liabilityDue = getAccountLiabilityAmountDue(acc);
         const isLiabilityMonth = Boolean(
           liabilityDue.dueDate && liabilityDue.dueDate.startsWith(targetMonth)
         );
@@ -1094,7 +1078,6 @@ export class BillsService {
 
         const isExplicitPaidBill = !effectiveBill.id.startsWith("derived_") && effectiveBill.isPaid;
         const isStoredBill = !effectiveBill.id.startsWith("derived_");
-        const isLoan = isLoanBill(effectiveBill, acc);
 
         if (isLiabilityMonth) {
           // Month in question is the month from liability:
@@ -1103,16 +1086,8 @@ export class BillsService {
             (acc.next_payment_amount !== null && acc.next_payment_amount !== undefined) ||
             typeof acc.minimum_payment_amount === "number"
           );
-          const isStoredLoanWithFullBalance = Boolean(
-            isLoan &&
-            isStoredBill &&
-            acc.current_balance > 500 &&
-            effectiveBill.statementAmount >= acc.current_balance * 0.5 &&
-            liabilityDue.statementAmount > 0 &&
-            liabilityDue.statementAmount < effectiveBill.statementAmount
-          );
 
-          if (hasExplicitLiability || !isStoredBill || isStoredLoanWithFullBalance) {
+          if (hasExplicitLiability || !isStoredBill) {
             if (!isExplicitPaidBill && !effectiveBill.isPaidOverridden) {
               effectiveBill.statementAmount = liabilityDue.statementAmount;
               effectiveBill.minimumAmountDue = liabilityDue.minimumAmountDue;
@@ -1141,21 +1116,6 @@ export class BillsService {
           effectiveBill.source = "transaction_derived";
           effectiveBill.isFinalized = true;
         } else if (isStoredBill) {
-          if (isLoan && !isExplicitPaidBill && !effectiveBill.isPaidOverridden) {
-            const validStoredAmount = getValidLoanBillAmount(effectiveBill, acc);
-            if (validStoredAmount !== null && validStoredAmount < effectiveBill.statementAmount) {
-              effectiveBill.statementAmount = validStoredAmount;
-              effectiveBill.minimumAmountDue = validStoredAmount;
-            } else if (
-              acc.current_balance > 500 &&
-              effectiveBill.statementAmount >= acc.current_balance * 0.5 &&
-              liabilityDue.statementAmount > 0 &&
-              liabilityDue.statementAmount < effectiveBill.statementAmount
-            ) {
-              effectiveBill.statementAmount = liabilityDue.statementAmount;
-              effectiveBill.minimumAmountDue = liabilityDue.minimumAmountDue;
-            }
-          }
           // Stored bill in DB already has statementAmount, minimumAmountDue, statementDate, source, isFinalized
           if (!effectiveBill.statementDate) {
             effectiveBill.statementDate = deriveStatementClosingDate(effectiveDueDate);
@@ -1411,7 +1371,7 @@ export class BillsService {
           }
         }
 
-        const resolved = resolveAccountBillAmounts(account, previousBills, accountTxs);
+        const resolved = resolveBillWriteAmounts(account, previousBills, accountTxs);
         statementAmount = resolved.statementAmount;
         minDue = resolved.minimumAmountDue;
 
@@ -1530,7 +1490,7 @@ export class BillsService {
         }
       }
 
-      const liabilityDue = account ? resolveAccountBillAmounts(account, previousBills, accountTxs) : null;
+      const liabilityDue = account ? resolveBillWriteAmounts(account, previousBills, accountTxs) : null;
       let statementAmount = liabilityDue?.statementAmount ?? 0;
       let minDue = liabilityDue?.minimumAmountDue ?? 0;
 

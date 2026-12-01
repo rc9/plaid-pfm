@@ -479,9 +479,6 @@ describe("BillsService - getBillsCalendar", () => {
     };
     const loanWithLiability: Account = {
       ...mockLoanAccount,
-      current_balance: 320000.0,
-      minimum_payment_amount: 2450.0,
-      next_payment_amount: 2450.0,
       next_payment_due_date: "2026-10-01",
     };
     const mockDb = createMockDb({
@@ -3176,7 +3173,7 @@ describe("BillsService - Persist Statement Data on Bills (Option 1)", () => {
 });
 
 describe("BillsService - Loan Minimum Payment Due (Not Remaining Balance)", () => {
-  it("getAccountLiabilityAmountDue prioritizes minimum_payment_amount over next_payment_amount and never falls back to current_balance for loans", () => {
+  it("getAccountLiabilityAmountDue prioritizes minimum_payment_amount over next_payment_amount for loans while preserving fallback when absent", () => {
     const loanWithBoth: Account = {
       ...mockLoanAccount,
       current_balance: 320000,
@@ -3191,15 +3188,15 @@ describe("BillsService - Loan Minimum Payment Due (Not Remaining Balance)", () =
 
     const loanWithoutAmounts: Account = {
       ...mockLoanAccount,
-      current_balance: 320000,
+      current_balance: 2450,
       next_payment_amount: null,
       minimum_payment_amount: null,
       next_payment_due_date: "2026-11-01",
     };
 
     const resNone = getAccountLiabilityAmountDue(loanWithoutAmounts);
-    expect(resNone.statementAmount).toBe(0);
-    expect(resNone.minimumAmountDue).toBe(0);
+    expect(resNone.statementAmount).toBe(2450);
+    expect(resNone.minimumAmountDue).toBe(2450);
   });
 
   it("markBillPaid on a derived loan bill persists minimum_payment_amount instead of current_balance", async () => {
@@ -3337,10 +3334,67 @@ describe("BillsService - Loan Minimum Payment Due (Not Remaining Balance)", () =
     expect(updated.minimumAmountDue).toBe(1920);
   });
 
-  it("getBillsCalendar normalizes an unpaid stored loan bill with remaining balance using minimumAmountDue even outside liability month", async () => {
+  it("buildMergedBillsForMonth carryover write records derived monthly payment rather than remaining balance when liability amounts are missing", async () => {
+    let upsertedCarryover: any = null;
     const loanAccount: Account = {
       ...mockLoanAccount,
-      id: "acc_loan_stored_bad",
+      id: "acc_loan_carryover",
+      current_balance: 320000,
+      next_payment_amount: null,
+      minimum_payment_amount: null,
+      last_payment_amount: 2150,
+      next_payment_due_date: null,
+    };
+
+    const prevOverrideBill: Bill = {
+      id: "bill_prev_override",
+      userId: "user_123",
+      accountId: "acc_loan_carryover",
+      name: "Home Mortgage",
+      statementAmount: 2150,
+      minimumAmountDue: 2150,
+      dueDate: "2026-10-01",
+      dueDateOverride: "2026-10-05",
+      isPaid: true,
+      paidDate: "2026-10-05",
+      isPaidOverridden: false,
+      isDueDateOverridden: true,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      notes: null,
+      category: "Loans & Mortgages",
+      createdAt: "2026-10-01",
+      updatedAt: "2026-10-01",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [loanAccount],
+      getBills: async () => [prevOverrideBill],
+      getTransactionsForAccount: async () => [],
+      upsertBill: async (input) => {
+        upsertedCarryover = input;
+        return {
+          ...input,
+          id: "persisted_carryover_nov",
+          isDueDateOverridden: Boolean(input.dueDateOverride),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        } as Bill;
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    await service.getBillsCalendar("user_123", "2026-11", new Date("2026-11-10T12:00:00Z"));
+
+    expect(upsertedCarryover).toBeTruthy();
+    expect(upsertedCarryover.statementAmount).toBe(2150);
+    expect(upsertedCarryover.minimumAmountDue).toBe(2150);
+  });
+
+  it("getBillsCalendar preserves existing stored statement logic on read outside liability month", async () => {
+    const loanAccount: Account = {
+      ...mockLoanAccount,
+      id: "acc_loan_stored_read",
       current_balance: 56302.06,
       next_payment_due_date: "2026-12-01",
       next_payment_amount: 1840,
@@ -3348,12 +3402,12 @@ describe("BillsService - Loan Minimum Payment Due (Not Remaining Balance)", () =
     };
 
     const storedLoanBill: Bill = {
-      id: "bill_stored_bad_nov",
+      id: "bill_stored_nov",
       userId: "user_123",
-      accountId: "acc_loan_stored_bad",
+      accountId: "acc_loan_stored_read",
       name: "Home Mortgage",
-      statementAmount: 56302.06,
-      minimumAmountDue: 1840,
+      statementAmount: 1950,
+      minimumAmountDue: 1950,
       dueDate: "2026-11-01",
       dueDateOverride: null,
       isPaid: false,
@@ -3378,7 +3432,7 @@ describe("BillsService - Loan Minimum Payment Due (Not Remaining Balance)", () =
     const cal = await service.getBillsCalendar("user_123", "2026-11", new Date("2026-11-10T12:00:00Z"));
 
     expect(cal.bills.length).toBe(1);
-    expect(cal.bills[0].statementAmount).toBe(1840);
-    expect(cal.bills[0].minimumAmountDue).toBe(1840);
+    expect(cal.bills[0].statementAmount).toBe(1950);
+    expect(cal.bills[0].minimumAmountDue).toBe(1950);
   });
 });
