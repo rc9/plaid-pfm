@@ -646,6 +646,8 @@ export function guessBillPayment(
 }
 
 export class BillsService {
+  private readonly inFlightCalendars = new Map<string, Promise<BillsCalendarData>>();
+
   constructor(private readonly repository: BillRepositoryPort = new PrismaBillAdapter()) {}
 
   /**
@@ -665,6 +667,35 @@ export class BillsService {
       return cached;
     }
 
+    const inFlightKey = `${userId}:${targetMonth}:${todayStr}`;
+    const existingRequest = this.inFlightCalendars.get(inFlightKey);
+    if (existingRequest) {
+      return existingRequest;
+    }
+
+    const requestPromise = this.computeBillsCalendar(
+      userId,
+      targetMonth,
+      todayStr,
+      referenceNow
+    ).finally(() => {
+      this.inFlightCalendars.delete(inFlightKey);
+    });
+
+    this.inFlightCalendars.set(inFlightKey, requestPromise);
+    return requestPromise;
+  }
+
+  private async computeBillsCalendar(
+    userId: string,
+    targetMonth: string,
+    todayStr: string,
+    referenceNow: Date
+  ): Promise<BillsCalendarData> {
+    const screenKey = `bills:${targetMonth}`;
+    const currentMonthStr = todayStr.slice(0, 7);
+    const isPastMonth = targetMonth < currentMonthStr;
+
     // 1. Fetch user accounts & stored bills
     const allAccounts = await this.repository.getAccounts({ userId });
     const allUserBills = await this.repository.getBills(userId);
@@ -674,15 +705,29 @@ export class BillsService {
     });
 
     const accountMap = new Map<string, Account>();
+    const accountsWithBillsInMonth = new Set<string>();
     for (const acc of allAccounts) {
       accountMap.set(acc.id, acc);
     }
+    for (const sb of storedBills) {
+      if (sb.accountId) {
+        accountsWithBillsInMonth.add(sb.accountId);
+      }
+    }
 
-    // 2. Pre-fetch transactions for liability and depository accounts for targetMonth window
-    // so we can identify payment transactions and plot transaction-driven bills
+    // 2. Pre-fetch transactions only for accounts that may need derivation or live matching.
+    // For past months, accounts that already have a persisted row do not need re-derivation.
+    const accountsForTxFetch = isPastMonth
+      ? allAccounts.filter(
+          (acc) =>
+            (acc.type === "credit" || acc.type === "loan") &&
+            !accountsWithBillsInMonth.has(acc.id)
+        )
+      : allAccounts;
+
     const accountTransactionsMap = await this.fetchAccountTransactionsForMonth(
       targetMonth,
-      allAccounts
+      accountsForTxFetch
     );
 
     // 3. Build merged map of stored bills, live liability bills, and payment transaction bills
@@ -769,6 +814,7 @@ export class BillsService {
     }
 
     const currentMonthStr = todayStr.slice(0, 7);
+    const isPastMonth = targetMonth < currentMonthStr;
 
     const liabilityAccounts = allAccounts.filter(
       (a) => a.type === "credit" || a.type === "loan"
@@ -850,7 +896,7 @@ export class BillsService {
       const key = `${acc.id}_${effectiveDueDate}`;
 
       if (!mergedBillsMap.has(key)) {
-        if (dueInfo.source === "previous_override") {
+        if (dueInfo.source === "previous_override" && !isPastMonth) {
           const statementDate = deriveStatementClosingDate(effectiveDueDate);
           const isFinalized = todayStr >= statementDate;
           const persistedBill = await this.repository.upsertBill({
@@ -879,9 +925,11 @@ export class BillsService {
             ? (liabilityDue.statementDate || deriveStatementClosingDate(effectiveDueDate))
             : deriveStatementClosingDate(effectiveDueDate);
           const isFinalized = todayStr >= statementDate;
-          const source = hasLiveLiability
+          const source = dueInfo.source === "previous_override"
+            ? "manual"
+            : hasLiveLiability
             ? "plaid_liability"
-            : (paymentTxsInTargetMonth.length > 0 ? "transaction_derived" : "transaction_derived");
+            : "transaction_derived";
 
           mergedBillsMap.set(key, {
             id: `derived_${acc.id}_${dueDate}`,
@@ -974,6 +1022,7 @@ export class BillsService {
     todayStr: string
   ): Promise<EnrichedBillItem[]> {
     const currentMonthStr = todayStr.slice(0, 7);
+    const isPastMonth = targetMonth < currentMonthStr;
     const enrichedBills: EnrichedBillItem[] = [];
     const usedPaymentTxIds = new Set<string>();
 
@@ -993,103 +1042,153 @@ export class BillsService {
       return a.name.localeCompare(b.name);
     });
 
+    // Batch-load any paidTransactionIds not present in accountTransactionsMap
+    // (e.g. persisted past-month bills where full account transaction fetch was skipped)
+    const missingPaidTxIds = new Set<string>();
+    for (const b of sortedBills) {
+      if (b.isPaid && b.paidTransactionIds && b.paidTransactionIds.length > 0) {
+        const accTxs = b.accountId ? (accountTransactionsMap.get(b.accountId) || []) : [];
+        const localIds = new Set(accTxs.map((t) => t.id));
+        for (const txId of b.paidTransactionIds) {
+          if (!localIds.has(txId)) {
+            missingPaidTxIds.add(txId);
+          }
+        }
+      }
+    }
+
+    const extraTransactionsMap = new Map<string, Transaction>();
+    if (missingPaidTxIds.size > 0) {
+      const ids = Array.from(missingPaidTxIds);
+      const extra = await this.repository.getTransactions({
+        userId,
+        transactionIds: ids,
+        limit: Math.max(50, ids.length),
+      });
+      for (const tx of extra.transactions) {
+        extraTransactionsMap.set(tx.id, tx);
+      }
+    }
+
     for (const bill of sortedBills) {
       const acc = bill.accountId ? accountMap.get(bill.accountId) : null;
       const effectiveBill: Bill = { ...bill };
-      const effectiveDueDate = effectiveBill.dueDateOverride || effectiveBill.dueDate;
-
-      // For account bills: synchronize statement and bill amount from liability or payments
-      if (effectiveBill.accountId && acc) {
-        const liabilityDue = getAccountLiabilityAmountDue(acc);
-        const isLiabilityMonth = Boolean(
-          liabilityDue.dueDate && liabilityDue.dueDate.startsWith(targetMonth)
-        );
-
-        const accTxs = accountTransactionsMap.get(effectiveBill.accountId) || [];
-        const paymentTxsInMonth = accTxs.filter(
-          (tx) => tx.date && tx.date.startsWith(targetMonth) && isPaymentTransaction(tx, acc)
-        );
-
-        const isExplicitPaidBill = !effectiveBill.id.startsWith("derived_") && effectiveBill.isPaid;
-        const isStoredBill = !effectiveBill.id.startsWith("derived_");
-
-        if (isLiabilityMonth) {
-          // Month in question is the month from liability:
-          // "the statement should pull from that when the month in question is the month from the liability."
-          const hasExplicitLiability = Boolean(
-            (acc.next_payment_amount !== null && acc.next_payment_amount !== undefined) ||
-            typeof acc.minimum_payment_amount === "number"
-          );
-
-          if (hasExplicitLiability || !isStoredBill) {
-            if (!isExplicitPaidBill && !effectiveBill.isPaidOverridden) {
-              effectiveBill.statementAmount = liabilityDue.statementAmount;
-              effectiveBill.minimumAmountDue = liabilityDue.minimumAmountDue;
-            }
-
-            const statementDate = liabilityDue.statementDate || deriveStatementClosingDate(effectiveDueDate);
-            const isFinalized = todayStr >= statementDate;
-
-            effectiveBill.statementDate = statementDate;
-            effectiveBill.source = "plaid_liability";
-            effectiveBill.isFinalized = isFinalized;
-          }
-        } else if (targetMonth < currentMonthStr && paymentTxsInMonth.length > 0) {
-          // "For older months the statement should be built from the payment made."
-          const totalPayments = paymentTxsInMonth.reduce(
-            (sum, tx) => sum + Math.abs(tx.amount),
-            0
-          );
-          if (!effectiveBill.isPaidOverridden) {
-            effectiveBill.statementAmount = totalPayments;
-            effectiveBill.minimumAmountDue = totalPayments;
-          }
-
-          const statementDate = deriveStatementClosingDate(effectiveDueDate);
-          effectiveBill.statementDate = statementDate;
-          effectiveBill.source = "transaction_derived";
-          effectiveBill.isFinalized = true;
-        } else if (isStoredBill) {
-          // Stored bill in DB already has statementAmount, minimumAmountDue, statementDate, source, isFinalized
-          if (!effectiveBill.statementDate) {
-            effectiveBill.statementDate = deriveStatementClosingDate(effectiveDueDate);
-          }
-          if (!effectiveBill.source) {
-            effectiveBill.source = "transaction_derived";
-          }
-          if (effectiveBill.isFinalized === undefined) {
-            effectiveBill.isFinalized = todayStr >= effectiveBill.statementDate;
-          }
-        } else {
-          const statementDate = deriveStatementClosingDate(effectiveDueDate);
-          effectiveBill.statementDate = statementDate;
-          effectiveBill.source = "transaction_derived";
-          effectiveBill.isFinalized = todayStr >= statementDate;
-        }
-      } else {
-        const statementDate = deriveStatementClosingDate(effectiveDueDate);
-        effectiveBill.statementDate = effectiveBill.statementDate || statementDate;
-        effectiveBill.source = effectiveBill.source || "manual";
-        effectiveBill.isFinalized = effectiveBill.isFinalized ?? (todayStr >= (effectiveBill.statementDate || effectiveDueDate));
-      }
+      const originalDueDate = effectiveBill.dueDate;
+      const originalDueDateOverride = effectiveBill.dueDateOverride ?? null;
+      const effectiveDueDate = originalDueDateOverride || originalDueDate;
+      const isStoredBill = !effectiveBill.id.startsWith("derived_");
+      const isPersistedPastBill = isPastMonth && isStoredBill;
 
       let isGuessedPaid = false;
       let effectivePaidTxIds: string[] = effectiveBill.paidTransactionIds || [];
       let paidTransactions: Transaction[] = [];
 
-      // Guess paid status from transactions or zero balance if unpaid and not overridden
-      if (!effectiveBill.isPaid && !effectiveBill.isPaidOverridden) {
-        const txs = effectiveBill.accountId ? (accountTransactionsMap.get(effectiveBill.accountId) || []) : [];
-        const guess = guessBillPayment(effectiveBill, acc || null, txs, usedPaymentTxIds);
-        if (guess && guess.isPaid) {
-          effectiveBill.isPaid = true;
-          effectiveBill.paidDate = guess.paidDate;
-          isGuessedPaid = guess.isGuessedPaid;
-          effectivePaidTxIds = guess.paidTransactionIds || (guess.transaction ? [guess.transaction.id] : []);
-          if (guess.transactions && guess.transactions.length > 0) {
-            paidTransactions = guess.transactions;
-          } else if (guess.transaction) {
-            paidTransactions = [guess.transaction];
+      if (isPersistedPastBill) {
+        // Past-month bills that are already persisted should not be re-derived or re-evaluated
+        if (!effectiveBill.statementDate) {
+          effectiveBill.statementDate = deriveStatementClosingDate(effectiveDueDate);
+        }
+        if (!effectiveBill.source) {
+          effectiveBill.source = effectiveBill.accountId ? "transaction_derived" : "manual";
+        }
+        if (effectiveBill.isFinalized === undefined) {
+          effectiveBill.isFinalized = todayStr >= effectiveBill.statementDate;
+        }
+        isGuessedPaid = Boolean(
+          effectiveBill.isPaid &&
+          !effectiveBill.isPaidOverridden &&
+          (effectivePaidTxIds.length > 0 || effectiveBill.statementAmount <= 0)
+        );
+      } else {
+        // For account bills: synchronize statement and bill amount from liability or payments
+        if (effectiveBill.accountId && acc) {
+          const liabilityDue = getAccountLiabilityAmountDue(acc);
+          const isLiabilityMonth = Boolean(
+            liabilityDue.dueDate && liabilityDue.dueDate.startsWith(targetMonth)
+          );
+
+          const accTxs = accountTransactionsMap.get(effectiveBill.accountId) || [];
+          const paymentTxsInMonth = accTxs.filter(
+            (tx) => tx.date && tx.date.startsWith(targetMonth) && isPaymentTransaction(tx, acc)
+          );
+
+          const isExplicitPaidBill = isStoredBill && effectiveBill.isPaid;
+
+          if (isLiabilityMonth) {
+            // Month in question is the month from liability:
+            // "the statement should pull from that when the month in question is the month from the liability."
+            const hasExplicitLiability = Boolean(
+              (acc.next_payment_amount !== null && acc.next_payment_amount !== undefined) ||
+              typeof acc.minimum_payment_amount === "number"
+            );
+
+            if (hasExplicitLiability || !isStoredBill) {
+              if (!isExplicitPaidBill && !effectiveBill.isPaidOverridden) {
+                effectiveBill.statementAmount = liabilityDue.statementAmount;
+                effectiveBill.minimumAmountDue = liabilityDue.minimumAmountDue;
+              }
+
+              const statementDate = liabilityDue.statementDate || deriveStatementClosingDate(effectiveDueDate);
+              const isFinalized = todayStr >= statementDate;
+
+              effectiveBill.statementDate = statementDate;
+              effectiveBill.source = "plaid_liability";
+              effectiveBill.isFinalized = isFinalized;
+            }
+          } else if (isPastMonth && paymentTxsInMonth.length > 0) {
+            // "For older months the statement should be built from the payment made."
+            const totalPayments = Math.round(
+              paymentTxsInMonth.reduce((sum, tx) => sum + Math.abs(tx.amount), 0) * 100
+            ) / 100;
+            if (!effectiveBill.isPaidOverridden) {
+              effectiveBill.statementAmount = totalPayments;
+              effectiveBill.minimumAmountDue = totalPayments;
+            }
+
+            const statementDate = deriveStatementClosingDate(effectiveDueDate);
+            effectiveBill.statementDate = statementDate;
+            if (effectiveBill.source !== "manual") {
+              effectiveBill.source = "transaction_derived";
+            }
+            effectiveBill.isFinalized = true;
+          } else if (isStoredBill) {
+            // Stored bill in DB already has statementAmount, minimumAmountDue, statementDate, source, isFinalized
+            if (!effectiveBill.statementDate) {
+              effectiveBill.statementDate = deriveStatementClosingDate(effectiveDueDate);
+            }
+            if (!effectiveBill.source) {
+              effectiveBill.source = "transaction_derived";
+            }
+            if (effectiveBill.isFinalized === undefined) {
+              effectiveBill.isFinalized = todayStr >= effectiveBill.statementDate;
+            }
+          } else {
+            const statementDate = deriveStatementClosingDate(effectiveDueDate);
+            effectiveBill.statementDate = statementDate;
+            effectiveBill.source = effectiveBill.source || "transaction_derived";
+            effectiveBill.isFinalized = todayStr >= statementDate;
+          }
+        } else {
+          const statementDate = deriveStatementClosingDate(effectiveDueDate);
+          effectiveBill.statementDate = effectiveBill.statementDate || statementDate;
+          effectiveBill.source = effectiveBill.source || "manual";
+          effectiveBill.isFinalized = effectiveBill.isFinalized ?? (todayStr >= (effectiveBill.statementDate || effectiveDueDate));
+        }
+
+        // Guess paid status from transactions or zero balance if unpaid and not overridden
+        if (!effectiveBill.isPaid && !effectiveBill.isPaidOverridden) {
+          const txs = effectiveBill.accountId ? (accountTransactionsMap.get(effectiveBill.accountId) || []) : [];
+          const guess = guessBillPayment(effectiveBill, acc || null, txs, usedPaymentTxIds);
+          if (guess && guess.isPaid) {
+            effectiveBill.isPaid = true;
+            effectiveBill.paidDate = guess.paidDate;
+            isGuessedPaid = guess.isGuessedPaid;
+            effectivePaidTxIds = guess.paidTransactionIds || (guess.transaction ? [guess.transaction.id] : []);
+            if (guess.transactions && guess.transactions.length > 0) {
+              paidTransactions = guess.transactions;
+            } else if (guess.transaction) {
+              paidTransactions = [guess.transaction];
+            }
           }
         }
       }
@@ -1097,14 +1196,40 @@ export class BillsService {
       // If bill is paid and has paidTransactionIds, resolve the transaction objects
       if (effectiveBill.isPaid && effectivePaidTxIds.length > 0 && paidTransactions.length === 0) {
         const txs = effectiveBill.accountId ? (accountTransactionsMap.get(effectiveBill.accountId) || []) : [];
-        paidTransactions = txs.filter((t) => effectivePaidTxIds.includes(t.id));
-        if (paidTransactions.length < effectivePaidTxIds.length) {
-          const missingIds = effectivePaidTxIds.filter((id) => !paidTransactions.some((t) => t.id === id));
-          if (missingIds.length > 0) {
-            const extra = await this.repository.getTransactions({ userId, transactionIds: missingIds });
-            paidTransactions = [...paidTransactions, ...extra.transactions];
+        const localMap = new Map(txs.map((t) => [t.id, t]));
+        for (const txId of effectivePaidTxIds) {
+          const found = localMap.get(txId) || extraTransactionsMap.get(txId);
+          if (found) {
+            paidTransactions.push(found);
           }
         }
+      }
+
+      // Persist newly derived bills for months before the current to avoid recalculation latency
+      if (isPastMonth && !isStoredBill) {
+        const persisted = await this.repository.upsertBill({
+          userId,
+          accountId: effectiveBill.accountId ?? null,
+          name: effectiveBill.name,
+          statementAmount: effectiveBill.statementAmount,
+          minimumAmountDue: effectiveBill.minimumAmountDue ?? null,
+          dueDate: originalDueDate,
+          dueDateOverride: originalDueDateOverride,
+          isDueDateOverridden: Boolean(originalDueDateOverride),
+          statementDate: effectiveBill.statementDate ?? null,
+          source: effectiveBill.source ?? "transaction_derived",
+          isFinalized: effectiveBill.isFinalized ?? true,
+          isPaid: effectiveBill.isPaid,
+          paidDate: effectiveBill.paidDate ?? null,
+          isPaidOverridden: false,
+          paidTransactionIds: effectivePaidTxIds,
+          autoPayEnabled: effectiveBill.autoPayEnabled ?? false,
+          category: effectiveBill.category ?? (acc?.type === "loan" ? "Loans & Mortgages" : "Credit Cards"),
+          notes: effectiveBill.notes ?? null,
+        });
+        effectiveBill.id = persisted.id;
+        effectiveBill.createdAt = persisted.createdAt;
+        effectiveBill.updatedAt = persisted.updatedAt;
       }
 
       // Calculate days until due or late:
