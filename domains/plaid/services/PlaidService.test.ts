@@ -522,6 +522,121 @@ describe("PlaidService - syncUserData", () => {
     expect(upsertedBills[0].statementAmount).toBe(2400.0);
   });
 
+  it("persists minimum payment rather than remaining balance for loan bills during syncUserData", async () => {
+    const upsertedBills: any[] = [];
+
+    const mockRepo = createMockPlaidRepository({
+      getPlaidLinks: vi.fn().mockResolvedValue([
+        {
+          id: "link_loan_1",
+          item_id: "itm_loan_1",
+          access_token: "tok_loan_1",
+          institution_id: "ins_nelnet",
+          institution_name: "Nelnet",
+          sync_cursor: null,
+          status: "good",
+          user_id: "user_1",
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-02T10:00:00.000Z",
+        },
+      ]),
+      getAccounts: vi.fn().mockResolvedValue([]),
+      getBills: vi.fn().mockResolvedValue([]),
+      upsertBill: vi.fn().mockImplementation(async (b) => {
+        upsertedBills.push(b);
+        return b as any;
+      }),
+    });
+
+    const mockApi = createMockPlaidApi({
+      fetchPlaidAccounts: vi.fn().mockResolvedValue({
+        accounts: [
+          {
+            account_id: "acc_loc_loan_1",
+            name: "Personal Loan Line",
+            official_name: "Personal Line of Credit",
+            mask: "5544",
+            type: "loan",
+            subtype: "line of credit",
+            balances: {
+              current: 24500.0,
+              available: 5500.0,
+              limit: 30000,
+              iso_currency_code: "USD",
+            },
+          },
+          {
+            account_id: "acc_student_no_min_1",
+            name: "Student Loan",
+            official_name: "Nelnet Student Loan",
+            mask: "7788",
+            type: "loan",
+            subtype: "student",
+            balances: {
+              current: 35000.0,
+              available: null,
+              limit: null,
+              iso_currency_code: "USD",
+            },
+          },
+        ],
+      }),
+      fetchPlaidLiabilities: vi.fn().mockResolvedValue({
+        liabilities: {
+          line_of_credit: [
+            {
+              account_id: "acc_loc_loan_1",
+              next_payment_due_date: "2026-11-15",
+              minimum_payment_amount: 325.0,
+              last_statement_balance: 24500.0,
+              last_payment_amount: 325.0,
+            },
+          ],
+          student: [
+            {
+              account_id: "acc_student_no_min_1",
+              next_payment_due_date: "2026-11-20",
+              minimum_payment_amount: null,
+              last_statement_balance: 35000.0,
+              last_payment_amount: 280.0,
+            },
+          ],
+        },
+      }),
+      syncPlaidTransactions: vi.fn().mockResolvedValue({
+        added: [],
+        modified: [],
+        removed: [],
+        nextCursor: null,
+      }),
+    });
+
+    const mockBenefits = {
+      checkAndReloadUserBenefits: vi.fn().mockResolvedValue({
+        checked: false,
+        reloaded: false,
+        reloadedAccountIds: [],
+      }),
+    } as unknown as BenefitsService;
+
+    const service = new PlaidService(mockRepo, mockBenefits, mockApi);
+    const result = await service.syncUserData("user_1");
+
+    expect(result.success).toBe(true);
+    expect(upsertedBills.length).toBe(2);
+
+    const locBill = upsertedBills.find((b) => b.accountId === "acc_loc_loan_1");
+    expect(locBill).toBeDefined();
+    expect(locBill.statementAmount).toBe(325.0);
+    expect(locBill.minimumAmountDue).toBe(325.0);
+    expect(locBill.category).toBe("Loans & Mortgages");
+
+    const studentBill = upsertedBills.find((b) => b.accountId === "acc_student_no_min_1");
+    expect(studentBill).toBeDefined();
+    expect(studentBill.statementAmount).toBe(280.0);
+    expect(studentBill.minimumAmountDue).toBe(280.0);
+  });
+
   it("gracefully falls back when fetchPlaidLiabilities fails", async () => {
     let savedAccounts: any[] = [];
 

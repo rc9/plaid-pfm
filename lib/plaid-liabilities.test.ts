@@ -87,6 +87,28 @@ describe("extractNormalizedLiabilities", () => {
     expect(item!.isOverdue).toBe(true);
   });
 
+  it("does not treat student loan last_statement_balance as minimumPaymentAmount when minimum_payment_amount is null", () => {
+    const raw = {
+      student: [
+        {
+          account_id: "acc_student_no_min",
+          next_payment_due_date: "2026-11-08",
+          minimum_payment_amount: null,
+          last_statement_balance: 35000.0,
+          last_statement_issue_date: "2026-10-10",
+          is_overdue: false,
+        },
+      ],
+    };
+
+    const map = extractNormalizedLiabilities(raw);
+    const item = map.get("acc_student_no_min");
+    expect(item).toBeDefined();
+    expect(item!.minimumPaymentAmount).toBeNull();
+    expect(item!.nextPaymentAmount).toBeNull();
+    expect(item!.lastStatementBalance).toBe(35000.0);
+  });
+
   it("normalizes installment loans and line of credit liabilities", () => {
     const raw = {
       loan: [

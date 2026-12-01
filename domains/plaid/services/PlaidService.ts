@@ -1,4 +1,5 @@
 import type { Account } from "@/domains/accounts/models/Account";
+import type { Bill } from "@/domains/bills/models/Bill";
 import type { Transaction } from "@/domains/transactions/models/Transaction";
 import type { PlaidRepositoryPort } from "../ports/PlaidRepositoryPort";
 import { PrismaPlaidAdapter } from "../adapters/PrismaPlaidAdapter";
@@ -12,13 +13,60 @@ import {
   createPlaidLinkToken,
 } from "@/lib/plaid";
 import { benefitsService as defaultBenefitsService, BenefitsService } from "@/domains/benefits/services/BenefitsService";
-import { deriveMinimumPayment } from "@/domains/bills/services/BillsService";
+import { deriveLoanMonthlyAmount, deriveMinimumPayment } from "@/domains/bills/services/BillsService";
+import { isLoanBill } from "@/domains/bills/utils";
 import { screenCache } from "@/lib/cache/screen-cache";
 import crypto from "crypto";
 
 export function generateStableAccountId(): string {
   // cuid-compatible format (lowercase c followed by random hex)
   return "c" + crypto.randomBytes(12).toString("hex");
+}
+
+/**
+ * Resolves the statementAmount and minimumAmountDue to persist on a bill synced from Plaid liabilities.
+ * Loan bills use the minimum payment due rather than statement or remaining principal balance.
+ */
+function resolvePlaidLiabilityBillAmounts(
+  account: Omit<Account, "created_at" | "updated_at">,
+  liability: NormalizedAccountLiability,
+  previousBills: Bill[] = []
+): { statementAmount: number; minimumAmountDue: number } {
+  if (isLoanBill(null, account)) {
+    const amountDue =
+      typeof liability.minimumPaymentAmount === "number"
+        ? liability.minimumPaymentAmount
+        : typeof liability.nextPaymentAmount === "number"
+        ? liability.nextPaymentAmount
+        : typeof account.minimum_payment_amount === "number"
+        ? account.minimum_payment_amount
+        : typeof account.next_payment_amount === "number"
+        ? account.next_payment_amount
+        : deriveLoanMonthlyAmount(account as Account, previousBills);
+
+    return {
+      statementAmount: amountDue,
+      minimumAmountDue: amountDue,
+    };
+  }
+
+  const statementAmount =
+    typeof liability.nextPaymentAmount === "number"
+      ? liability.nextPaymentAmount
+      : typeof liability.lastStatementBalance === "number"
+      ? liability.lastStatementBalance
+      : typeof liability.minimumPaymentAmount === "number"
+      ? liability.minimumPaymentAmount
+      : account.current_balance;
+
+  const minimumAmountDue =
+    typeof liability.minimumPaymentAmount === "number"
+      ? liability.minimumPaymentAmount
+      : typeof liability.nextPaymentAmount === "number"
+      ? liability.nextPaymentAmount
+      : deriveMinimumPayment(account.type, statementAmount);
+
+  return { statementAmount, minimumAmountDue };
 }
 
 export interface SyncStatusResult {
@@ -255,12 +303,15 @@ export class PlaidService {
 
         // Sync bills for accounts with accurate due dates from liabilities
         if (liabilitiesMap.size > 0) {
+          const allUserBills = await this.repository.getBills(userId);
           for (const updatedAcc of updatedAccounts) {
             const rawPlaidId = updatedAcc.plaid_account_id;
             const liability = liabilitiesMap.get(rawPlaidId);
             if (liability && liability.nextPaymentDueDate) {
               const targetMonth = liability.nextPaymentDueDate.slice(0, 7);
-              const existingBills = await this.repository.getBills(userId, targetMonth);
+              const existingBills = allUserBills.filter((b) =>
+                (b.dueDateOverride || b.dueDate).startsWith(targetMonth)
+              );
               const existingBill = existingBills.find(
                 (b) => b.accountId === updatedAcc.id && (b.dueDate === liability.nextPaymentDueDate || b.dueDateOverride)
               );
@@ -273,21 +324,11 @@ export class PlaidService {
               // Preserve manual due date override if set
               const dueDateOverride = existingBill?.dueDateOverride ?? null;
 
-              const statementAmount =
-                typeof liability.nextPaymentAmount === "number"
-                  ? liability.nextPaymentAmount
-                  : typeof liability.lastStatementBalance === "number"
-                  ? liability.lastStatementBalance
-                  : typeof liability.minimumPaymentAmount === "number"
-                  ? liability.minimumPaymentAmount
-                  : updatedAcc.current_balance;
-
-              const minimumAmountDue =
-                typeof liability.minimumPaymentAmount === "number"
-                  ? liability.minimumPaymentAmount
-                  : typeof liability.nextPaymentAmount === "number"
-                  ? liability.nextPaymentAmount
-                  : deriveMinimumPayment(updatedAcc.type, statementAmount);
+              const { statementAmount, minimumAmountDue } = resolvePlaidLiabilityBillAmounts(
+                updatedAcc,
+                liability,
+                allUserBills
+              );
 
               await this.repository.upsertBill({
                 id: existingBill?.id,
@@ -566,31 +607,25 @@ export class PlaidService {
 
     // Initial bill generation for newly linked liabilities
     if (liabilitiesMap.size > 0) {
+      const allUserBills = await this.repository.getBills(userId);
       for (const acc of accountsToSave) {
         // Look up by Plaid's external account ID
         const liability = liabilitiesMap.get(acc.plaid_account_id);
         if (liability && liability.nextPaymentDueDate) {
-          const existingBills = await this.repository.getBills(userId, liability.nextPaymentDueDate.slice(0, 7));
+          const targetMonth = liability.nextPaymentDueDate.slice(0, 7);
+          const existingBills = allUserBills.filter((b) =>
+            (b.dueDateOverride || b.dueDate).startsWith(targetMonth)
+          );
           const existingBill = existingBills.find((b) => b.accountId === acc.id);
           if (existingBill?.dueDateOverride) {
             continue;
           }
 
-          const statementAmount =
-            typeof liability.nextPaymentAmount === "number"
-              ? liability.nextPaymentAmount
-              : typeof liability.lastStatementBalance === "number"
-              ? liability.lastStatementBalance
-              : typeof liability.minimumPaymentAmount === "number"
-              ? liability.minimumPaymentAmount
-              : acc.current_balance;
-
-          const minimumAmountDue =
-            typeof liability.minimumPaymentAmount === "number"
-              ? liability.minimumPaymentAmount
-              : typeof liability.nextPaymentAmount === "number"
-              ? liability.nextPaymentAmount
-              : deriveMinimumPayment(acc.type, statementAmount);
+          const { statementAmount, minimumAmountDue } = resolvePlaidLiabilityBillAmounts(
+            acc,
+            liability,
+            allUserBills
+          );
 
           await this.repository.upsertBill({
             id: existingBill?.id,

@@ -153,18 +153,13 @@ export function extractNormalizedLiabilities(liabilities?: any): Map<string, Nor
   if (Array.isArray(liabilities.student)) {
     for (const s of liabilities.student) {
       if (!s?.account_id) continue;
-      const nextPaymentAmount =
-        typeof s.minimum_payment_amount === "number"
-          ? s.minimum_payment_amount
-          : typeof s.last_statement_balance === "number"
-          ? s.last_statement_balance
-          : null;
+      // Only treat explicit minimum_payment_amount as the monthly payment due;
+      // last_statement_balance on student loans can reflect total balance owed.
       const minimumPaymentAmount =
         typeof s.minimum_payment_amount === "number"
           ? s.minimum_payment_amount
-          : typeof s.last_statement_balance === "number"
-          ? s.last_statement_balance
           : null;
+      const nextPaymentAmount = minimumPaymentAmount;
 
       map.set(s.account_id, {
         accountId: s.account_id,
@@ -183,12 +178,16 @@ export function extractNormalizedLiabilities(liabilities?: any): Map<string, Nor
   if (Array.isArray(liabilities.loan)) {
     for (const l of liabilities.loan) {
       if (!l?.account_id) continue;
+      const minimumPaymentAmount =
+        typeof l.minimum_payment_amount === "number"
+          ? l.minimum_payment_amount
+          : typeof l.next_payment_amount === "number"
+          ? l.next_payment_amount
+          : null;
       const nextPaymentAmount =
         typeof l.next_payment_amount === "number"
           ? l.next_payment_amount
-          : null;
-      const minimumPaymentAmount =
-        typeof l.next_payment_amount === "number" ? l.next_payment_amount : null;
+          : minimumPaymentAmount;
 
       map.set(l.account_id, {
         accountId: l.account_id,
