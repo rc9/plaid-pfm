@@ -28,6 +28,10 @@ export function getEffectiveDbSchema(): string {
  * ("prepared statement 'sX' already exists") when running in serverless,
  * pooled, or concurrent connection environments.
  * Ensures the target schema is specified (?schema=stage or ?schema=public).
+ * Adds `uselibpqcompat=true` when `sslmode` is `prefer`, `require`, or `verify-ca`
+ * so `pg` / `@prisma/adapter-pg` uses standard libpq SSL semantics instead of
+ * treating `sslmode=require` as `verify-full` (which fails against Supabase's
+ * self-signed certificate chain).
  */
 export function normalizePostgresUrl(rawUrl: string, targetSchema?: string): string {
   const schema = targetSchema || getEffectiveDbSchema();
@@ -39,6 +43,14 @@ export function normalizePostgresUrl(rawUrl: string, targetSchema?: string): str
     if (targetSchema || !parsed.searchParams.has("schema")) {
       parsed.searchParams.set("schema", schema);
     }
+    const sslMode = parsed.searchParams.get("sslmode");
+    if (
+      sslMode &&
+      (sslMode === "prefer" || sslMode === "require" || sslMode === "verify-ca") &&
+      !parsed.searchParams.has("uselibpqcompat")
+    ) {
+      parsed.searchParams.set("uselibpqcompat", "true");
+    }
     return parsed.toString();
   } catch {
     let res = rawUrl;
@@ -49,6 +61,13 @@ export function normalizePostgresUrl(rawUrl: string, targetSchema?: string): str
     if (targetSchema || !res.includes("schema=")) {
       const sep = res.includes("?") ? "&" : "?";
       res = `${res}${sep}schema=${schema}`;
+    }
+    if (
+      /sslmode=(prefer|require|verify-ca)(&|$)/.test(res) &&
+      !res.includes("uselibpqcompat=")
+    ) {
+      const sep = res.includes("?") ? "&" : "?";
+      res = `${res}${sep}uselibpqcompat=true`;
     }
     return res;
   }
