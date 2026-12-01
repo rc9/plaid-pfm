@@ -41,9 +41,12 @@ function createMockBillRepository(overrides: Partial<BillRepositoryPort> = {}): 
         accountId: b.accountId || null,
         name: b.name,
         statementAmount: b.statementAmount,
-        minimumAmountDue: b.minimumAmountDue || null,
+        minimumAmountDue: b.minimumAmountDue ?? null,
         dueDate: b.dueDate,
         dueDateOverride: b.dueDateOverride ?? null,
+        statementDate: b.statementDate ?? null,
+        source: b.source ?? "transaction_derived",
+        isFinalized: Boolean(b.isFinalized),
         isPaid: Boolean(b.isPaid),
         paidDate: b.paidDate || null,
         isPaidOverridden: b.isPaidOverridden ?? (b.isPaid !== undefined),
@@ -3168,5 +3171,493 @@ describe("BillsService - Persist Statement Data on Bills (Option 1)", () => {
 
     expect(persistedBill.statementDate).toBe("2026-10-28");
     expect(persistedBill.source).toBe("manual");
+  });
+});
+
+describe("BillsService - Past-Month Persistence & Skipping Re-derivation", () => {
+  it("persists manually/transaction-derived bills for past months and skips re-deriving on subsequent loads", async () => {
+    const ccAccount: Account = {
+      ...mockCreditAccount,
+      id: "acc_past_cc",
+      name: "Chase Sapphire",
+      current_balance: 900,
+      next_payment_due_date: null,
+    };
+
+    const paymentTx: Transaction = {
+      id: "tx_past_oct_pay",
+      account_id: "acc_past_cc",
+      amount: -325.4,
+      date: "2026-10-16",
+      authorized_date: null,
+      name: "AUTOMATIC PAYMENT - THANK YOU",
+      merchant_name: "Chase",
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-16T00:00:00Z",
+      updated_at: "2026-10-16T00:00:00Z",
+    };
+
+    const persistedBills: Bill[] = [];
+    const getTransactionsForAccountMock = vi.fn(async (accId: string) =>
+      accId === "acc_past_cc" ? [paymentTx] : []
+    );
+    const getTransactionsMock = vi.fn(async ({ transactionIds }: { transactionIds?: string[] }) => ({
+      transactions: transactionIds?.includes("tx_past_oct_pay") ? [paymentTx] : [],
+      total: transactionIds?.includes("tx_past_oct_pay") ? 1 : 0,
+    }));
+    const upsertBillMock = vi.fn(async (b: UpsertBillInput) => {
+      const saved: Bill = {
+        ...b,
+        id: b.id || `persisted_bill_${persistedBills.length + 1}`,
+        accountId: b.accountId ?? null,
+        minimumAmountDue: b.minimumAmountDue ?? null,
+        dueDateOverride: b.dueDateOverride ?? null,
+        isDueDateOverridden: Boolean(b.dueDateOverride),
+        isPaid: Boolean(b.isPaid),
+        paidDate: b.paidDate ?? null,
+        isPaidOverridden: Boolean(b.isPaidOverridden),
+        paidTransactionIds: b.paidTransactionIds || [],
+        autoPayEnabled: Boolean(b.autoPayEnabled),
+        category: b.category ?? "Credit Cards",
+        notes: b.notes ?? null,
+        createdAt: "2026-12-01T00:00:00Z",
+        updatedAt: "2026-12-01T00:00:00Z",
+      };
+      persistedBills.push(saved);
+      return saved;
+    });
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [ccAccount, mockCheckingAccount],
+      getBills: async () => [...persistedBills],
+      getTransactionsForAccount: getTransactionsForAccountMock,
+      getTransactions: getTransactionsMock,
+      upsertBill: upsertBillMock,
+    });
+
+    const service = new BillsService(mockDb);
+    const decNow = new Date("2026-12-01T12:00:00Z");
+
+    // 1. First load of past month (2026-10): derives and persists bill
+    const firstCal = await service.getBillsCalendar("user_123", "2026-10", decNow);
+    expect(firstCal.bills.length).toBe(1);
+    const firstBill = firstCal.bills[0];
+    expect(firstBill.id).toBe("persisted_bill_1");
+    expect(firstBill.id.startsWith("derived_")).toBe(false);
+    expect(firstBill.statementAmount).toBe(325.4);
+    expect(firstBill.dueDate).toBe("2026-10-16");
+    expect(firstBill.statementDate).toBe("2026-09-16");
+    expect(firstBill.source).toBe("transaction_derived");
+    expect(firstBill.isFinalized).toBe(true);
+    expect(firstBill.isPaid).toBe(true);
+    expect(firstBill.isGuessedPaid).toBe(true);
+    expect(firstBill.paidDate).toBe("2026-10-16");
+    expect(firstBill.paidTransactionIds).toEqual(["tx_past_oct_pay"]);
+    expect(firstBill.paidTransactions?.map((t) => t.id)).toEqual(["tx_past_oct_pay"]);
+    expect(upsertBillMock).toHaveBeenCalledTimes(1);
+    expect(upsertBillMock.mock.calls[0][0].isPaidOverridden).toBe(false);
+    // Depository account should not be queried for past months
+    expect(getTransactionsForAccountMock).toHaveBeenCalledTimes(1);
+    expect(getTransactionsForAccountMock).toHaveBeenCalledWith("acc_past_cc", expect.any(Object));
+
+    // 2. Second load after clearing screen cache: skips derivation and skips getTransactionsForAccount
+    screenCache.clear();
+    getTransactionsForAccountMock.mockClear();
+    upsertBillMock.mockClear();
+
+    const secondCal = await service.getBillsCalendar("user_123", "2026-10", decNow);
+    expect(secondCal.bills.length).toBe(1);
+    const secondBill = secondCal.bills[0];
+    expect(secondBill.id).toBe("persisted_bill_1");
+    expect(secondBill.statementAmount).toBe(325.4);
+    expect(secondBill.dueDate).toBe("2026-10-16");
+    expect(secondBill.isPaid).toBe(true);
+    expect(secondBill.isGuessedPaid).toBe(true);
+    expect(secondBill.paidTransactions?.map((t) => t.id)).toEqual(["tx_past_oct_pay"]);
+    expect(getTransactionsForAccountMock).not.toHaveBeenCalled();
+    expect(upsertBillMock).not.toHaveBeenCalled();
+    expect(getTransactionsMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("only derives for accounts without an existing persisted row in a past month", async () => {
+    const accPersisted: Account = {
+      ...mockCreditAccount,
+      id: "acc_already_persisted",
+      name: "Persisted Card",
+    };
+    const accUnpersisted: Account = {
+      ...mockCreditAccount,
+      id: "acc_needs_derive",
+      name: "Needs Derive Card",
+    };
+
+    const existingOctBill: Bill = {
+      id: "bill_existing_oct",
+      userId: "user_123",
+      accountId: "acc_already_persisted",
+      name: "Persisted Card",
+      statementAmount: 410,
+      minimumAmountDue: 25,
+      dueDate: "2026-10-10",
+      dueDateOverride: null,
+      statementDate: "2026-09-10",
+      source: "transaction_derived",
+      isFinalized: true,
+      isPaid: true,
+      paidDate: "2026-10-10",
+      isPaidOverridden: false,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-11-01T00:00:00Z",
+      updatedAt: "2026-11-01T00:00:00Z",
+    };
+
+    const newPayTx: Transaction = {
+      id: "tx_new_derive_oct",
+      account_id: "acc_needs_derive",
+      amount: -200,
+      date: "2026-10-22",
+      authorized_date: null,
+      name: "AUTOPAY PAYMENT",
+      merchant_name: null,
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-22T00:00:00Z",
+      updated_at: "2026-10-22T00:00:00Z",
+    };
+
+    const getTransactionsForAccountMock = vi.fn(async (accId: string) =>
+      accId === "acc_needs_derive" ? [newPayTx] : []
+    );
+    const upsertBillMock = vi.fn(async (b: UpsertBillInput) => ({
+      ...b,
+      id: "persisted_needs_derive",
+      accountId: b.accountId ?? null,
+      minimumAmountDue: b.minimumAmountDue ?? null,
+      dueDateOverride: b.dueDateOverride ?? null,
+      isDueDateOverridden: Boolean(b.dueDateOverride),
+      isPaid: Boolean(b.isPaid),
+      paidDate: b.paidDate ?? null,
+      isPaidOverridden: Boolean(b.isPaidOverridden),
+      paidTransactionIds: b.paidTransactionIds || [],
+      autoPayEnabled: Boolean(b.autoPayEnabled),
+      category: b.category ?? "Credit Cards",
+      notes: b.notes ?? null,
+      createdAt: "2026-12-01T00:00:00Z",
+      updatedAt: "2026-12-01T00:00:00Z",
+    }));
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [accPersisted, accUnpersisted, mockCheckingAccount],
+      getBills: async () => [existingOctBill],
+      getTransactionsForAccount: getTransactionsForAccountMock,
+      upsertBill: upsertBillMock,
+    });
+
+    const service = new BillsService(mockDb);
+    const cal = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-12-01T12:00:00Z"));
+
+    expect(cal.bills.length).toBe(2);
+    // Only the account without an existing persisted row should be queried and persisted
+    expect(getTransactionsForAccountMock).toHaveBeenCalledTimes(1);
+    expect(getTransactionsForAccountMock).toHaveBeenCalledWith("acc_needs_derive", expect.any(Object));
+    expect(upsertBillMock).toHaveBeenCalledTimes(1);
+    expect(upsertBillMock.mock.calls[0][0].accountId).toBe("acc_needs_derive");
+  });
+
+  it("supports overriding/resetting due dates and marking paid/unpaid on persisted past-month bills", async () => {
+    const ccAccount: Account = {
+      ...mockCreditAccount,
+      id: "acc_past_overrides",
+      name: "Amex Gold",
+      current_balance: 500,
+    };
+
+    const paymentTx: Transaction = {
+      id: "tx_amex_oct",
+      account_id: "acc_past_overrides",
+      amount: -250,
+      date: "2026-10-12",
+      authorized_date: null,
+      name: "AMEX AUTOPAY PAYMENT",
+      merchant_name: "American Express",
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-12T00:00:00Z",
+      updated_at: "2026-10-12T00:00:00Z",
+    };
+
+    const persistedBills: Bill[] = [];
+    const mockDb = createMockDb({
+      getAccounts: async () => [ccAccount],
+      getAccount: async (id) => (id === ccAccount.id ? ccAccount : null),
+      getBills: async () => [...persistedBills],
+      getBill: async (id) => persistedBills.find((b) => b.id === id) || null,
+      getTransactionsForAccount: async (accId) => (accId === ccAccount.id ? [paymentTx] : []),
+      getTransactions: async ({ transactionIds }) => ({
+        transactions: transactionIds?.includes("tx_amex_oct") ? [paymentTx] : [],
+        total: transactionIds?.includes("tx_amex_oct") ? 1 : 0,
+      }),
+      upsertBill: async (b) => {
+        const idx = b.id ? persistedBills.findIndex((x) => x.id === b.id) : -1;
+        const saved: Bill = {
+          ...(idx >= 0 ? persistedBills[idx] : {}),
+          ...b,
+          id: b.id || `persisted_${persistedBills.length + 1}`,
+          accountId: b.accountId ?? null,
+          minimumAmountDue: b.minimumAmountDue ?? null,
+          dueDateOverride: b.dueDateOverride ?? null,
+          isDueDateOverridden: Boolean(b.dueDateOverride),
+          isPaid: Boolean(b.isPaid),
+          paidDate: b.paidDate ?? null,
+          isPaidOverridden: Boolean(b.isPaidOverridden),
+          paidTransactionIds: b.paidTransactionIds || [],
+          autoPayEnabled: Boolean(b.autoPayEnabled),
+          category: b.category ?? "Credit Cards",
+          notes: b.notes ?? null,
+          createdAt: idx >= 0 ? persistedBills[idx].createdAt : "2026-12-01T00:00:00Z",
+          updatedAt: "2026-12-01T00:00:00Z",
+        };
+        if (idx >= 0) persistedBills[idx] = saved;
+        else persistedBills.push(saved);
+        return saved;
+      },
+      updateBillDueDate: async (id, _userId, dueDateOverride) => {
+        const existing = persistedBills.find((b) => b.id === id)!;
+        existing.dueDateOverride = dueDateOverride;
+        existing.isDueDateOverridden = Boolean(dueDateOverride);
+        return { ...existing };
+      },
+      markBillPaid: async (id, _userId, isPaid, paidDate, isPaidOverridden = true, paidTransactionIds = []) => {
+        const existing = persistedBills.find((b) => b.id === id)!;
+        existing.isPaid = isPaid;
+        existing.paidDate = isPaid ? (paidDate || "2026-12-01") : null;
+        existing.isPaidOverridden = isPaidOverridden;
+        existing.paidTransactionIds = isPaid ? (paidTransactionIds || []) : [];
+        return { ...existing };
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const decNow = new Date("2026-12-01T12:00:00Z");
+
+    // 1. Derive and persist past month bill
+    const initialCal = await service.getBillsCalendar("user_123", "2026-10", decNow);
+    expect(initialCal.bills.length).toBe(1);
+    const billId = initialCal.bills[0].id;
+    expect(billId).toBe("persisted_1");
+    expect(initialCal.bills[0].isPaid).toBe(true);
+    expect(initialCal.bills[0].dueDate).toBe("2026-10-12");
+
+    // 2. Override due date
+    const overridden = await service.updateBillDueDate("user_123", billId, "2026-10-25");
+    expect(overridden.dueDate).toBe("2026-10-25");
+    expect(overridden.isDueDateOverridden).toBe(true);
+    expect(overridden.isPaid).toBe(true);
+    expect(overridden.paidTransactionIds).toEqual(["tx_amex_oct"]);
+
+    screenCache.clear();
+    const afterOverrideCal = await service.getBillsCalendar("user_123", "2026-10", decNow);
+    expect(afterOverrideCal.bills[0].dueDate).toBe("2026-10-25");
+    expect(afterOverrideCal.bills[0].isDueDateOverridden).toBe(true);
+    expect(afterOverrideCal.bills[0].statementAmount).toBe(250);
+    expect(afterOverrideCal.bills[0].isPaid).toBe(true);
+
+    // 3. Reset due date override back to original derived date
+    const resetDue = await service.updateBillDueDate("user_123", billId, null);
+    expect(resetDue.dueDate).toBe("2026-10-12");
+    expect(resetDue.isDueDateOverridden).toBe(false);
+
+    // 4. Mark bill unpaid and verify it stays unpaid across reloads
+    const unpaid = await service.markBillPaid("user_123", billId, false);
+    expect(unpaid.isPaid).toBe(false);
+    expect(unpaid.isPaidOverridden).toBe(true);
+    expect(unpaid.paidTransactionIds).toEqual([]);
+
+    screenCache.clear();
+    const afterUnpaidCal = await service.getBillsCalendar("user_123", "2026-10", decNow);
+    expect(afterUnpaidCal.bills[0].isPaid).toBe(false);
+    expect(afterUnpaidCal.bills[0].isPaidOverridden).toBe(true);
+    expect(afterUnpaidCal.bills[0].status).toBe("overdue");
+    expect(afterUnpaidCal.bills[0].paidTransactions).toEqual([]);
+
+    // 5. Mark bill paid again with linked transaction
+    const rePaid = await service.markBillPaid("user_123", billId, true, "2026-10-14", true, ["tx_amex_oct"]);
+    expect(rePaid.isPaid).toBe(true);
+    expect(rePaid.isPaidOverridden).toBe(true);
+    expect(rePaid.paidDate).toBe("2026-10-14");
+
+    screenCache.clear();
+    const afterRePaidCal = await service.getBillsCalendar("user_123", "2026-10", decNow);
+    expect(afterRePaidCal.bills[0].isPaid).toBe(true);
+    expect(afterRePaidCal.bills[0].isPaidOverridden).toBe(true);
+    expect(afterRePaidCal.bills[0].isGuessedPaid).toBe(false);
+    expect(afterRePaidCal.bills[0].paidDate).toBe("2026-10-14");
+    expect(afterRePaidCal.bills[0].paidTransactions?.map((t) => t.id)).toEqual(["tx_amex_oct"]);
+  });
+
+  it("persists previous_override derived past-month bill once with enriched payment details", async () => {
+    const ccAccount: Account = {
+      ...mockCreditAccount,
+      id: "acc_prev_override_past",
+      name: "Sapphire",
+      current_balance: 800,
+    };
+
+    const sepBill: Bill = {
+      id: "bill_sep_override",
+      userId: "user_123",
+      accountId: "acc_prev_override_past",
+      name: "Sapphire",
+      statementAmount: 500,
+      minimumAmountDue: 25,
+      dueDate: "2026-09-18",
+      dueDateOverride: "2026-09-24",
+      isDueDateOverridden: true,
+      isPaid: true,
+      paidDate: "2026-09-22",
+      isPaidOverridden: true,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-09-01T00:00:00Z",
+      updatedAt: "2026-09-22T00:00:00Z",
+    };
+
+    const octPaymentTx: Transaction = {
+      id: "tx_oct_override_pay",
+      account_id: "acc_prev_override_past",
+      amount: -310,
+      date: "2026-10-24",
+      authorized_date: null,
+      name: "AUTOMATIC PAYMENT - THANK",
+      merchant_name: "Chase",
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-24T00:00:00Z",
+      updated_at: "2026-10-24T00:00:00Z",
+    };
+
+    const upsertBillMock = vi.fn(async (b: UpsertBillInput) => ({
+      ...b,
+      id: "persisted_oct_from_override",
+      accountId: b.accountId ?? null,
+      minimumAmountDue: b.minimumAmountDue ?? null,
+      dueDateOverride: b.dueDateOverride ?? null,
+      isDueDateOverridden: Boolean(b.dueDateOverride),
+      isPaid: Boolean(b.isPaid),
+      paidDate: b.paidDate ?? null,
+      isPaidOverridden: Boolean(b.isPaidOverridden),
+      paidTransactionIds: b.paidTransactionIds || [],
+      autoPayEnabled: Boolean(b.autoPayEnabled),
+      category: b.category ?? "Credit Cards",
+      notes: b.notes ?? null,
+      createdAt: "2026-12-01T00:00:00Z",
+      updatedAt: "2026-12-01T00:00:00Z",
+    }));
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [ccAccount],
+      getBills: async () => [sepBill],
+      getTransactionsForAccount: async () => [octPaymentTx],
+      upsertBill: upsertBillMock,
+    });
+
+    const service = new BillsService(mockDb);
+    const cal = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-12-01T12:00:00Z"));
+
+    expect(cal.bills.length).toBe(1);
+    expect(upsertBillMock).toHaveBeenCalledTimes(1);
+    const savedInput = upsertBillMock.mock.calls[0][0];
+    expect(savedInput.dueDate).toBe("2026-10-18");
+    expect(savedInput.dueDateOverride).toBe("2026-10-24");
+    expect(savedInput.statementAmount).toBe(310);
+    expect(savedInput.statementDate).toBe("2026-09-24");
+    expect(savedInput.source).toBe("manual");
+    expect(savedInput.isPaid).toBe(true);
+    expect(savedInput.isPaidOverridden).toBe(false);
+    expect(savedInput.paidTransactionIds).toEqual(["tx_oct_override_pay"]);
+  });
+
+  it("coalesces concurrent getBillsCalendar calls for the same month to avoid duplicate persistence", async () => {
+    const ccAccount: Account = {
+      ...mockCreditAccount,
+      id: "acc_concurrent_past",
+      name: "Concurrent Card",
+    };
+    const paymentTx: Transaction = {
+      id: "tx_concurrent_oct",
+      account_id: "acc_concurrent_past",
+      amount: -120,
+      date: "2026-10-10",
+      authorized_date: null,
+      name: "AUTOPAY PAYMENT",
+      merchant_name: null,
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-10T00:00:00Z",
+      updated_at: "2026-10-10T00:00:00Z",
+    };
+
+    const upsertBillMock = vi.fn(async (b: UpsertBillInput) => ({
+      ...b,
+      id: "persisted_concurrent",
+      accountId: b.accountId ?? null,
+      minimumAmountDue: b.minimumAmountDue ?? null,
+      dueDateOverride: b.dueDateOverride ?? null,
+      isDueDateOverridden: Boolean(b.dueDateOverride),
+      isPaid: Boolean(b.isPaid),
+      paidDate: b.paidDate ?? null,
+      isPaidOverridden: Boolean(b.isPaidOverridden),
+      paidTransactionIds: b.paidTransactionIds || [],
+      autoPayEnabled: Boolean(b.autoPayEnabled),
+      category: b.category ?? "Credit Cards",
+      notes: b.notes ?? null,
+      createdAt: "2026-12-01T00:00:00Z",
+      updatedAt: "2026-12-01T00:00:00Z",
+    }));
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [ccAccount],
+      getBills: async () => [],
+      getTransactionsForAccount: async () => [paymentTx],
+      upsertBill: upsertBillMock,
+    });
+
+    const service = new BillsService(mockDb);
+    const decNow = new Date("2026-12-01T12:00:00Z");
+
+    const [calA, calB] = await Promise.all([
+      service.getBillsCalendar("user_123", "2026-10", decNow),
+      service.getBillsCalendar("user_123", "2026-10", decNow),
+    ]);
+
+    expect(upsertBillMock).toHaveBeenCalledTimes(1);
+    expect(calA.bills[0].id).toBe("persisted_concurrent");
+    expect(calB.bills[0].id).toBe("persisted_concurrent");
   });
 });
