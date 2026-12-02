@@ -70,7 +70,7 @@ export function MarkBillPaidModal({
             if (suggestedTx) {
               setSelectedTxIds([suggestedTx.id]);
               if (!bill.paidDate && !hasManuallyEditedDateRef.current && suggestedTx.date) {
-                setPaidDate(suggestedTx.date);
+                setPaidDate(suggestedTx.date.slice(0, 10));
               }
             }
           }
@@ -103,6 +103,11 @@ export function MarkBillPaidModal({
       ? selectedTxIds.filter((item) => item !== id)
       : [...selectedTxIds, id];
 
+    const wasManuallyEdited = hasManuallyEditedDateRef.current;
+    if (!wasSelected) {
+      hasManuallyEditedDateRef.current = false;
+    }
+
     setSelectedTxIds(nextSelectedIds);
     setPaidDate((currentPaidDate) =>
       computePaidDateForTransactionSelection({
@@ -112,7 +117,7 @@ export function MarkBillPaidModal({
         transactions,
         fallbackPaidDate,
         currentPaidDate,
-        hasManuallyEditedDate: hasManuallyEditedDateRef.current,
+        hasManuallyEditedDate: wasManuallyEdited,
       })
     );
   };

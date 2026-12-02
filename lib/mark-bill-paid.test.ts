@@ -114,7 +114,7 @@ describe("mark-bill-paid helpers", () => {
       expect(result).toBe("2026-12-02");
     });
 
-    it("preserves user's manually edited paidDate even when transactions are toggled or cleared", () => {
+    it("changes paidDate when selecting a new transaction even after a manual date edit, while preserving manual edits on deselect/clear", () => {
       const whenSelected = computePaidDateForTransactionSelection({
         nextSelectedIds: ["tx_a"],
         toggledTxId: "tx_a",
@@ -124,7 +124,18 @@ describe("mark-bill-paid helpers", () => {
         currentPaidDate: "2026-11-22",
         hasManuallyEditedDate: true,
       });
-      expect(whenSelected).toBe("2026-11-22");
+      expect(whenSelected).toBe("2026-11-20");
+
+      const whenDeselected = computePaidDateForTransactionSelection({
+        nextSelectedIds: [],
+        toggledTxId: "tx_a",
+        wasSelected: true,
+        transactions,
+        fallbackPaidDate: "2026-12-02",
+        currentPaidDate: "2026-11-22",
+        hasManuallyEditedDate: true,
+      });
+      expect(whenDeselected).toBe("2026-11-22");
 
       const whenCleared = computePaidDateForTransactionSelection({
         nextSelectedIds: [],

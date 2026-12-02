@@ -54,6 +54,13 @@ export function computePaidDateForTransactionSelection(params: {
     hasManuallyEditedDate,
   } = params;
 
+  if (toggledTxId && !wasSelected) {
+    const newlySelectedTx = transactions.find((t) => t.id === toggledTxId);
+    if (newlySelectedTx?.date) {
+      return newlySelectedTx.date.slice(0, 10);
+    }
+  }
+
   if (hasManuallyEditedDate) {
     return currentPaidDate;
   }
@@ -62,14 +69,7 @@ export function computePaidDateForTransactionSelection(params: {
     return fallbackPaidDate;
   }
 
-  if (toggledTxId && !wasSelected) {
-    const newlySelectedTx = transactions.find((t) => t.id === toggledTxId);
-    if (newlySelectedTx?.date) {
-      return newlySelectedTx.date;
-    }
-  }
-
   const remainingId = nextSelectedIds[nextSelectedIds.length - 1];
   const remainingTx = transactions.find((t) => t.id === remainingId);
-  return remainingTx?.date || fallbackPaidDate;
+  return remainingTx?.date ? remainingTx.date.slice(0, 10) : fallbackPaidDate;
 }
