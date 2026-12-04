@@ -2312,12 +2312,12 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
     };
 
     const transactions: Transaction[] = [
-      // Prior to previous due date (Oct 22): should be excluded
+      // Prior to cycle start (Sep 22): should be excluded
       {
         id: "tx_old",
         account_id: "acc_cc_custom",
         amount: 80,
-        date: "2026-10-20",
+        date: "2026-09-22",
         authorized_date: null,
         name: "Old Supermarket",
         merchant_name: null,
@@ -2327,15 +2327,15 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
         payment_channel: "in store",
         iso_currency_code: "USD",
         notes: null,
-        created_at: "2026-10-20",
-        updated_at: "2026-10-20",
+        created_at: "2026-09-22",
+        updated_at: "2026-09-22",
       },
-      // Current cycle purchases (between Oct 22 and Nov 22)
+      // Statement cycle purchases & refund (between Sep 22 exclusive and Oct 22 inclusive)
       {
         id: "tx_cycle_1",
         account_id: "acc_cc_custom",
         amount: 120.5,
-        date: "2026-10-28",
+        date: "2026-09-28",
         authorized_date: null,
         name: "Grocery Store",
         merchant_name: null,
@@ -2345,14 +2345,14 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
         payment_channel: "in store",
         iso_currency_code: "USD",
         notes: null,
-        created_at: "2026-10-28",
-        updated_at: "2026-10-28",
+        created_at: "2026-09-28",
+        updated_at: "2026-09-28",
       },
       {
         id: "tx_cycle_2",
         account_id: "acc_cc_custom",
         amount: 45.25,
-        date: "2026-11-05",
+        date: "2026-10-22",
         authorized_date: null,
         name: "Coffee Shop",
         merchant_name: null,
@@ -2362,15 +2362,33 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
         payment_channel: "in store",
         iso_currency_code: "USD",
         notes: null,
-        created_at: "2026-11-05",
-        updated_at: "2026-11-05",
+        created_at: "2026-10-22",
+        updated_at: "2026-10-22",
       },
-      // Payment transaction made inside cycle: should NOT add to statement balance
+      // Merchant refund inside cycle: should subtract from statement balance
+      {
+        id: "tx_refund",
+        account_id: "acc_cc_custom",
+        amount: -15.25,
+        date: "2026-10-12",
+        authorized_date: null,
+        name: "Amazon Return",
+        merchant_name: "Amazon",
+        category: "Shops",
+        category_detailed: null,
+        pending: false,
+        payment_channel: "online",
+        iso_currency_code: "USD",
+        notes: null,
+        created_at: "2026-10-12",
+        updated_at: "2026-10-12",
+      },
+      // Payment transaction made inside cycle: should NOT affect statement balance
       {
         id: "tx_payment",
         account_id: "acc_cc_custom",
         amount: -80,
-        date: "2026-11-02",
+        date: "2026-10-15",
         authorized_date: null,
         name: "AUTOMATIC PAYMENT - THANK YOU",
         merchant_name: null,
@@ -2380,15 +2398,15 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
         payment_channel: "online",
         iso_currency_code: "USD",
         notes: null,
-        created_at: "2026-11-02",
-        updated_at: "2026-11-02",
+        created_at: "2026-10-15",
+        updated_at: "2026-10-15",
       },
-      // Future purchase past due date (Nov 22): should be excluded
+      // Purchase after statement closing date (Oct 22): belongs to next cycle, should be excluded
       {
-        id: "tx_future",
+        id: "tx_next_cycle",
         account_id: "acc_cc_custom",
         amount: 99.99,
-        date: "2026-11-25",
+        date: "2026-10-28",
         authorized_date: null,
         name: "Electronics",
         merchant_name: null,
@@ -2398,13 +2416,14 @@ describe("BillsService - 1-Month Prediction Horizon & Amount Calculations (RYO-1
         payment_channel: "online",
         iso_currency_code: "USD",
         notes: null,
-        created_at: "2026-11-25",
-        updated_at: "2026-11-25",
+        created_at: "2026-10-28",
+        updated_at: "2026-10-28",
       },
     ];
 
     const amount = deriveCreditCardBillAmount(ccAccount, "2026-11-22", "2026-10-22", transactions);
-    expect(amount).toBe(165.75); // 120.50 + 45.25
+    expect(amount).toBe(150.5); // 120.50 + 45.25 - 15.25
+    expect(deriveCreditCardBillAmount(ccAccount, "2026-11-22", "2026-10-22", [])).toBe(0);
   });
 
   it("updates credit card statement amount dynamically in getBillsCalendar from liability data", async () => {
@@ -2811,7 +2830,7 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
     expect(bill.statementDate).toBe("2026-10-01");
   });
 
-  it("for older months the statement is built from the payment made", async () => {
+  it("for older months with known next_payment_due_date, derives statement from cycle transactions and preserves payment matching", async () => {
     const accountWithNovemberLiability: Account = {
       ...mockCreditAccount,
       id: "acc_oct_older_test",
@@ -2820,6 +2839,42 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
       next_payment_due_date: "2026-11-18",
       next_payment_amount: 1000.0,
       minimum_payment_amount: 35,
+    };
+
+    const cyclePurchase1: Transaction = {
+      id: "tx_oct_cycle_1",
+      account_id: "acc_oct_older_test",
+      amount: 310.25,
+      date: "2026-08-25",
+      authorized_date: null,
+      name: "Whole Foods",
+      merchant_name: "Whole Foods",
+      category: "Food and Drink",
+      category_detailed: "FOOD_AND_DRINK_GROCERIES",
+      pending: false,
+      payment_channel: "in store",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-08-25T00:00:00Z",
+      updated_at: "2026-08-25T00:00:00Z",
+    };
+
+    const cyclePurchase2: Transaction = {
+      id: "tx_oct_cycle_2",
+      account_id: "acc_oct_older_test",
+      amount: 165.25,
+      date: "2026-09-18",
+      authorized_date: null,
+      name: "Airline",
+      merchant_name: "Delta",
+      category: "Travel",
+      category_detailed: "TRAVEL_FLIGHTS",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-09-18T00:00:00Z",
+      updated_at: "2026-09-18T00:00:00Z",
     };
 
     const octoberPaymentTx: Transaction = {
@@ -2844,23 +2899,76 @@ describe("BillsService - Simplified Statement & Bill Tracking from Liability Dat
       getAccounts: async () => [accountWithNovemberLiability],
       getBills: async () => [],
       getTransactionsForAccount: async (accId) => {
-        if (accId === "acc_oct_older_test") return [octoberPaymentTx];
+        if (accId === "acc_oct_older_test") {
+          return [cyclePurchase1, cyclePurchase2, octoberPaymentTx];
+        }
         return [];
       },
     });
 
     const service = new BillsService(mockDb);
-    // Viewed with current date in November (so October 2026 is an older month)
+    // Viewed with current date in November (so October 2026 is an older month before 2026-11-18)
     const now = new Date("2026-11-15T12:00:00Z");
     const cal = await service.getBillsCalendar("user_123", "2026-10", now);
 
     expect(cal.bills.length).toBe(1);
     const bill = cal.bills[0];
-    expect(bill.statementAmount).toBe(475.5); // Built from the payment made!
+    expect(bill.statementAmount).toBe(475.5); // 310.25 + 165.25 from (2026-08-18, 2026-09-18]
     expect(bill.isPaid).toBe(true);
     expect(bill.status).toBe("paid");
     expect(bill.paidDate).toBe("2026-10-18");
     expect(bill.paidTransactionIds).toEqual(["tx_oct_pmt"]);
+    expect(bill.statementDate).toBe("2026-09-18");
+    expect(bill.source).toBe("transaction_derived");
+    expect(bill.dueDate).toBe("2026-10-18");
+  });
+
+  it("for older months when next_payment_due_date is null, falls back to building statement from the payment made", async () => {
+    const accountWithoutLiabilityDate: Account = {
+      ...mockCreditAccount,
+      id: "acc_oct_no_due",
+      name: "Chase Sapphire",
+      current_balance: 1000,
+      next_payment_due_date: null,
+    };
+
+    const octoberPaymentTx: Transaction = {
+      id: "tx_oct_pmt_fallback",
+      account_id: "acc_oct_no_due",
+      amount: -475.5,
+      date: "2026-10-18",
+      authorized_date: null,
+      name: "AUTOMATIC PAYMENT - THANK YOU",
+      merchant_name: "Chase",
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+      pending: false,
+      payment_channel: "online",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-10-18T00:00:00Z",
+      updated_at: "2026-10-18T00:00:00Z",
+    };
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [accountWithoutLiabilityDate],
+      getBills: async () => [],
+      getTransactionsForAccount: async (accId) => {
+        if (accId === "acc_oct_no_due") return [octoberPaymentTx];
+        return [];
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const now = new Date("2026-11-15T12:00:00Z");
+    const cal = await service.getBillsCalendar("user_123", "2026-10", now);
+
+    expect(cal.bills.length).toBe(1);
+    const bill = cal.bills[0];
+    expect(bill.statementAmount).toBe(475.5);
+    expect(bill.isPaid).toBe(true);
+    expect(bill.paidDate).toBe("2026-10-18");
+    expect(bill.paidTransactionIds).toEqual(["tx_oct_pmt_fallback"]);
     expect(bill.statementDate).toBe("2026-09-18");
     expect(bill.source).toBe("transaction_derived");
     expect(bill.dueDate).toBe("2026-10-18");
@@ -3659,5 +3767,439 @@ describe("BillsService - Past-Month Persistence & Skipping Re-derivation", () =>
     expect(upsertBillMock).toHaveBeenCalledTimes(1);
     expect(calA.bills[0].id).toBe("persisted_concurrent");
     expect(calB.bills[0].id).toBe("persisted_concurrent");
+  });
+});
+
+describe("BillsService - Previous Bills Cycle Calculation & Persistence (RYO-168)", () => {
+  const makeTx = (
+    id: string,
+    accountId: string,
+    date: string,
+    amount: number,
+    name: string,
+    overrides: Partial<Transaction> = {}
+  ): Transaction => ({
+    id,
+    account_id: accountId,
+    amount,
+    date,
+    authorized_date: null,
+    name,
+    merchant_name: null,
+    category: "Food and Drink",
+    category_detailed: null,
+    pending: false,
+    payment_channel: "in store",
+    iso_currency_code: "USD",
+    notes: null,
+    created_at: `${date}T00:00:00Z`,
+    updated_at: `${date}T00:00:00Z`,
+    ...overrides,
+  });
+
+  it("extracts due day from next_payment_due_date, sums non-payment cycle transactions, and persists previous bills even when payment date differs", async () => {
+    const ccAccount: Account = {
+      ...mockCreditAccount,
+      id: "acc_ryo168_cc",
+      name: "Chase Sapphire",
+      current_balance: 950,
+      next_payment_due_date: "2026-12-20",
+      next_payment_amount: 950,
+      minimum_payment_amount: 35,
+    };
+
+    const transactions: Transaction[] = [
+      // Boundary before cycle start (2026-08-20): excluded
+      makeTx("tx_prev_cycle", ccAccount.id, "2026-08-20", 111.0, "Prior Cycle Coffee"),
+      // Inside (2026-08-20, 2026-09-20] cycle for Oct 20 bill:
+      makeTx("tx_c1", ccAccount.id, "2026-08-21", 200.0, "Grocery"),
+      makeTx("tx_c2", ccAccount.id, "2026-09-10", 250.75, "Airline"),
+      makeTx("tx_c_refund", ccAccount.id, "2026-09-15", -25.0, "Amazon Return", {
+        merchant_name: "Amazon",
+        category: "Shops",
+        payment_channel: "online",
+      }),
+      makeTx("tx_c_prev_pmt", ccAccount.id, "2026-09-18", -180.0, "AUTOMATIC PAYMENT - THANK", {
+        category: "LOAN_PAYMENTS",
+        category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+        payment_channel: "online",
+      }),
+      // After 2026-09-20 statement close: belongs to Nov 20 bill, excluded from Oct 20 bill
+      makeTx("tx_next_c1", ccAccount.id, "2026-09-21", 88.0, "Next Cycle Spend"),
+      // Payment made on Oct 14 (different day than 20th, different amount than cycle sum)
+      makeTx("tx_oct_pay", ccAccount.id, "2026-10-14", -300.0, "AUTOMATIC PAYMENT - THANK", {
+        category: "LOAN_PAYMENTS",
+        category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+        payment_channel: "online",
+      }),
+    ];
+
+    const persistedBills: Bill[] = [];
+    const upsertBillMock = vi.fn(async (b: UpsertBillInput) => {
+      const saved: Bill = {
+        ...b,
+        id: b.id || `persisted_${persistedBills.length + 1}`,
+        accountId: b.accountId ?? null,
+        minimumAmountDue: b.minimumAmountDue ?? null,
+        dueDateOverride: b.dueDateOverride ?? null,
+        isDueDateOverridden: Boolean(b.dueDateOverride),
+        isPaid: Boolean(b.isPaid),
+        paidDate: b.paidDate ?? null,
+        isPaidOverridden: Boolean(b.isPaidOverridden),
+        paidTransactionIds: b.paidTransactionIds || [],
+        autoPayEnabled: Boolean(b.autoPayEnabled),
+        category: b.category ?? "Credit Cards",
+        notes: b.notes ?? null,
+        createdAt: "2026-12-02T00:00:00Z",
+        updatedAt: "2026-12-02T00:00:00Z",
+      };
+      persistedBills.push(saved);
+      return saved;
+    });
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [ccAccount],
+      getBills: async () => [...persistedBills],
+      getTransactionsForAccount: async (accId) => (accId === ccAccount.id ? transactions : []),
+      getTransactions: async ({ transactionIds }) => ({
+        transactions: transactions.filter((t) => transactionIds?.includes(t.id)),
+        total: 1,
+      }),
+      upsertBill: upsertBillMock,
+    });
+
+    const service = new BillsService(mockDb);
+    const cal = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-12-02T12:00:00Z"));
+
+    expect(cal.bills.length).toBe(1);
+    const octBill = cal.bills[0];
+    expect(octBill.dueDate).toBe("2026-10-20"); // Extracted day 20 from 2026-12-20, not payment date 2026-10-14
+    expect(octBill.statementDate).toBe("2026-09-20");
+    expect(octBill.statementAmount).toBe(425.75); // 200 + 250.75 - 25.00
+    expect(octBill.minimumAmountDue).toBe(25);
+    expect(octBill.isFinalized).toBe(true);
+    expect(octBill.source).toBe("transaction_derived");
+    expect(octBill.isPaid).toBe(true);
+    expect(octBill.paidDate).toBe("2026-10-14");
+    expect(octBill.paidTransactionIds).toEqual(["tx_oct_pay"]);
+
+    expect(upsertBillMock).toHaveBeenCalledTimes(1);
+    expect(upsertBillMock.mock.calls[0][0].statementAmount).toBe(425.75);
+    expect(upsertBillMock.mock.calls[0][0].dueDate).toBe("2026-10-20");
+    expect(upsertBillMock.mock.calls[0][0].statementDate).toBe("2026-09-20");
+    expect(upsertBillMock.mock.calls[0][0].isFinalized).toBe(true);
+  });
+
+  it("constructs and persists unpaid and $0 cycles for months before next_payment_due_date when no payment exists", async () => {
+    const ccUnpaid: Account = {
+      ...mockCreditAccount,
+      id: "acc_ryo168_unpaid",
+      name: "Unpaid Cycle Card",
+      current_balance: 500,
+      next_payment_due_date: "2026-12-15",
+    };
+    const ccZero: Account = {
+      ...mockCreditAccount,
+      id: "acc_ryo168_zero",
+      name: "Zero Cycle Card",
+      current_balance: 300,
+      next_payment_due_date: "2026-12-10",
+    };
+
+    const unpaidCycleTx = makeTx("tx_unpaid_1", ccUnpaid.id, "2026-09-10", 210.0, "Hardware Store");
+    const upsertBillMock = vi.fn(async (b: UpsertBillInput) => ({
+      ...b,
+      id: `persisted_${b.accountId}`,
+      accountId: b.accountId ?? null,
+      minimumAmountDue: b.minimumAmountDue ?? null,
+      dueDateOverride: b.dueDateOverride ?? null,
+      isDueDateOverridden: Boolean(b.dueDateOverride),
+      isPaid: Boolean(b.isPaid),
+      paidDate: b.paidDate ?? null,
+      isPaidOverridden: Boolean(b.isPaidOverridden),
+      paidTransactionIds: b.paidTransactionIds || [],
+      autoPayEnabled: Boolean(b.autoPayEnabled),
+      category: b.category ?? "Credit Cards",
+      notes: b.notes ?? null,
+      createdAt: "2026-12-02T00:00:00Z",
+      updatedAt: "2026-12-02T00:00:00Z",
+    }));
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [ccUnpaid, ccZero],
+      getBills: async () => [],
+      getTransactionsForAccount: async (accId) => (accId === ccUnpaid.id ? [unpaidCycleTx] : []),
+      upsertBill: upsertBillMock,
+    });
+
+    const service = new BillsService(mockDb);
+    const cal = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-12-02T12:00:00Z"));
+
+    expect(cal.bills.length).toBe(2);
+    const zeroBill = cal.bills.find((b) => b.accountId === ccZero.id)!;
+    const unpaidBill = cal.bills.find((b) => b.accountId === ccUnpaid.id)!;
+
+    expect(zeroBill.dueDate).toBe("2026-10-10");
+    expect(zeroBill.statementDate).toBe("2026-09-10");
+    expect(zeroBill.statementAmount).toBe(0);
+    expect(zeroBill.isPaid).toBe(true);
+    expect(zeroBill.isGuessedPaid).toBe(true);
+
+    expect(unpaidBill.dueDate).toBe("2026-10-15");
+    expect(unpaidBill.statementDate).toBe("2026-09-15");
+    expect(unpaidBill.statementAmount).toBe(210);
+    expect(unpaidBill.isPaid).toBe(false);
+    expect(unpaidBill.status).toBe("overdue");
+
+    expect(upsertBillMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("persists finalized current-month bill when targetMonth is before next_payment_due_date and updates payment if paid later", async () => {
+    const ccAccount: Account = {
+      ...mockCreditAccount,
+      id: "acc_ryo168_jan_due",
+      name: "Future Due Card",
+      current_balance: 800,
+      next_payment_due_date: "2027-01-15",
+      next_payment_amount: 800,
+    };
+
+    const novCycleTx = makeTx("tx_nov_cycle", ccAccount.id, "2026-11-03", 340.5, "Dining");
+    const lateDecSpend = makeTx("tx_dec_spend", ccAccount.id, "2026-12-05", 500.0, "Holiday Gift");
+    const decPayment = makeTx("tx_dec_pay", ccAccount.id, "2026-12-14", -340.5, "AUTOPAY PAYMENT", {
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+      payment_channel: "online",
+    });
+
+    let currentTxs: Transaction[] = [novCycleTx];
+    const persistedBills: Bill[] = [];
+    const upsertBillMock = vi.fn(async (b: UpsertBillInput) => {
+      const saved: Bill = {
+        ...b,
+        id: b.id || "persisted_dec_bill",
+        accountId: b.accountId ?? null,
+        minimumAmountDue: b.minimumAmountDue ?? null,
+        dueDateOverride: b.dueDateOverride ?? null,
+        isDueDateOverridden: Boolean(b.dueDateOverride),
+        isPaid: Boolean(b.isPaid),
+        paidDate: b.paidDate ?? null,
+        isPaidOverridden: Boolean(b.isPaidOverridden),
+        paidTransactionIds: b.paidTransactionIds || [],
+        autoPayEnabled: Boolean(b.autoPayEnabled),
+        category: b.category ?? "Credit Cards",
+        notes: b.notes ?? null,
+        createdAt: "2026-12-02T00:00:00Z",
+        updatedAt: "2026-12-02T00:00:00Z",
+      };
+      persistedBills.push(saved);
+      return saved;
+    });
+    const markBillPaidMock = vi.fn(async (id, _userId, isPaid, paidDate, isPaidOverridden = true, paidTransactionIds = []) => {
+      const existing = persistedBills.find((b) => b.id === id)!;
+      existing.isPaid = isPaid;
+      existing.paidDate = paidDate ?? null;
+      existing.isPaidOverridden = isPaidOverridden;
+      existing.paidTransactionIds = paidTransactionIds || [];
+      return { ...existing };
+    });
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [ccAccount],
+      getBills: async () => [...persistedBills],
+      getTransactionsForAccount: async () => currentTxs,
+      upsertBill: upsertBillMock,
+      markBillPaid: markBillPaidMock,
+    });
+
+    const service = new BillsService(mockDb);
+
+    // 1. On Dec 2, viewing 2026-12 (before 2027-01-15): constructs from (2026-10-15, 2026-11-15] and persists
+    const cal1 = await service.getBillsCalendar("user_123", "2026-12", new Date("2026-12-02T12:00:00Z"));
+    expect(cal1.bills.length).toBe(1);
+    expect(cal1.bills[0].id).toBe("persisted_dec_bill");
+    expect(cal1.bills[0].dueDate).toBe("2026-12-15");
+    expect(cal1.bills[0].statementDate).toBe("2026-11-15");
+    expect(cal1.bills[0].statementAmount).toBe(340.5);
+    expect(cal1.bills[0].isFinalized).toBe(true);
+    expect(cal1.bills[0].isPaid).toBe(false);
+    expect(upsertBillMock).toHaveBeenCalledTimes(1);
+
+    // 2. Later on Dec 16, new spending and a payment arrive; persisted statementAmount remains 340.50 and payment is matched
+    screenCache.clear();
+    upsertBillMock.mockClear();
+    currentTxs = [novCycleTx, lateDecSpend, decPayment];
+
+    const cal2 = await service.getBillsCalendar("user_123", "2026-12", new Date("2026-12-16T12:00:00Z"));
+    expect(cal2.bills[0].statementAmount).toBe(340.5);
+    expect(cal2.bills[0].isPaid).toBe(true);
+    expect(cal2.bills[0].paidDate).toBe("2026-12-14");
+    expect(cal2.bills[0].paidTransactionIds).toEqual(["tx_dec_pay"]);
+    expect(upsertBillMock).not.toHaveBeenCalled();
+    expect(markBillPaidMock).toHaveBeenCalledWith(
+      "persisted_dec_bill",
+      "user_123",
+      true,
+      "2026-12-14",
+      false,
+      ["tx_dec_pay"]
+    );
+  });
+
+  it("queries full 2-month cycle history across 31-day months and preserves day-31 cycle boundaries", async () => {
+    const ccDay1: Account = {
+      ...mockCreditAccount,
+      id: "acc_day1",
+      name: "First Day Card",
+      next_payment_due_date: "2026-12-01",
+    };
+    const ccDay31: Account = {
+      ...mockCreditAccount,
+      id: "acc_day31",
+      name: "Month End Card",
+      next_payment_due_date: "2026-12-31",
+    };
+
+    const julEarlyTx = makeTx("tx_jul_5", ccDay1.id, "2026-07-05", 125.0, "July Early Spend");
+    const mar31Tx = makeTx("tx_mar_31", ccDay31.id, "2026-03-31", 75.0, "March 31 Spend");
+    const apr15Tx = makeTx("tx_apr_15", ccDay31.id, "2026-04-15", 190.0, "April 15 Spend");
+
+    const getTxsMock = vi.fn(async (accId: string, opts?: { startDate?: string; endDate?: string }) => {
+      if (accId === ccDay1.id) {
+        return [julEarlyTx].filter((t) => (!opts?.startDate || t.date >= opts.startDate) && (!opts?.endDate || t.date <= opts.endDate));
+      }
+      if (accId === ccDay31.id) {
+        return [mar31Tx, apr15Tx];
+      }
+      return [];
+    });
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [ccDay1, ccDay31],
+      getBills: async () => [],
+      getTransactionsForAccount: getTxsMock,
+    });
+
+    const service = new BillsService(mockDb);
+
+    // 1. September 2026 for day-1 card: cycle is (2026-07-01, 2026-08-01] across 31-day July & August (62 days)
+    const sepCal = await service.getBillsCalendar("user_123", "2026-09", new Date("2026-12-02T12:00:00Z"));
+    const sepDay1 = sepCal.bills.find((b) => b.accountId === ccDay1.id)!;
+    expect(getTxsMock.mock.calls[0][1]?.startDate).toBe("2026-07-01");
+    expect(sepDay1.statementAmount).toBe(125.0);
+
+    // 2. May 2026 for day-31 card: statement closes 2026-04-30, cycle starts 2026-03-31 (exclusive),
+    // so mar31Tx belongs to April's bill (closing 2026-03-31) and is excluded from May's bill
+    screenCache.clear();
+    const mayCal = await service.getBillsCalendar("user_123", "2026-05", new Date("2026-12-02T12:00:00Z"));
+    const mayDay31 = mayCal.bills.find((b) => b.accountId === ccDay31.id)!;
+    expect(mayDay31.dueDate).toBe("2026-05-31");
+    expect(mayDay31.statementDate).toBe("2026-04-30");
+    expect(mayDay31.statementAmount).toBe(190.0);
+  });
+
+  it("keeps loan installment/payment logic for months before next_payment_due_date and carries previous dueDateOverride with cycle sum", async () => {
+    const loanAccount: Account = {
+      ...mockLoanAccount,
+      id: "acc_ryo168_loan",
+      name: "Home Mortgage",
+      type: "loan",
+      subtype: "mortgage",
+      current_balance: 320000,
+      next_payment_due_date: "2026-12-01",
+      next_payment_amount: 2150,
+      minimum_payment_amount: 2150,
+    };
+
+    const ccOverrideAccount: Account = {
+      ...mockCreditAccount,
+      id: "acc_ryo168_override",
+      name: "Overridden Card",
+      current_balance: 900,
+      next_payment_due_date: "2026-12-20",
+    };
+
+    const sepOverrideBill: Bill = {
+      id: "bill_sep_manual",
+      userId: "user_123",
+      accountId: ccOverrideAccount.id,
+      name: "Overridden Card",
+      statementAmount: 400,
+      minimumAmountDue: 25,
+      dueDate: "2026-09-20",
+      dueDateOverride: "2026-09-24",
+      isDueDateOverridden: true,
+      statementDate: "2026-08-24",
+      source: "manual",
+      isFinalized: true,
+      isPaid: true,
+      paidDate: "2026-09-22",
+      isPaidOverridden: true,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-09-01T00:00:00Z",
+      updatedAt: "2026-09-22T00:00:00Z",
+    };
+
+    // Early loan payment on Sep 29 for Oct 1 mortgage
+    const earlyLoanPay = makeTx("tx_loan_sep29", loanAccount.id, "2026-09-29", -2150, "MORTGAGE PAYMENT", {
+      category: "LOAN_PAYMENTS",
+      category_detailed: "LOAN_PAYMENTS_MORTGAGE_PAYMENT",
+      payment_channel: "online",
+    });
+
+    // Credit card cycle purchases up to Sep 24 (the overridden statement closing date for Oct 24 due)
+    const ccCycleTx = makeTx("tx_cc_sep22", ccOverrideAccount.id, "2026-09-22", 285.5, "Utility Auto Charge");
+    const ccAfterCloseTx = makeTx("tx_cc_sep26", ccOverrideAccount.id, "2026-09-26", 99.0, "Post Close Spend");
+
+    const upsertBillMock = vi.fn(async (b: UpsertBillInput) => ({
+      ...b,
+      id: `persisted_${b.accountId}`,
+      accountId: b.accountId ?? null,
+      minimumAmountDue: b.minimumAmountDue ?? null,
+      dueDateOverride: b.dueDateOverride ?? null,
+      isDueDateOverridden: Boolean(b.dueDateOverride),
+      isPaid: Boolean(b.isPaid),
+      paidDate: b.paidDate ?? null,
+      isPaidOverridden: Boolean(b.isPaidOverridden),
+      paidTransactionIds: b.paidTransactionIds || [],
+      autoPayEnabled: Boolean(b.autoPayEnabled),
+      category: b.category ?? "Credit Cards",
+      notes: b.notes ?? null,
+      createdAt: "2026-12-02T00:00:00Z",
+      updatedAt: "2026-12-02T00:00:00Z",
+    }));
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [loanAccount, ccOverrideAccount],
+      getBills: async () => [sepOverrideBill],
+      getTransactionsForAccount: async (accId) => {
+        if (accId === loanAccount.id) return [earlyLoanPay];
+        if (accId === ccOverrideAccount.id) return [ccCycleTx, ccAfterCloseTx];
+        return [];
+      },
+      upsertBill: upsertBillMock,
+    });
+
+    const service = new BillsService(mockDb);
+    const cal = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-12-02T12:00:00Z"));
+
+    expect(cal.bills.length).toBe(2);
+    const octLoan = cal.bills.find((b) => b.accountId === loanAccount.id)!;
+    const octCc = cal.bills.find((b) => b.accountId === ccOverrideAccount.id)!;
+
+    expect(octLoan.dueDate).toBe("2026-10-01");
+    expect(octLoan.statementAmount).toBe(2150);
+    expect(octLoan.isPaid).toBe(true);
+    expect(octLoan.paidDate).toBe("2026-09-29");
+
+    expect(octCc.dueDate).toBe("2026-10-24");
+    expect(octCc.isDueDateOverridden).toBe(true);
+    expect(octCc.statementDate).toBe("2026-09-24");
+    expect(octCc.statementAmount).toBe(285.5); // (2026-08-24, 2026-09-24], excludes 2026-09-26
+    expect(octCc.source).toBe("manual");
+    expect(upsertBillMock).toHaveBeenCalledTimes(2);
   });
 });
