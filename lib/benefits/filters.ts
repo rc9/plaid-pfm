@@ -4,6 +4,7 @@ import {
   BenefitTypeFilter,
   BenefitStatusFilter,
 } from "./types";
+import { BenefitStatus } from "./constants";
 
 export interface FilterCardBenefitsOptions {
   cards: EvaluatedCardBenefits[];
@@ -22,7 +23,7 @@ export interface CardWithMatchingBenefits {
  * (period ends within 30 days, matching backend expiringThisMonthCount logic).
  */
 export function isExpiringBenefit(benefit: EvaluatedBenefit): boolean {
-  return benefit.status === "active" && benefit.daysRemaining <= 30;
+  return benefit.status === BenefitStatus.ACTIVE && benefit.daysRemaining <= 30;
 }
 
 /**
@@ -47,9 +48,11 @@ export function filterCardBenefits({
       let candidateBenefits: EvaluatedBenefit[];
 
       if (isPrevious) {
-        candidateBenefits = card.previousBenefits || [];
+        candidateBenefits = (card.previousBenefits || []).filter(
+          (b) => b.status !== BenefitStatus.INELIGIBLE
+        );
       } else {
-        candidateBenefits = card.benefits;
+        candidateBenefits = card.benefits.filter((b) => b.status !== BenefitStatus.INELIGIBLE);
       }
 
       // Apply type filter if specific perk category selected
@@ -61,9 +64,9 @@ export function filterCardBenefits({
 
       // Apply status filter
       if (benefitStatusFilter === "active") {
-        candidateBenefits = candidateBenefits.filter((b) => b.status === "active");
+        candidateBenefits = candidateBenefits.filter((b) => b.status === BenefitStatus.ACTIVE);
       } else if (benefitStatusFilter === "completed") {
-        candidateBenefits = candidateBenefits.filter((b) => b.status === "completed");
+        candidateBenefits = candidateBenefits.filter((b) => b.status === BenefitStatus.COMPLETED);
       } else if (benefitStatusFilter === "expiring") {
         candidateBenefits = candidateBenefits.filter((b) => isExpiringBenefit(b));
       }
@@ -106,20 +109,22 @@ export function computeBenefitStatusCounts({
   for (const card of filteredCards) {
     if (isPrevious) {
       for (const b of card.previousBenefits || []) {
+        if (b.status === BenefitStatus.INELIGIBLE) continue;
         all++;
-        if (b.status === "completed") completed++;
-        else if (b.status === "active") active++;
+        if (b.status === BenefitStatus.COMPLETED) completed++;
+        else if (b.status === BenefitStatus.ACTIVE) active++;
       }
     } else {
       // Current cycle benefits
       for (const b of card.benefits) {
+        if (b.status === BenefitStatus.INELIGIBLE) continue;
         if (benefitTypeFilter !== "all" && b.rule.type !== benefitTypeFilter) {
           continue;
         }
         all++;
-        if (b.status === "completed") {
+        if (b.status === BenefitStatus.COMPLETED) {
           completed++;
-        } else if (b.status === "active") {
+        } else if (b.status === BenefitStatus.ACTIVE) {
           active++;
           if (isExpiringBenefit(b)) {
             expiring++;

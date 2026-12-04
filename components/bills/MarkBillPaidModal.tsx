@@ -1,10 +1,15 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { X, Check, Calendar, CreditCard, Sparkles, AlertCircle, Loader2 } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
 import { EnrichedBillItem } from "@/services/bills.service";
 import { Transaction } from "@/lib/db/types";
+import {
+  isSuggestedPaymentTransaction,
+  getSuggestedTransaction,
+  computePaidDateForTransactionSelection,
+} from "@/lib/mark-bill-paid";
 
 interface MarkBillPaidModalProps {
   isOpen: boolean;
@@ -26,6 +31,9 @@ export function MarkBillPaidModal({
   const [loadingTxs, setLoadingTxs] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const hasManuallyEditedDateRef = useRef<boolean>(false);
+
+  const fallbackPaidDate = bill?.paidDate || todayStr;
 
   // Initialize modal state whenever a bill is opened
   useEffect(() => {
@@ -33,10 +41,14 @@ export function MarkBillPaidModal({
       setTransactions([]);
       setSelectedTxIds([]);
       setError(null);
+      hasManuallyEditedDateRef.current = false;
       return;
     }
 
-    setPaidDate(bill.paidDate || todayStr);
+    let cancelled = false;
+    const initialFallbackDate = bill.paidDate || todayStr;
+    hasManuallyEditedDateRef.current = false;
+    setPaidDate(initialFallbackDate);
     setSelectedTxIds(bill.paidTransactionIds || []);
     setError(null);
 
@@ -48,53 +60,73 @@ export function MarkBillPaidModal({
           return res.json();
         })
         .then((data) => {
+          if (cancelled) return;
           const list: Transaction[] = data.transactions || [];
           setTransactions(list);
 
-          // If no transactions currently selected, pre-select suggestions if any
+          // If no transactions currently selected, pre-select a suggested payment transaction
           if ((!bill.paidTransactionIds || bill.paidTransactionIds.length === 0) && list.length > 0) {
-            // Check for transactions with payment keywords or matching amount
-            const suggestions = list.filter((tx) => {
-              const nameLower = (tx.name || "").toLowerCase();
-              const isPaymentKeyword =
-                nameLower.includes("payment") ||
-                nameLower.includes("autopay") ||
-                nameLower.includes("thank you") ||
-                nameLower.includes("epay");
-              const isMatchingAmount =
-                Math.abs(Math.abs(tx.amount) - bill.statementAmount) < 0.05 ||
-                (bill.minimumAmountDue && Math.abs(Math.abs(tx.amount) - bill.minimumAmountDue) < 0.05);
-              return isPaymentKeyword || (tx.amount < 0 && isMatchingAmount);
-            });
-
-            if (suggestions.length > 0) {
-              setSelectedTxIds([suggestions[0].id]);
+            const suggestedTx = getSuggestedTransaction(list, bill);
+            if (suggestedTx) {
+              setSelectedTxIds([suggestedTx.id]);
+              if (!bill.paidDate && !hasManuallyEditedDateRef.current && suggestedTx.date) {
+                setPaidDate(suggestedTx.date.slice(0, 10));
+              }
             }
           }
         })
         .catch((err) => {
+          if (cancelled) return;
           console.error("Error loading account transactions:", err);
           setError("Could not load account transactions.");
         })
         .finally(() => {
-          setLoadingTxs(false);
+          if (!cancelled) {
+            setLoadingTxs(false);
+          }
         });
     } else {
       setTransactions([]);
       setLoadingTxs(false);
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, bill, todayStr]);
 
   if (!isOpen || !bill) return null;
 
   const toggleSelectTx = (id: string) => {
-    setSelectedTxIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    const wasSelected = selectedTxIds.includes(id);
+    const nextSelectedIds = wasSelected
+      ? selectedTxIds.filter((item) => item !== id)
+      : [...selectedTxIds, id];
+
+    const wasManuallyEdited = hasManuallyEditedDateRef.current;
+    if (!wasSelected) {
+      hasManuallyEditedDateRef.current = false;
+    }
+
+    setSelectedTxIds(nextSelectedIds);
+    setPaidDate((currentPaidDate) =>
+      computePaidDateForTransactionSelection({
+        nextSelectedIds,
+        toggledTxId: id,
+        wasSelected,
+        transactions,
+        fallbackPaidDate,
+        currentPaidDate,
+        hasManuallyEditedDate: wasManuallyEdited,
+      })
     );
   };
 
   const handleClearSelection = () => {
     setSelectedTxIds([]);
+    if (!hasManuallyEditedDateRef.current) {
+      setPaidDate(fallbackPaidDate);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -176,7 +208,10 @@ export function MarkBillPaidModal({
               <input
                 type="date"
                 value={paidDate}
-                onChange={(e) => setPaidDate(e.target.value)}
+                onChange={(e) => {
+                  hasManuallyEditedDateRef.current = true;
+                  setPaidDate(e.target.value);
+                }}
                 required
                 className="w-full bg-[#151928] border border-white/10 rounded-xl pl-9 pr-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500/50"
               />
@@ -226,16 +261,7 @@ export function MarkBillPaidModal({
               <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
                 {transactions.map((tx) => {
                   const isSelected = selectedTxIds.includes(tx.id);
-                  const nameLower = (tx.name || "").toLowerCase();
-                  const isPaymentKeyword =
-                    nameLower.includes("payment") ||
-                    nameLower.includes("autopay") ||
-                    nameLower.includes("thank you") ||
-                    nameLower.includes("epay");
-                  const isMatchingAmount =
-                    Math.abs(Math.abs(tx.amount) - bill.statementAmount) < 0.05 ||
-                    (bill.minimumAmountDue && Math.abs(Math.abs(tx.amount) - bill.minimumAmountDue) < 0.05);
-                  const isSuggested = isPaymentKeyword || (tx.amount < 0 && isMatchingAmount);
+                  const isSuggested = isSuggestedPaymentTransaction(tx, bill);
 
                   return (
                     <button

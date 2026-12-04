@@ -326,7 +326,11 @@ export class PlaidService {
             plaidToInternalMap.set(ca.id, ca.id);
           }
 
-          const transactionsToSave: Omit<Transaction, "created_at" | "updated_at">[] = allUpserts.map((tx: any) => ({
+          const validUpserts =
+            plaidToInternalMap.size > 0
+              ? allUpserts.filter((tx: any) => plaidToInternalMap.has(tx.account_id))
+              : allUpserts;
+          const transactionsToSave: Omit<Transaction, "created_at" | "updated_at">[] = validUpserts.map((tx: any) => ({
             id: tx.transaction_id,
             account_id: plaidToInternalMap.get(tx.account_id) || tx.account_id,
             amount: tx.amount,
@@ -610,14 +614,15 @@ export class PlaidService {
     if (syncRes.added.length > 0 || syncRes.modified.length > 0) {
       // Map inbound Plaid account IDs to resolved account IDs (for matched accounts)
       const plaidToResolvedAccountId = new Map<string, string>();
-      for (const rawAcc of accountsData.accounts) {
-        const savedAcc = accountsToSave.find((s) => s.plaid_account_id === rawAcc.account_id);
-        if (savedAcc) {
-          plaidToResolvedAccountId.set(rawAcc.account_id, savedAcc.id);
-        }
+      for (const acc of accountsToSave) {
+        plaidToResolvedAccountId.set(acc.plaid_account_id, acc.id);
       }
 
-      const allTx = [...syncRes.added, ...syncRes.modified];
+      const rawTx = [...syncRes.added, ...syncRes.modified];
+      const allTx =
+        plaidToResolvedAccountId.size > 0
+          ? rawTx.filter((tx: any) => plaidToResolvedAccountId.has(tx.account_id))
+          : rawTx;
       const transactionsToSave: Omit<Transaction, "created_at" | "updated_at">[] = allTx.map((tx: any) => ({
         id: tx.transaction_id,
         account_id: plaidToResolvedAccountId.get(tx.account_id) || tx.account_id,
@@ -639,6 +644,13 @@ export class PlaidService {
 
     if (syncRes.nextCursor) {
       await this.repository.updatePlaidLinkCursor(plaidLink.id, syncRes.nextCursor);
+    }
+
+    // 6. Evaluate card benefits (including welcome offer eligibility) on initial account link/sync
+    try {
+      await this.getBenefits().checkAndReloadUserBenefits(userId);
+    } catch (err: any) {
+      console.error("Error evaluating benefits after Plaid link:", err?.message);
     }
 
     screenCache.invalidateUser(userId);

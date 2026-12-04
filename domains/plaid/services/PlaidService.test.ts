@@ -655,7 +655,15 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
       }),
     });
 
-    const service = new PlaidService(mockRepo, undefined, mockApi);
+    const mockBenefits = {
+      checkAndReloadUserBenefits: vi.fn().mockResolvedValue({
+        checked: true,
+        reloaded: false,
+        reloadedAccountIds: [],
+      }),
+    } as unknown as BenefitsService;
+
+    const service = new PlaidService(mockRepo, mockBenefits, mockApi);
     const result = await service.exchangeAndLinkAccount("user_1", {
       publicToken: "public-sandbox-token",
       institution: { institution_id: "ins_chase", name: "Chase" },
@@ -668,6 +676,7 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
     expect(savedAccounts[0].id).toBeDefined();
     expect(savedAccounts[0].plaid_account_id).toBe("acc_new_1");
     expect(upsertedTxs.length).toBe(0);
+    expect(mockBenefits.checkAndReloadUserBenefits).toHaveBeenCalledWith("user_1");
   });
 
   it("preserves stable account identity, custom name, and bills when reconnecting an institution", async () => {
@@ -771,7 +780,15 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
       upsertedTxs = txs;
     });
 
-    const service = new PlaidService(mockRepo, undefined, mockApi);
+    const mockBenefits = {
+      checkAndReloadUserBenefits: vi.fn().mockResolvedValue({
+        checked: true,
+        reloaded: false,
+        reloadedAccountIds: [],
+      }),
+    } as unknown as BenefitsService;
+
+    const service = new PlaidService(mockRepo, mockBenefits, mockApi);
     const result = await service.exchangeAndLinkAccount("user_1", {
       publicToken: "public-sandbox-token-2",
       institution: { institution_id: "ins_chase", name: "Chase" },
@@ -794,6 +811,7 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
     // Ingested transactions mapped to the persistent account ID
     expect(upsertedTxs.length).toBe(1);
     expect(upsertedTxs[0].account_id).toBe("acc_existing_chase_checking");
+    expect(mockBenefits.checkAndReloadUserBenefits).toHaveBeenCalledWith("user_1");
   });
 });
 
