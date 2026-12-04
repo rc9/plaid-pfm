@@ -52,7 +52,7 @@ export const CHASE_CARD_CONFIGS: CardConfig[] = [
         type: BenefitType.CREDIT,
         rewardDescription: '$250 Select Hotels Credit',
         criteria: {
-          merchants: ['ihg', 'montage', 'pendry', 'omni', 'virgin hotels', 'minor hotels', 'pan pacific', 'chase travel'],
+          merchants: ['ihg', 'montage', 'pendry', 'omni', 'virgin hotels', 'minor hotels', 'pan pacific', 'chase travel', 'hotel credit'],
         },
       },
       {
