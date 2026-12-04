@@ -218,6 +218,8 @@ export class BenefitsService {
                   const isRebate =
                     rule.type === BenefitType.CREDIT &&
                     (rule.creditType === CreditType.REBATE || !rule.creditType);
+                  if (isRebate && tx.amount >= 0) continue;
+                  if (!isRebate && tx.amount <= 0) continue;
                   const contribution = isRebate ? Math.abs(tx.amount) : tx.amount;
                   totalSpent += contribution;
                   matchingTxIds.push(tx.id);
@@ -933,6 +935,11 @@ export class BenefitsService {
                     rule.criteria
                   );
                   if (matches) {
+                    const isRebate =
+                      rule.type === BenefitType.CREDIT &&
+                      (rule.creditType === CreditType.REBATE || !rule.creditType);
+                    if (isRebate && tx.amount >= 0) continue;
+                    if (!isRebate && tx.amount <= 0) continue;
                     activeMatchingTxs.push({
                       id: tx.id,
                       name: tx.name,
@@ -1045,6 +1052,8 @@ export class BenefitsService {
                       const isRebate =
                         rule.type === BenefitType.CREDIT &&
                         (rule.creditType === CreditType.REBATE || !rule.creditType);
+                      if (isRebate && tx.amount >= 0) continue;
+                      if (!isRebate && tx.amount <= 0) continue;
                       const contribution = isRebate ? Math.abs(tx.amount) : tx.amount;
                       prevSpentRaw += contribution;
                       if (!prevLastTxDate || tx.date > prevLastTxDate) {

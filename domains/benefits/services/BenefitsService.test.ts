@@ -140,7 +140,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
     const mockTx: Transaction = {
       id: "tx_dining",
       account_id: "acc_gold",
-      amount: 10,
+      amount: -10,
       date: "2026-10-02",
       authorized_date: null,
       name: "Cheesecake Factory",
@@ -526,7 +526,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
     const tx2: Transaction = {
       id: "tx_rebate_2",
       account_id: "acc_csr",
-      amount: 150, // positive rebate deposit format
+      amount: -150, // negative statement credit format
       date: "2026-06-15",
       authorized_date: null,
       name: "AIRLINE REBATE REFUND",
@@ -665,7 +665,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
       {
         id: "tx_1",
         account_id: "acc_gold",
-        amount: 10,
+        amount: -10,
         date: "2026-10-02",
         authorized_date: null,
         name: "Grubhub Order 1",
@@ -682,7 +682,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
       {
         id: "tx_2",
         account_id: "acc_gold",
-        amount: 15,
+        amount: -15,
         date: "2026-10-05",
         authorized_date: null,
         name: "Grubhub Order 2",
