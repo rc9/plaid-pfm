@@ -140,7 +140,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
     const mockTx: Transaction = {
       id: "tx_dining",
       account_id: "acc_gold",
-      amount: 10,
+      amount: -10,
       date: "2026-10-02",
       authorized_date: null,
       name: "Cheesecake Factory",
@@ -526,7 +526,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
     const tx2: Transaction = {
       id: "tx_rebate_2",
       account_id: "acc_csr",
-      amount: 150, // positive rebate deposit format
+      amount: -150, // negative statement credit format
       date: "2026-06-15",
       authorized_date: null,
       name: "AIRLINE REBATE REFUND",
@@ -665,7 +665,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
       {
         id: "tx_1",
         account_id: "acc_gold",
-        amount: 10,
+        amount: -10,
         date: "2026-10-02",
         authorized_date: null,
         name: "Grubhub Order 1",
@@ -682,7 +682,7 @@ describe("BenefitsService - Service Layer Orchestration", () => {
       {
         id: "tx_2",
         account_id: "acc_gold",
-        amount: 15,
+        amount: -15,
         date: "2026-10-05",
         authorized_date: null,
         name: "Grubhub Order 2",
@@ -1065,9 +1065,27 @@ describe("BenefitsService - Service Layer Orchestration", () => {
       updated_at: "2026-11-25T00:40:11.544Z",
     };
 
+    const regularDiningTx: Transaction = {
+      id: "tx_regular_dining",
+      account_id: "D7jnV8nJnMHDzkDJaVbEIRqV7wJXJzCqKNpNY",
+      amount: 250,
+      date: "2026-11-20",
+      authorized_date: "2026-11-19",
+      name: "THE FRENCH LAUNDRY",
+      merchant_name: "The French Laundry",
+      category: "FOOD_AND_DRINK",
+      category_detailed: "FOOD_AND_DRINK_RESTAURANT",
+      pending: false,
+      payment_channel: "in store",
+      iso_currency_code: "USD",
+      notes: null,
+      created_at: "2026-11-21T00:40:11.544Z",
+      updated_at: "2026-11-21T00:40:11.544Z",
+    };
+
     const mockRepo = createMockBenefitRepository({
       getAccounts: vi.fn().mockResolvedValue([mockCsrAccount]),
-      getTransactionsForAccount: vi.fn().mockResolvedValue([diningCreditTx]),
+      getTransactionsForAccount: vi.fn().mockResolvedValue([diningCreditTx, regularDiningTx]),
       upsertAccountBenefitState: vi.fn().mockImplementation(async (input) => {
         if (input.benefit_id === "csr_dining_credit") {
           savedDiningState = input;

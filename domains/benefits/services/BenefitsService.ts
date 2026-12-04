@@ -202,7 +202,14 @@ export class BenefitsService {
               let maxDate: string | null = null;
               const matchingTxIds: string[] = [];
 
+              const isRebate =
+                rule.type === BenefitType.CREDIT &&
+                (rule.creditType === CreditType.REBATE || !rule.creditType);
+
               for (const { tx, highLevelCat } of periodTxs) {
+                if (isRebate && tx.amount >= 0) continue;
+                if (!isRebate && tx.amount <= 0) continue;
+
                 const matches = transactionMatchesCriteria(
                   {
                     name: tx.name,
@@ -215,9 +222,6 @@ export class BenefitsService {
                 );
 
                 if (matches) {
-                  const isRebate =
-                    rule.type === BenefitType.CREDIT &&
-                    (rule.creditType === CreditType.REBATE || !rule.creditType);
                   const contribution = isRebate ? Math.abs(tx.amount) : tx.amount;
                   totalSpent += contribution;
                   matchingTxIds.push(tx.id);
@@ -920,8 +924,13 @@ export class BenefitsService {
                   category?: string | null;
                 }> = [];
 
+                const isRebate =
+                  rule.type === BenefitType.CREDIT &&
+                  (rule.creditType === CreditType.REBATE || !rule.creditType);
                 const activeCandidates = getCandidateTxs(activeWindowStartIso, activeWindowEndIso);
                 for (const { tx, highLevelCat } of activeCandidates) {
+                  if (isRebate && tx.amount >= 0) continue;
+                  if (!isRebate && tx.amount <= 0) continue;
                   const matches = transactionMatchesCriteria(
                     {
                       name: tx.name,
@@ -1030,7 +1039,12 @@ export class BenefitsService {
                     category?: string | null;
                   }> = [];
 
+                  const isPrevRebate =
+                    rule.type === BenefitType.CREDIT &&
+                    (rule.creditType === CreditType.REBATE || !rule.creditType);
                   for (const { tx, highLevelCat } of candidates) {
+                    if (isPrevRebate && tx.amount >= 0) continue;
+                    if (!isPrevRebate && tx.amount <= 0) continue;
                     const matches = transactionMatchesCriteria(
                       {
                         name: tx.name,
@@ -1042,10 +1056,7 @@ export class BenefitsService {
                       rule.criteria
                     );
                     if (matches) {
-                      const isRebate =
-                        rule.type === BenefitType.CREDIT &&
-                        (rule.creditType === CreditType.REBATE || !rule.creditType);
-                      const contribution = isRebate ? Math.abs(tx.amount) : tx.amount;
+                      const contribution = isPrevRebate ? Math.abs(tx.amount) : tx.amount;
                       prevSpentRaw += contribution;
                       if (!prevLastTxDate || tx.date > prevLastTxDate) {
                         prevLastTxDate = tx.date;

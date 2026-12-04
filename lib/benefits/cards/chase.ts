@@ -39,21 +39,20 @@ export const CHASE_CARD_CONFIGS: CardConfig[] = [
         rewardDescription: '$500 The Edit Hotel Credit',
         criteria: {
           merchants: ['the edit', 'chase travel', 'cxloyalty'],
-          highLevelCategories: ['TRAVEL'],
         },
       },
       {
         id: 'csr_select_hotels',
-        name: '$250 Annual Select Hotel Credit',
+        name: '$250 Select Hotel Credit',
         description:
           'Get up to $250 in statement credits through December 31, 2026 on prepaid Chase Travel bookings for stays with IHG, Montage, Pendry, Omni, Virgin, Minor, and Pan Pacific hotels (2-night minimum).',
-        period: BenefitPeriod.YEARLY,
+        period: BenefitPeriod.ONE_TIME,
+        endDate: '2026-12-31',
         limit: 250,
         type: BenefitType.CREDIT,
         rewardDescription: '$250 Select Hotels Credit',
         criteria: {
-          merchants: ['ihg', 'montage', 'pendry', 'omni', 'virgin hotels', 'minor hotels', 'pan pacific', 'chase travel'],
-          highLevelCategories: ['TRAVEL'],
+          merchants: ['ihg', 'montage', 'pendry', 'omni', 'virgin hotels', 'minor hotels', 'pan pacific', 'chase travel', 'hotel credit'],
         },
       },
       {
@@ -67,7 +66,7 @@ export const CHASE_CARD_CONFIGS: CardConfig[] = [
         creditType: CreditType.REBATE,
         rewardDescription: '$150 Dining Credit ($300/yr)',
         criteria: {
-          highLevelCategories: ['FOOD_AND_DRINK'],
+          descriptionKeywords: ['dining credit'],
         },
       },
       {
@@ -92,6 +91,7 @@ export const CHASE_CARD_CONFIGS: CardConfig[] = [
         period: BenefitPeriod.MONTHLY,
         limit: 10,
         type: BenefitType.CREDIT,
+        creditType: CreditType.PURCHASE,
         rewardDescription: '$10 Lyft Credit',
         criteria: {
           merchants: ['lyft'],
@@ -139,7 +139,6 @@ export const CHASE_CARD_CONFIGS: CardConfig[] = [
         rewardDescription: '$120 Global Entry / PreCheck Credit',
         criteria: {
           merchants: ['global entry', 'tsa precheck', 'tsa pre', 'nexus', 'cbp trust'],
-          highLevelCategories: ['TRAVEL'],
         },
       },
       {

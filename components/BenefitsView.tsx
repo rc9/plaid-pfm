@@ -770,21 +770,12 @@ export function BenefitsView({
                         <div
                           key={`${benefit.rule.id}-${benefit.periodStart}`}
                           onClick={() => {
-                            if (hasMatchingTxs && onFocusBenefitTransactions) {
-                              onFocusBenefitTransactions({
-                                accountId: card.account.id,
-                                transactionIds: benefit.matchingTransactionIds!,
-                                title: `${card.cardConfig.name} - ${benefit.rule.name}`,
-                                subtitle: card.account.mask ? `•••• ${card.account.mask}` : undefined,
-                              });
-                            } else {
-                              setInspectingBenefit({
-                                benefit,
-                                cardName: card.cardConfig.name,
-                                accountMask: card.account.mask,
-                                accountId: card.account.id,
-                              });
-                            }
+                            setInspectingBenefit({
+                              benefit,
+                              cardName: card.cardConfig.name,
+                              accountMask: card.account.mask,
+                              accountId: card.account.id,
+                            });
                           }}
                           className={`rounded-xl bg-[#15182b]/80 border p-3.5 flex flex-col justify-between transition-all group cursor-pointer ${
                             hasMatchingTxs
