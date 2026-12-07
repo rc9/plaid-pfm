@@ -1,7 +1,6 @@
 import { screenCache } from "@/lib/cache/screen-cache";
 import { PrismaClient, Prisma } from "@prisma/client";
 import { getPrismaClient } from "@/lib/prisma";
-import crypto from "crypto";
 import { getCategoryMeta } from "../categories";
 import { classifyCashflowTransaction } from "../cashflow";
 import {
@@ -1364,95 +1363,41 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
   // --- User Operations ---
   async getUserById(id: string): Promise<User | null> {
     await this.init();
-    if ((this.prisma as any).user) {
-      try {
-        const user = await (this.prisma as any).user.findUnique({ where: { id } });
-        return user ? this.mapUser(user) : null;
-      } catch (err: any) {
-        if (!err.message?.includes("42P05") && !err.message?.includes("prepared statement")) {
-          throw err;
-        }
-      }
-    }
-    const rows = await this.prisma.$queryRawUnsafe<any[]>(
-      `SELECT id, email, name, image, created_at, updated_at FROM users WHERE id = $1 LIMIT 1`,
-      id
-    );
-    return rows.length > 0 ? this.mapUser(rows[0]) : null;
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    return user ? this.mapUser(user) : null;
   }
 
   async getUserByEmail(email: string): Promise<User | null> {
     await this.init();
-    if ((this.prisma as any).user) {
-      try {
-        const user = await (this.prisma as any).user.findUnique({ where: { email } });
-        return user ? this.mapUser(user) : null;
-      } catch (err: any) {
-        if (!err.message?.includes("42P05") && !err.message?.includes("prepared statement")) {
-          throw err;
-        }
-      }
-    }
-    const rows = await this.prisma.$queryRawUnsafe<any[]>(
-      `SELECT id, email, name, image, created_at, updated_at FROM users WHERE email = $1 LIMIT 1`,
-      email
-    );
-    return rows.length > 0 ? this.mapUser(rows[0]) : null;
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    return user ? this.mapUser(user) : null;
   }
 
   async upsertUser(user: { id?: string; email: string; name?: string | null; image?: string | null }): Promise<User> {
     await this.init();
-    if ((this.prisma as any).user) {
-      try {
-        const saved = await (this.prisma as any).user.upsert({
-          where: { email: user.email },
-          create: {
-            ...(user.id ? { id: user.id } : {}),
-            email: user.email,
-            name: user.name ?? null,
-            image: user.image ?? null,
-          },
-          update: {
-            name: user.name ?? undefined,
-            image: user.image ?? undefined,
-          },
-        });
-        return this.mapUser(saved);
-      } catch (err: any) {
-        if (err.message?.includes("42P05") || err.message?.includes("prepared statement")) {
-          console.warn("[PrismaPostgresAdapter] Prepared statement collision in upsertUser, retrying via raw SQL...");
-          return this.rawUpsertUser(user);
-        }
-        throw err;
-      }
-    }
-    return this.rawUpsertUser(user);
+    const saved = await this.prisma.user.upsert({
+      where: { email: user.email },
+      create: {
+        ...(user.id ? { id: user.id } : {}),
+        email: user.email,
+        name: user.name ?? null,
+        image: user.image ?? null,
+      },
+      update: {
+        name: user.name ?? undefined,
+        image: user.image ?? undefined,
+      },
+    });
+    return this.mapUser(saved);
   }
 
   // --- User Authentication Operations ---
   async getUserAuthentication(userId: string, provider: string): Promise<UserAuthenticationRecord | null> {
     await this.init();
-    if ((this.prisma as any).userAuthentication) {
-      try {
-        const row = await (this.prisma as any).userAuthentication.findUnique({
-          where: { userId_provider: { userId, provider } },
-        });
-        return row ? this.mapUserAuthentication(row) : null;
-      } catch (err: any) {
-        if (!err.message?.includes("42P05") && !err.message?.includes("prepared statement")) {
-          throw err;
-        }
-      }
-    }
-    const rows = await this.prisma.$queryRawUnsafe<any[]>(
-      `SELECT id, user_id, provider, provider_user_id, password_hash, password_salt, created_at, updated_at
-       FROM user_authentication
-       WHERE user_id = $1 AND provider = $2
-       LIMIT 1`,
-      userId,
-      provider
-    );
-    return rows.length > 0 ? this.mapUserAuthentication(rows[0]) : null;
+    const row = await this.prisma.userAuthentication.findUnique({
+      where: { userId_provider: { userId, provider } },
+    });
+    return row ? this.mapUserAuthentication(row) : null;
   }
 
   async getUserAuthenticationByProviderId(
@@ -1460,118 +1405,35 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     providerUserId: string
   ): Promise<(UserAuthenticationRecord & { user: User }) | null> {
     await this.init();
-    if ((this.prisma as any).userAuthentication) {
-      try {
-        const row = await (this.prisma as any).userAuthentication.findUnique({
-          where: { provider_providerUserId: { provider, providerUserId } },
-          include: { user: true },
-        });
-        if (!row) return null;
-        return {
-          ...this.mapUserAuthentication(row),
-          user: this.mapUser(row.user),
-        };
-      } catch (err: any) {
-        if (!err.message?.includes("42P05") && !err.message?.includes("prepared statement")) {
-          throw err;
-        }
-      }
-    }
-    const rows = await this.prisma.$queryRawUnsafe<any[]>(
-      `SELECT ua.id, ua.user_id, ua.provider, ua.provider_user_id, ua.password_hash, ua.password_salt, ua.created_at, ua.updated_at,
-              u.id as u_id, u.email as u_email, u.name as u_name, u.image as u_image, u.created_at as u_created_at, u.updated_at as u_updated_at
-       FROM user_authentication ua
-       JOIN users u ON ua.user_id = u.id
-       WHERE ua.provider = $1 AND ua.provider_user_id = $2
-       LIMIT 1`,
-      provider,
-      providerUserId
-    );
-    if (rows.length === 0) return null;
-    const r = rows[0];
+    const row = await this.prisma.userAuthentication.findUnique({
+      where: { provider_providerUserId: { provider, providerUserId } },
+      include: { user: true },
+    });
+    if (!row) return null;
     return {
-      ...this.mapUserAuthentication(r),
-      user: this.mapUser({
-        id: r.u_id,
-        email: r.u_email,
-        name: r.u_name,
-        image: r.u_image,
-        createdAt: r.u_created_at,
-        updatedAt: r.u_updated_at,
-      }),
+      ...this.mapUserAuthentication(row),
+      user: this.mapUser(row.user),
     };
   }
 
   async upsertUserAuthentication(auth: UpsertUserAuthenticationInput): Promise<UserAuthenticationRecord> {
     await this.init();
-    if ((this.prisma as any).userAuthentication) {
-      try {
-        const saved = await (this.prisma as any).userAuthentication.upsert({
-          where: { userId_provider: { userId: auth.userId, provider: auth.provider } },
-          create: {
-            userId: auth.userId,
-            provider: auth.provider,
-            providerUserId: auth.providerUserId ?? null,
-            passwordHash: auth.passwordHash ?? null,
-            passwordSalt: auth.passwordSalt ?? null,
-          },
-          update: {
-            providerUserId: auth.providerUserId !== undefined ? auth.providerUserId : undefined,
-            passwordHash: auth.passwordHash !== undefined ? auth.passwordHash : undefined,
-            passwordSalt: auth.passwordSalt !== undefined ? auth.passwordSalt : undefined,
-          },
-        });
-        return this.mapUserAuthentication(saved);
-      } catch (err: any) {
-        if (err.message?.includes("42P05") || err.message?.includes("prepared statement")) {
-          return this.rawUpsertUserAuthentication(auth);
-        }
-        throw err;
-      }
-    }
-    return this.rawUpsertUserAuthentication(auth);
-  }
-
-  private async rawUpsertUserAuthentication(auth: UpsertUserAuthenticationInput): Promise<UserAuthenticationRecord> {
-    const existingRows = await this.prisma.$queryRawUnsafe<any[]>(
-      `SELECT id, user_id, provider, provider_user_id, password_hash, password_salt, created_at, updated_at
-       FROM user_authentication
-       WHERE user_id = $1 AND provider = $2
-       LIMIT 1`,
-      auth.userId,
-      auth.provider
-    );
-    if (existingRows.length > 0) {
-      const existing = existingRows[0];
-      const providerUserId = auth.providerUserId !== undefined ? auth.providerUserId : existing.provider_user_id;
-      const passwordHash = auth.passwordHash !== undefined ? auth.passwordHash : existing.password_hash;
-      const passwordSalt = auth.passwordSalt !== undefined ? auth.passwordSalt : existing.password_salt;
-      const updated = await this.prisma.$queryRawUnsafe<any[]>(
-        `UPDATE user_authentication
-         SET provider_user_id = $1, password_hash = $2, password_salt = $3, updated_at = NOW()
-         WHERE user_id = $4 AND provider = $5
-         RETURNING id, user_id, provider, provider_user_id, password_hash, password_salt, created_at, updated_at`,
-        providerUserId,
-        passwordHash,
-        passwordSalt,
-        auth.userId,
-        auth.provider
-      );
-      return this.mapUserAuthentication(updated[0]);
-    }
-    const id = crypto.randomUUID();
-    const inserted = await this.prisma.$queryRawUnsafe<any[]>(
-      `INSERT INTO user_authentication (id, user_id, provider, provider_user_id, password_hash, password_salt, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
-       RETURNING id, user_id, provider, provider_user_id, password_hash, password_salt, created_at, updated_at`,
-      id,
-      auth.userId,
-      auth.provider,
-      auth.providerUserId ?? null,
-      auth.passwordHash ?? null,
-      auth.passwordSalt ?? null
-    );
-    return this.mapUserAuthentication(inserted[0]);
+    const saved = await this.prisma.userAuthentication.upsert({
+      where: { userId_provider: { userId: auth.userId, provider: auth.provider } },
+      create: {
+        userId: auth.userId,
+        provider: auth.provider,
+        providerUserId: auth.providerUserId ?? null,
+        passwordHash: auth.passwordHash ?? null,
+        passwordSalt: auth.passwordSalt ?? null,
+      },
+      update: {
+        providerUserId: auth.providerUserId !== undefined ? auth.providerUserId : undefined,
+        passwordHash: auth.passwordHash !== undefined ? auth.passwordHash : undefined,
+        passwordSalt: auth.passwordSalt !== undefined ? auth.passwordSalt : undefined,
+      },
+    });
+    return this.mapUserAuthentication(saved);
   }
 
   async createUserWithAuthentication(input: {
@@ -1584,398 +1446,139 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     passwordSalt?: string | null;
   }): Promise<{ user: User; authentication: UserAuthenticationRecord }> {
     await this.init();
-    if ((this.prisma as any).user && (this.prisma as any).userAuthentication) {
-      try {
-        const result = await this.prisma.$transaction(async (tx: any) => {
-          const createdUser = await tx.user.create({
-            data: {
-              email: input.email,
-              name: input.name ?? null,
-              image: input.image ?? null,
-            },
-          });
-          const createdAuth = await tx.userAuthentication.create({
-            data: {
-              userId: createdUser.id,
-              provider: input.provider,
-              providerUserId: input.providerUserId ?? null,
-              passwordHash: input.passwordHash ?? null,
-              passwordSalt: input.passwordSalt ?? null,
-            },
-          });
-          return {
-            user: this.mapUser(createdUser),
-            authentication: this.mapUserAuthentication(createdAuth),
-          };
-        });
-        return result;
-      } catch (err: any) {
-        if (!err.message?.includes("42P05") && !err.message?.includes("prepared statement")) {
-          throw err;
-        }
-      }
-    }
-    const userId = crypto.randomUUID();
-    const authId = crypto.randomUUID();
-    const result = await this.prisma.$transaction(async (tx: any) => {
-      const userRows = await tx.$queryRawUnsafe(
-        `INSERT INTO users (id, email, name, image, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, NOW(), NOW())
-         RETURNING id, email, name, image, created_at, updated_at`,
-        userId,
-        input.email,
-        input.name ?? null,
-        input.image ?? null
-      );
-      const authRows = await tx.$queryRawUnsafe(
-        `INSERT INTO user_authentication (id, user_id, provider, provider_user_id, password_hash, password_salt, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
-         RETURNING id, user_id, provider, provider_user_id, password_hash, password_salt, created_at, updated_at`,
-        authId,
-        userId,
-        input.provider,
-        input.providerUserId ?? null,
-        input.passwordHash ?? null,
-        input.passwordSalt ?? null
-      );
+    return this.prisma.$transaction(async (tx) => {
+      const createdUser = await tx.user.create({
+        data: {
+          email: input.email,
+          name: input.name ?? null,
+          image: input.image ?? null,
+        },
+      });
+      const createdAuth = await tx.userAuthentication.create({
+        data: {
+          userId: createdUser.id,
+          provider: input.provider,
+          providerUserId: input.providerUserId ?? null,
+          passwordHash: input.passwordHash ?? null,
+          passwordSalt: input.passwordSalt ?? null,
+        },
+      });
       return {
-        user: this.mapUser(userRows[0]),
-        authentication: this.mapUserAuthentication(authRows[0]),
+        user: this.mapUser(createdUser),
+        authentication: this.mapUserAuthentication(createdAuth),
       };
     });
-    return result;
   }
 
   async deleteUserAuthentication(userId: string, provider: string): Promise<void> {
     await this.init();
-    if ((this.prisma as any).userAuthentication) {
-      try {
-        await (this.prisma as any).userAuthentication.deleteMany({
-          where: { userId, provider },
-        });
-        return;
-      } catch (err: any) {
-        if (!err.message?.includes("42P05") && !err.message?.includes("prepared statement")) {
-          throw err;
-        }
-      }
-    }
-    await this.prisma.$executeRawUnsafe(
-      `DELETE FROM user_authentication WHERE user_id = $1 AND provider = $2`,
-      userId,
-      provider
-    );
-  }
-
-  private async rawUpsertUser(user: { id?: string; email: string; name?: string | null; image?: string | null }): Promise<User> {
-    const existingRows = await this.prisma.$queryRawUnsafe<any[]>(
-      `SELECT id, email, name, image, created_at, updated_at FROM users WHERE email = $1 LIMIT 1`,
-      user.email
-    );
-    if (existingRows.length > 0) {
-      const existing = existingRows[0];
-      const newName = user.name !== undefined ? user.name : existing.name;
-      const newImage = user.image !== undefined ? user.image : existing.image;
-      const updatedRows = await this.prisma.$queryRawUnsafe<any[]>(
-        `UPDATE users SET name = $1, image = $2, updated_at = NOW() WHERE email = $3 RETURNING id, email, name, image, created_at, updated_at`,
-        newName,
-        newImage,
-        user.email
-      );
-      return this.mapUser(updatedRows[0]);
-    } else {
-      const id = user.id || crypto.randomUUID();
-      const insertedRows = await this.prisma.$queryRawUnsafe<any[]>(
-        `INSERT INTO users (id, email, name, image, created_at, updated_at) VALUES ($1, $2, $3, $4, NOW(), NOW()) RETURNING id, email, name, image, created_at, updated_at`,
-        id,
-        user.email,
-        user.name ?? null,
-        user.image ?? null
-      );
-      return this.mapUser(insertedRows[0]);
-    }
+    await this.prisma.userAuthentication.deleteMany({
+      where: { userId, provider },
+    });
   }
 
   // --- Passkey Operations ---
   async getPasskeysByUserId(userId: string): Promise<PasskeyCredential[]> {
     await this.init();
-    if ((this.prisma as any).passkeyCredential) {
-      try {
-        const rows = await (this.prisma as any).passkeyCredential.findMany({
-          where: { userId },
-          orderBy: { createdAt: "desc" },
-        });
-        return rows.map((r: any) => this.mapPasskey(r));
-      } catch (err: any) {
-        if (!err.message?.includes("42P05") && !err.message?.includes("prepared statement")) {
-          throw err;
-        }
-      }
-    }
-    const rows = await this.prisma.$queryRawUnsafe<any[]>(
-      `SELECT id, user_id, public_key, counter, device_type, backed_up, transports, aaguid, name, created_at, last_used_at FROM passkey_credentials WHERE user_id = $1 ORDER BY created_at DESC`,
-      userId
-    );
+    const rows = await this.prisma.passkeyCredential.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+    });
     return rows.map((r) => this.mapPasskey(r));
   }
 
   async getPasskeyById(id: string): Promise<PasskeyCredential | null> {
     await this.init();
-    if ((this.prisma as any).passkeyCredential) {
-      try {
-        const row = await (this.prisma as any).passkeyCredential.findUnique({
-          where: { id },
-        });
-        return row ? this.mapPasskey(row) : null;
-      } catch (err: any) {
-        if (!err.message?.includes("42P05") && !err.message?.includes("prepared statement")) {
-          throw err;
-        }
-      }
-    }
-    const rows = await this.prisma.$queryRawUnsafe<any[]>(
-      `SELECT id, user_id, public_key, counter, device_type, backed_up, transports, aaguid, name, created_at, last_used_at FROM passkey_credentials WHERE id = $1 LIMIT 1`,
-      id
-    );
-    return rows.length > 0 ? this.mapPasskey(rows[0]) : null;
+    const row = await this.prisma.passkeyCredential.findUnique({
+      where: { id },
+    });
+    return row ? this.mapPasskey(row) : null;
   }
 
   async savePasskey(passkey: Omit<PasskeyCredential, "created_at" | "last_used_at"> & { created_at?: string; last_used_at?: string }): Promise<void> {
     await this.init();
-    if ((this.prisma as any).passkeyCredential) {
-      try {
-        await (this.prisma as any).passkeyCredential.upsert({
-          where: { id: passkey.id },
-          create: {
-            id: passkey.id,
-            userId: passkey.user_id,
-            publicKey: passkey.public_key,
-            counter: BigInt(passkey.counter),
-            deviceType: passkey.device_type ?? null,
-            backedUp: passkey.backed_up,
-            transports: passkey.transports ?? null,
-            aaguid: passkey.aaguid ?? null,
-            name: passkey.name ?? null,
-          },
-          update: {
-            counter: BigInt(passkey.counter),
-            deviceType: passkey.device_type ?? undefined,
-            backedUp: passkey.backed_up,
-            transports: passkey.transports ?? undefined,
-            lastUsedAt: new Date(),
-          },
-        });
-        return;
-      } catch (err: any) {
-        if (err.message?.includes("42P05") || err.message?.includes("prepared statement")) {
-          console.warn("[PrismaPostgresAdapter] Prepared statement collision in savePasskey, retrying via raw SQL...");
-          return this.rawSavePasskey(passkey);
-        }
-        throw err;
-      }
-    }
-    return this.rawSavePasskey(passkey);
-  }
-
-  private async rawSavePasskey(passkey: Omit<PasskeyCredential, "created_at" | "last_used_at"> & { created_at?: string; last_used_at?: string }): Promise<void> {
-    const existingRows = await this.prisma.$queryRawUnsafe<any[]>(
-      `SELECT id FROM passkey_credentials WHERE id = $1 LIMIT 1`,
-      passkey.id
-    );
-    if (existingRows.length > 0) {
-      await this.prisma.$executeRawUnsafe(
-        `UPDATE passkey_credentials SET counter = $1, device_type = COALESCE($2, device_type), backed_up = $3, transports = COALESCE($4, transports), last_used_at = NOW() WHERE id = $5`,
-        BigInt(passkey.counter),
-        passkey.device_type ?? null,
-        passkey.backed_up,
-        passkey.transports ?? null,
-        passkey.id
-      );
-    } else {
-      await this.prisma.$executeRawUnsafe(
-        `INSERT INTO passkey_credentials (id, user_id, public_key, counter, device_type, backed_up, transports, aaguid, name, created_at, last_used_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())`,
-        passkey.id,
-        passkey.user_id,
-        passkey.public_key,
-        BigInt(passkey.counter),
-        passkey.device_type ?? null,
-        passkey.backed_up,
-        passkey.transports ?? null,
-        passkey.aaguid ?? null,
-        passkey.name ?? null
-      );
-    }
+    await this.prisma.passkeyCredential.upsert({
+      where: { id: passkey.id },
+      create: {
+        id: passkey.id,
+        userId: passkey.user_id,
+        publicKey: passkey.public_key,
+        counter: BigInt(passkey.counter),
+        deviceType: passkey.device_type ?? null,
+        backedUp: passkey.backed_up,
+        transports: passkey.transports ?? null,
+        aaguid: passkey.aaguid ?? null,
+        name: passkey.name ?? null,
+      },
+      update: {
+        counter: BigInt(passkey.counter),
+        deviceType: passkey.device_type ?? undefined,
+        backedUp: passkey.backed_up,
+        transports: passkey.transports ?? undefined,
+        lastUsedAt: new Date(),
+      },
+    });
   }
 
   async updatePasskeyCounter(id: string, counter: number): Promise<void> {
     await this.init();
-    if ((this.prisma as any).passkeyCredential) {
-      try {
-        await (this.prisma as any).passkeyCredential.update({
-          where: { id },
-          data: {
-            counter: BigInt(counter),
-            lastUsedAt: new Date(),
-          },
-        });
-        return;
-      } catch (err: any) {
-        if (!err.message?.includes("42P05") && !err.message?.includes("prepared statement")) {
-          throw err;
-        }
-      }
-    }
-    await this.prisma.$executeRawUnsafe(
-      `UPDATE passkey_credentials SET counter = $1, last_used_at = NOW() WHERE id = $2`,
-      BigInt(counter),
-      id
-    );
+    await this.prisma.passkeyCredential.update({
+      where: { id },
+      data: {
+        counter: BigInt(counter),
+        lastUsedAt: new Date(),
+      },
+    });
   }
 
   async deletePasskey(id: string, userId: string): Promise<void> {
     await this.init();
-    if ((this.prisma as any).passkeyCredential) {
-      try {
-        await (this.prisma as any).passkeyCredential.deleteMany({
-          where: { id, userId },
-        });
-        return;
-      } catch (err: any) {
-        if (!err.message?.includes("42P05") && !err.message?.includes("prepared statement")) {
-          throw err;
-        }
-      }
-    }
-    await this.prisma.$executeRawUnsafe(
-      `DELETE FROM passkey_credentials WHERE id = $1 AND user_id = $2`,
-      id,
-      userId
-    );
+    await this.prisma.passkeyCredential.deleteMany({
+      where: { id, userId },
+    });
   }
 
   // --- Session Operations ---
   async createSession(session: { id?: string; userId: string; token: string; expiresAt: Date | string; userAgent?: string | null }): Promise<Session> {
     await this.init();
-    if ((this.prisma as any).session) {
-      try {
-        const expiresDate = session.expiresAt instanceof Date ? session.expiresAt : new Date(session.expiresAt);
-        const saved = await (this.prisma as any).session.create({
-          data: {
-            ...(session.id ? { id: session.id } : {}),
-            userId: session.userId,
-            token: session.token,
-            expiresAt: expiresDate,
-            userAgent: session.userAgent ?? null,
-          },
-        });
-        return this.mapSession(saved);
-      } catch (err: any) {
-        if (err.message?.includes("42P05") || err.message?.includes("prepared statement")) {
-          return this.rawCreateSession(session);
-        }
-        throw err;
-      }
-    }
-    return this.rawCreateSession(session);
-  }
-
-  private async rawCreateSession(session: { id?: string; userId: string; token: string; expiresAt: Date | string; userAgent?: string | null }): Promise<Session> {
-    const id = session.id || crypto.randomUUID();
     const expiresDate = session.expiresAt instanceof Date ? session.expiresAt : new Date(session.expiresAt);
-    const rows = await this.prisma.$queryRawUnsafe<any[]>(
-      `INSERT INTO sessions (id, user_id, token, expires_at, created_at, user_agent) VALUES ($1, $2, $3, $4, NOW(), $5) RETURNING id, user_id, token, expires_at, created_at, user_agent`,
-      id,
-      session.userId,
-      session.token,
-      expiresDate,
-      session.userAgent ?? null
-    );
-    return this.mapSession(rows[0]);
+    const saved = await this.prisma.session.create({
+      data: {
+        ...(session.id ? { id: session.id } : {}),
+        userId: session.userId,
+        token: session.token,
+        expiresAt: expiresDate,
+        userAgent: session.userAgent ?? null,
+      },
+    });
+    return this.mapSession(saved);
   }
 
   async getSessionByToken(token: string): Promise<(Session & { user: User }) | null> {
     await this.init();
-    if ((this.prisma as any).session) {
-      try {
-        const row = await (this.prisma as any).session.findUnique({
-          where: { token },
-          include: { user: true },
-        });
-        if (!row) return null;
-        return {
-          ...this.mapSession(row),
-          user: this.mapUser(row.user),
-        };
-      } catch (err: any) {
-        if (!err.message?.includes("42P05") && !err.message?.includes("prepared statement")) {
-          throw err;
-        }
-      }
-    }
-    const rows = await this.prisma.$queryRawUnsafe<any[]>(
-      `SELECT s.id, s.user_id, s.token, s.expires_at, s.created_at, s.user_agent,
-              u.id as u_id, u.email as u_email, u.name as u_name, u.image as u_image, u.created_at as u_created_at, u.updated_at as u_updated_at
-       FROM sessions s
-       JOIN users u ON s.user_id = u.id
-       WHERE s.token = $1
-       LIMIT 1`,
-      token
-    );
-    if (rows.length === 0) return null;
-    const r = rows[0];
-    const sessionData = this.mapSession(r);
-    const userData = this.mapUser({
-      id: r.u_id,
-      email: r.u_email,
-      name: r.u_name,
-      image: r.u_image,
-      createdAt: r.u_created_at,
-      updatedAt: r.u_updated_at,
+    const row = await this.prisma.session.findUnique({
+      where: { token },
+      include: { user: true },
     });
+    if (!row) return null;
     return {
-      ...sessionData,
-      user: userData,
+      ...this.mapSession(row),
+      user: this.mapUser(row.user),
     };
   }
 
   async deleteSession(token: string): Promise<void> {
     await this.init();
-    if ((this.prisma as any).session) {
-      try {
-        await (this.prisma as any).session.deleteMany({
-          where: { token },
-        });
-        return;
-      } catch (err: any) {
-        if (!err.message?.includes("42P05") && !err.message?.includes("prepared statement")) {
-          throw err;
-        }
-      }
-    }
-    await this.prisma.$executeRawUnsafe(
-      `DELETE FROM sessions WHERE token = $1`,
-      token
-    );
+    await this.prisma.session.deleteMany({
+      where: { token },
+    });
   }
 
   async deleteUserSessions(userId: string): Promise<void> {
     await this.init();
-    if ((this.prisma as any).session) {
-      try {
-        await (this.prisma as any).session.deleteMany({
-          where: { userId },
-        });
-        return;
-      } catch (err: any) {
-        if (!err.message?.includes("42P05") && !err.message?.includes("prepared statement")) {
-          throw err;
-        }
-      }
-    }
-    await this.prisma.$executeRawUnsafe(
-      `DELETE FROM sessions WHERE user_id = $1`,
-      userId
-    );
+    await this.prisma.session.deleteMany({
+      where: { userId },
+    });
   }
 
   private mapUser(raw: any): User {
