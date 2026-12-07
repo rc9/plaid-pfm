@@ -1,7 +1,13 @@
 import { db as defaultDb } from "@/lib/db";
 import type { DatabaseAdapter } from "@/lib/db/types";
 import type { UserRepositoryPort } from "../ports/UserRepositoryPort";
-import type { User, Session, PasskeyCredential } from "../models/User";
+import type {
+  User,
+  Session,
+  PasskeyCredential,
+  UserAuthenticationRecord,
+  UpsertUserAuthenticationInput,
+} from "../models/User";
 
 export class PrismaUserAdapter implements UserRepositoryPort {
   constructor(private readonly db: DatabaseAdapter = defaultDb) {}
@@ -16,6 +22,37 @@ export class PrismaUserAdapter implements UserRepositoryPort {
 
   async upsertUser(user: { id?: string; email: string; name?: string | null; image?: string | null }): Promise<User> {
     return this.db.upsertUser(user);
+  }
+
+  async getUserAuthentication(userId: string, provider: string): Promise<UserAuthenticationRecord | null> {
+    return this.db.getUserAuthentication(userId, provider);
+  }
+
+  async getUserAuthenticationByProviderId(
+    provider: string,
+    providerUserId: string
+  ): Promise<(UserAuthenticationRecord & { user: User }) | null> {
+    return this.db.getUserAuthenticationByProviderId(provider, providerUserId);
+  }
+
+  async upsertUserAuthentication(auth: UpsertUserAuthenticationInput): Promise<UserAuthenticationRecord> {
+    return this.db.upsertUserAuthentication(auth);
+  }
+
+  async createUserWithAuthentication(input: {
+    email: string;
+    name?: string | null;
+    image?: string | null;
+    provider: string;
+    providerUserId?: string | null;
+    passwordHash?: string | null;
+    passwordSalt?: string | null;
+  }): Promise<{ user: User; authentication: UserAuthenticationRecord }> {
+    return this.db.createUserWithAuthentication(input);
+  }
+
+  async deleteUserAuthentication(userId: string, provider: string): Promise<void> {
+    return this.db.deleteUserAuthentication(userId, provider);
   }
 
   async getPasskeysByUserId(userId: string): Promise<PasskeyCredential[]> {
