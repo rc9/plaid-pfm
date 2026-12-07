@@ -129,6 +129,20 @@ export const CHASE_CARD_CONFIGS: CardConfig[] = [
         },
       },
       {
+        id: 'csr_peloton',
+        name: '$10 Monthly Peloton Credit',
+        description:
+          'Get up to $10 in statement credits each month (up to $120 annually) on eligible Peloton memberships through December 31, 2027.',
+        period: BenefitPeriod.MONTHLY,
+        limit: 10,
+        type: BenefitType.CREDIT,
+        creditType: CreditType.REBATE,
+        rewardDescription: '$10 Peloton Credit',
+        criteria: {
+          merchants: ['peloton'],
+        },
+      },
+      {
         id: 'csr_global_entry',
         name: '$120 Global Entry / TSA PreCheck Credit',
         description:
