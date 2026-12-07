@@ -19,6 +19,7 @@ model User {
 
   passkeys                 PasskeyCredential[]
   sessions                 Session[]
+  authentications          UserAuthentication[]
   plaidLinks               PlaidLink[]
   accounts                 Account[]
   bills                    Bill[]
@@ -26,6 +27,24 @@ model User {
   billNotificationSettings BillNotificationSettings?
 
   @@map("users")
+}
+
+model UserAuthentication {
+  id             String   @id @default(cuid())
+  userId         String   @map("user_id")
+  provider       String   @default("password")
+  providerUserId String?  @map("provider_user_id")
+  passwordHash   String?  @map("password_hash")
+  passwordSalt   String?  @map("password_salt")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+  @@unique([provider, providerUserId])
+  @@index([userId])
+  @@map("user_authentication")
 }
 
 model PasskeyCredential {

@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { startRegistration, startAuthentication, browserSupportsPasskeys } from "@simplewebauthn/browser";
 import { pwaStorage } from "@/lib/pwa-storage";
 import { isDownloadedOnPhone } from "@/lib/pwa";
+import { userClientService } from "@/app-services/users/UserService";
 
 export interface AuthUser {
   id: string;
@@ -17,9 +18,12 @@ interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
   googleAuthEnabled: boolean;
+  emailPasswordAuthEnabled: boolean;
   isProduction: boolean;
   isPasskeySupported: boolean;
   refresh: () => Promise<void>;
+  loginWithPassword: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  registerWithPassword: (email: string, password: string, name?: string) => Promise<{ success: boolean; error?: string }>;
   loginWithPasskey: (email?: string) => Promise<{ success: boolean; error?: string }>;
   registerPasskey: (deviceName?: string) => Promise<{ success: boolean; error?: string }>;
   loginWithDev: (email?: string, name?: string) => Promise<{ success: boolean; error?: string }>;
@@ -30,9 +34,12 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
   googleAuthEnabled: false,
+  emailPasswordAuthEnabled: true,
   isProduction: true,
   isPasskeySupported: false,
   refresh: async () => {},
+  loginWithPassword: async () => ({ success: false }),
+  registerWithPassword: async () => ({ success: false }),
   loginWithPasskey: async () => ({ success: false }),
   registerPasskey: async () => ({ success: false }),
   loginWithDev: async () => ({ success: false }),
@@ -43,6 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [googleAuthEnabled, setGoogleAuthEnabled] = useState(false);
+  const [emailPasswordAuthEnabled, setEmailPasswordAuthEnabled] = useState(true);
   const [isProduction, setIsProduction] = useState(true);
   const [isPasskeySupported, setIsPasskeySupported] = useState(false);
 
@@ -80,6 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
       setGoogleAuthEnabled(Boolean(data.googleAuthEnabled));
+      setEmailPasswordAuthEnabled(data.emailPasswordAuthEnabled !== false);
       setIsProduction(Boolean(data.isProduction));
     } catch (err) {
       console.error("[AuthContext] Failed to check auth session:", err);
@@ -177,6 +186,57 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const loginWithPassword = async (
+    email: string,
+    password: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const data = await userClientService.loginWithPassword(email, password);
+      if (data.success && data.user) {
+        const authUser: AuthUser = {
+          id: data.user.id,
+          email: data.user.email,
+          name: data.user.name ?? null,
+          image: data.user.image ?? null,
+        };
+        setUser(authUser);
+        if (isDownloadedOnPhone()) {
+          await pwaStorage.saveAuthUser(authUser);
+        }
+        return { success: true };
+      }
+      return { success: false, error: data.error || "Sign in failed" };
+    } catch (err: any) {
+      return { success: false, error: err.message || "Sign in failed" };
+    }
+  };
+
+  const registerWithPassword = async (
+    email: string,
+    password: string,
+    name?: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const data = await userClientService.registerWithPassword(email, password, name);
+      if (data.success && data.user) {
+        const authUser: AuthUser = {
+          id: data.user.id,
+          email: data.user.email,
+          name: data.user.name ?? null,
+          image: data.user.image ?? null,
+        };
+        setUser(authUser);
+        if (isDownloadedOnPhone()) {
+          await pwaStorage.saveAuthUser(authUser);
+        }
+        return { success: true };
+      }
+      return { success: false, error: data.error || "Account creation failed" };
+    } catch (err: any) {
+      return { success: false, error: err.message || "Account creation failed" };
+    }
+  };
+
   const loginWithDev = async (email?: string, name?: string): Promise<{ success: boolean; error?: string }> => {
     try {
       const res = await fetch("/api/auth/dev-login", {
@@ -216,9 +276,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         loading,
         googleAuthEnabled,
+        emailPasswordAuthEnabled,
         isProduction,
         isPasskeySupported,
         refresh,
+        loginWithPassword,
+        registerWithPassword,
         loginWithPasskey,
         registerPasskey,
         loginWithDev,

@@ -3,6 +3,9 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import {PrismaPostgresAdapter} from "../lib/db/prisma-postgres";
+import { PrismaUserAdapter } from "../domains/users/adapters/PrismaUserAdapter";
+import { LocalPasswordIdentityProvider } from "../domains/users/adapters/LocalPasswordIdentityProvider";
+import { UserService } from "../domains/users/services/UserService";
 import {
   createPasskeyAuthenticationOptions,
   createPasskeyRegistrationOptions,
@@ -192,6 +195,63 @@ describe("PostgreSQL Adapter - Auth, Users & Passkeys", () => {
     const byEmail = await adapter.getUserByEmail(user.email);
     assert.ok(byEmail);
     assert.equal(byEmail?.id, user.id);
+  });
+
+  it("UserAuthentication salted password lifecycle in PostgreSQL", async () => {
+    const email = "pg_password_user@egopfm.local";
+    const existing = await adapter.getUserByEmail(email);
+    if (existing) {
+      await adapter.deleteUserAuthentication(existing.id, "password");
+      await adapter.deleteUserSessions(existing.id);
+    }
+
+    const repo = new PrismaUserAdapter(adapter);
+    const service = new UserService(repo, new LocalPasswordIdentityProvider(repo));
+
+    if (!existing) {
+      const created = await service.signUpWithEmailPassword({
+        email,
+        password: "pg-password-test-123",
+        name: "PG Password User",
+      });
+      assert.equal(created.email, email);
+    } else {
+      const { hashPassword } = await import("../lib/auth/password");
+      const { hash, salt } = await hashPassword("pg-password-test-123");
+      await adapter.upsertUserAuthentication({
+        userId: existing.id,
+        provider: "password",
+        providerUserId: email,
+        passwordHash: hash,
+        passwordSalt: salt,
+      });
+    }
+
+    const user = await adapter.getUserByEmail(email);
+    assert.ok(user);
+    const authRow = await adapter.getUserAuthentication(user!.id, "password");
+    assert.ok(authRow);
+    assert.equal(authRow?.provider, "password");
+    assert.ok(authRow?.password_salt);
+    assert.ok(authRow?.password_hash);
+    assert.notEqual(authRow?.password_hash, "pg-password-test-123");
+
+    const signedIn = await service.signInWithEmailPassword({
+      email: "  PG_PASSWORD_USER@egopfm.local ",
+      password: "pg-password-test-123",
+    });
+    assert.equal(signedIn.id, user!.id);
+
+    let failed = false;
+    try {
+      await service.signInWithEmailPassword({
+        email,
+        password: "wrong-password",
+      });
+    } catch {
+      failed = true;
+    }
+    assert.equal(failed, true);
   });
 
   it("Passkey credential lifecycle in PostgreSQL", async () => {
