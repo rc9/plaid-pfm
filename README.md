@@ -1,6 +1,6 @@
 # Ego PFM — Self-Hosted Personal Finance & Credit Card Manager
 
-A full-featured, self-hosted **Personal Financial Manager (PFM)** built for **personal use**, integrating with **Plaid**, **Next.js (App Router)**, **TypeScript**, **PostgreSQL + Prisma**, and **Tailwind CSS**.
+A full-featured, self-hosted **Personal Financial Manager (PFM)**, integrating with **Plaid**, **Next.js (App Router)**, **TypeScript**, **PostgreSQL + Prisma**, and **Tailwind CSS**.
 
 > **Built for personal use & zero-cost self-hosting:** Connect your real bank accounts, credit cards, investments, and loans with **live transaction data** using **Plaid's free tier** (Sandbox & Limited Production), plug in your own Plaid API keys in minutes, host it for free on **Vercel** with a free-tier PostgreSQL database, and save it as a **Progressive Web App (PWA)** to carry around on your phone.
 
