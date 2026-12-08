@@ -34,7 +34,7 @@ Styled with dark glassmorphism and glowing gradients inspired by [style-example.
 
 Most personal finance apps either lock your data behind subscriptions, shut down, or limit how you track card perks and cashflow. Ego PFM gives you complete ownership:
 
-- **Personal-first design**: Built by an individual for personal finance tracking—not as a multi-tenant SaaS—so you can tweak category rules, card perks, and cashflow heuristics directly in TypeScript.
+- **Personal-first design**: Built by an individual for personal finance tracking, not as a multi-tenant SaaS - so you can tweak category rules, card perks, and cashflow heuristics directly in TypeScript.
 - **Free live banking via Plaid**: Plaid's free tier (including Limited Production / Development access for personal items) provides live balances, `/transactions/sync` incremental updates, and `/liabilities/get` due dates and statement balances.
 - **Simple environment-variable setup**: Fork the repo, drop your PostgreSQL URL, `SESSION_SECRET`, and Plaid keys into `.env.local` (or Vercel Environment Variables), and run—no complex third-party auth or secret vault required.
 - **Instant Demo Mode**: In local and preview environments, test everything immediately with **Demo Login** and the **Seed Demo** button (`POST /api/seed`) before connecting any real bank accounts.
