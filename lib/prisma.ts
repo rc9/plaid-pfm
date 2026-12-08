@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 
 declare const __non_webpack_require__: any;
 
@@ -27,6 +28,10 @@ export function getEffectiveDbSchema(): string {
  * ("prepared statement 'sX' already exists") when running in serverless,
  * pooled, or concurrent connection environments.
  * Ensures the target schema is specified (?schema=stage or ?schema=public).
+ * Adds `uselibpqcompat=true` when `sslmode` is `prefer`, `require`, or `verify-ca`
+ * so `pg` / `@prisma/adapter-pg` uses standard libpq SSL semantics instead of
+ * treating `sslmode=require` as `verify-full` (which fails against Supabase's
+ * self-signed certificate chain).
  */
 export function normalizePostgresUrl(rawUrl: string, targetSchema?: string): string {
   const schema = targetSchema || getEffectiveDbSchema();
@@ -37,6 +42,14 @@ export function normalizePostgresUrl(rawUrl: string, targetSchema?: string): str
     }
     if (targetSchema || !parsed.searchParams.has("schema")) {
       parsed.searchParams.set("schema", schema);
+    }
+    const sslMode = parsed.searchParams.get("sslmode");
+    if (
+      sslMode &&
+      (sslMode === "prefer" || sslMode === "require" || sslMode === "verify-ca") &&
+      !parsed.searchParams.has("uselibpqcompat")
+    ) {
+      parsed.searchParams.set("uselibpqcompat", "true");
     }
     return parsed.toString();
   } catch {
@@ -49,15 +62,32 @@ export function normalizePostgresUrl(rawUrl: string, targetSchema?: string): str
       const sep = res.includes("?") ? "&" : "?";
       res = `${res}${sep}schema=${schema}`;
     }
+    if (
+      /sslmode=(prefer|require|verify-ca)(&|$)/.test(res) &&
+      !res.includes("uselibpqcompat=")
+    ) {
+      const sep = res.includes("?") ? "&" : "?";
+      res = `${res}${sep}uselibpqcompat=true`;
+    }
     return res;
   }
 }
 
+function createAdapter(url?: string): PrismaPg {
+  const connectionString =
+    url ||
+    process.env.POSTGRES_URL ||
+    process.env.DATABASE_URL ||
+    "postgresql://localhost:5432/postgres";
+  return new PrismaPg({ connectionString });
+}
+
 function instantiatePrismaClient(url?: string): PrismaClient {
   let ClientCtor: any = PrismaClient;
+  const options = { adapter: createAdapter(url) };
 
   try {
-    const probe = new ClientCtor(url ? { datasourceUrl: url } : undefined);
+    const probe = new ClientCtor(options);
     // If static @prisma/client is missing the 'user' model due to bundler / dev server caching
     if (!(probe as any).user) {
       try {
@@ -75,7 +105,7 @@ function instantiatePrismaClient(url?: string): PrismaClient {
     }
   } catch {}
 
-  return new ClientCtor(url ? { datasourceUrl: url } : undefined);
+  return new ClientCtor(options);
 }
 
 export function getPrismaClient(datasourceUrl?: string): PrismaClient {

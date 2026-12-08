@@ -38,6 +38,8 @@ export interface BenefitRule {
   rewardDescription?: string;
   /** For 'one_time'/'signup_bonus': time limit in days from account opening date */
   timeLimitDays?: number;
+  /** Optional fixed expiration date (YYYY-MM-DD) for one-time promotional credits */
+  endDate?: string;
   criteria: BenefitCriteria;
 }
 

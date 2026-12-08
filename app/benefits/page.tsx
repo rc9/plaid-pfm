@@ -6,11 +6,11 @@ import { BenefitsView } from "@/components/BenefitsView";
 import { BottomNav } from "@/components/BottomNav";
 import { useAuth } from "@/context/AuthContext";
 import { AuthDialog } from "@/components/AuthDialog";
-import { Fingerprint, CreditCard } from "lucide-react";
+import { Fingerprint, CreditCard, LogIn } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 export default function BenefitsPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, emailPasswordAuthEnabled } = useAuth();
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const router = useRouter();
@@ -43,11 +43,21 @@ export default function BenefitsPage() {
               Sign in to monitor monthly dining credits, annual airline and travel perks, and welcome bonus spending milestones.
             </p>
             <button
+              type="button"
               onClick={() => setIsAuthDialogOpen(true)}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 via-indigo-500 to-pink-500 text-white font-medium text-sm shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40 hover:opacity-95 active:scale-95 transition-all"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 via-indigo-500 to-pink-500 text-white font-medium text-sm shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40 hover:opacity-95 active:scale-95 transition-all cursor-pointer"
             >
-              <Fingerprint className="w-4 h-4" />
-              <span>Sign In with Passkey / Google</span>
+              {emailPasswordAuthEnabled ? (
+                <>
+                  <LogIn className="w-4 h-4" />
+                  <span>Sign In</span>
+                </>
+              ) : (
+                <>
+                  <Fingerprint className="w-4 h-4" />
+                  <span>Sign In with Passkey / Google</span>
+                </>
+              )}
             </button>
             <AuthDialog isOpen={isAuthDialogOpen} onClose={() => setIsAuthDialogOpen(false)} />
           </div>

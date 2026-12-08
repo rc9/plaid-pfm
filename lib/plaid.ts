@@ -1,4 +1,4 @@
-import { Configuration, CountryCode, PlaidApi, PlaidEnvironments, Products } from "plaid";
+import { Plaid, PlaidClient, PlaidEnvironment } from "plaid";
 
 export interface PlaidCredentials {
   clientId: string;
@@ -26,69 +26,55 @@ export function isServerPlaidConfigured(): boolean {
 }
 
 /**
- * Creates a PlaidApi client using server environment credentials.
+ * Creates a PlaidClient using server environment credentials.
  */
-export function getPlaidClient(): PlaidApi {
+export function getPlaidClient(): PlaidClient {
   const cfg = getPlaidConfig();
   if (!cfg.clientId || !cfg.secret) {
     throw new Error("Plaid credentials are not configured. Set PLAID_CLIENT_ID and PLAID_SECRET environment variables.");
   }
 
-  const basePath =
+  const environment =
     cfg.env === "production"
-      ? PlaidEnvironments.production
-      : cfg.env === "development"
-      ? PlaidEnvironments.development
-      : PlaidEnvironments.sandbox;
+      ? PlaidEnvironment.Production
+      : PlaidEnvironment.Sandbox;
 
-  const configuration = new Configuration({
-    basePath,
-    baseOptions: {
-      headers: {
-        "PLAID-CLIENT-ID": cfg.clientId,
-        "PLAID-SECRET": cfg.secret,
-      },
-    },
+  return new PlaidClient({
+    environment,
+    clientId: cfg.clientId,
+    secret: cfg.secret,
   });
-
-  return new PlaidApi(configuration);
 }
 
 export async function createPlaidLinkToken(userId: string = "user_default") {
   const client = getPlaidClient();
-  const response = await client.linkTokenCreate({
+  return client.link.createToken({
     user: {
       client_user_id: userId,
     },
     client_name: "Ego PFM",
-    products: [Products.Transactions],
-    optional_products: [Products.Liabilities],
-    country_codes: [CountryCode.Us],
+    products: [Plaid.Products.Transactions],
+    optional_products: [Plaid.Products.Liabilities],
+    country_codes: [Plaid.CountryCode.Us],
     language: "en",
     transactions: {
       days_requested: 365,
     },
   });
-
-  return response.data;
 }
 
 export async function exchangePlaidPublicToken(publicToken: string) {
   const client = getPlaidClient();
-  const response = await client.itemPublicTokenExchange({
+  return client.item.exchangePublicToken({
     public_token: publicToken,
   });
-
-  return response.data;
 }
 
 export async function fetchPlaidAccounts(accessToken: string) {
   const client = getPlaidClient();
-  const response = await client.accountsGet({
+  return client.accounts.get({
     access_token: accessToken,
   });
-
-  return response.data;
 }
 
 export interface NormalizedAccountLiability {
@@ -106,11 +92,9 @@ export interface NormalizedAccountLiability {
 
 export async function fetchPlaidLiabilities(accessToken: string) {
   const client = getPlaidClient();
-  const response = await client.liabilitiesGet({
+  return client.liabilities.get({
     access_token: accessToken,
   });
-
-  return response.data;
 }
 
 export function extractNormalizedLiabilities(liabilities?: any): Map<string, NormalizedAccountLiability> {
@@ -268,17 +252,16 @@ export async function syncPlaidTransactions(
   const removed: any[] = [];
 
   while (hasMore) {
-    const response = await client.transactionsSync({
+    const data = await client.transactions.sync({
       access_token: accessToken,
       cursor: nextCursor,
       count: 250,
       options: {
         days_requested: 365,
         include_original_description: true,
-      }
+      },
     });
 
-    const data = response.data;
     added.push(...data.added);
     modified.push(...data.modified);
     removed.push(...data.removed);

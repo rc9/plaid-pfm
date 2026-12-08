@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import { Fingerprint } from "lucide-react";
+import { Fingerprint, LogIn } from "lucide-react";
 import { AuthDialog } from "@/components/AuthDialog";
+import { useAuth } from "@/context/AuthContext";
 
 export function AuthLanding() {
+  const { emailPasswordAuthEnabled } = useAuth();
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
 
   return (
@@ -21,11 +23,21 @@ export function AuthLanding() {
         Securely track your multi-asset accounts, net worth, cash flow, and transactions across credit cards, investments, and loans.
       </p>
       <button
+        type="button"
         onClick={() => setIsAuthDialogOpen(true)}
-        className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 via-indigo-500 to-pink-500 text-white font-medium text-sm shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40 hover:opacity-95 active:scale-95 transition-all"
+        className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 via-indigo-500 to-pink-500 text-white font-medium text-sm shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40 hover:opacity-95 active:scale-95 transition-all cursor-pointer"
       >
-        <Fingerprint className="w-4 h-4" />
-        <span>Sign In with Passkey / Google</span>
+        {emailPasswordAuthEnabled ? (
+          <>
+            <LogIn className="w-4 h-4" />
+            <span>Sign In</span>
+          </>
+        ) : (
+          <>
+            <Fingerprint className="w-4 h-4" />
+            <span>Sign In with Passkey / Google</span>
+          </>
+        )}
       </button>
       <AuthDialog isOpen={isAuthDialogOpen} onClose={() => setIsAuthDialogOpen(false)} />
     </div>

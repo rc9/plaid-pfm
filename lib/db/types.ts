@@ -255,6 +255,21 @@ export interface DatabaseAdapter {
   getUserByEmail(email: string): Promise<User | null>;
   upsertUser(user: { id?: string; email: string; name?: string | null; image?: string | null }): Promise<User>;
 
+  // User Authentications
+  getUserAuthentication(userId: string, provider: string): Promise<UserAuthenticationRecord | null>;
+  getUserAuthenticationByProviderId(provider: string, providerUserId: string): Promise<(UserAuthenticationRecord & { user: User }) | null>;
+  upsertUserAuthentication(auth: UpsertUserAuthenticationInput): Promise<UserAuthenticationRecord>;
+  createUserWithAuthentication(input: {
+    email: string;
+    name?: string | null;
+    image?: string | null;
+    provider: string;
+    providerUserId?: string | null;
+    passwordHash?: string | null;
+    passwordSalt?: string | null;
+  }): Promise<{ user: User; authentication: UserAuthenticationRecord }>;
+  deleteUserAuthentication(userId: string, provider: string): Promise<void>;
+
   // Passkeys
   getPasskeysByUserId(userId: string): Promise<PasskeyCredential[]>;
   getPasskeyById(id: string): Promise<PasskeyCredential | null>;
@@ -362,6 +377,25 @@ export interface User {
   image: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface UserAuthenticationRecord {
+  id: string;
+  user_id: string;
+  provider: string;
+  provider_user_id: string | null;
+  password_hash: string | null;
+  password_salt: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UpsertUserAuthenticationInput {
+  userId: string;
+  provider: string;
+  providerUserId?: string | null;
+  passwordHash?: string | null;
+  passwordSalt?: string | null;
 }
 
 export interface PasskeyCredential {

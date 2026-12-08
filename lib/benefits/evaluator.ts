@@ -61,7 +61,15 @@ export function calculatePeriodWindow(
     return { periodStart, periodEnd };
   }
 
-  // rule.period === BenefitPeriod.ONE_TIME (Signup bonus)
+  // rule.period === BenefitPeriod.ONE_TIME (Signup bonus or fixed-end one-time credit)
+  if (rule.endDate) {
+    const periodStart = accountCreatedAt
+      ? new Date(accountCreatedAt)
+      : new Date(Date.UTC(year, 0, 1, 0, 0, 0, 0));
+    const periodEnd = new Date(`${rule.endDate}T23:59:59.999Z`);
+    return { periodStart, periodEnd };
+  }
+
   const days = rule.timeLimitDays || 90;
   const periodStart = accountCreatedAt
     ? new Date(accountCreatedAt)

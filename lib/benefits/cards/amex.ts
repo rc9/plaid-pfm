@@ -137,8 +137,9 @@ export const AMEX_CARD_CONFIGS: CardConfig[] = [
             'alaska airlines',
             'hawaiian airlines',
             'atmos airlines',
+            'frontier airlines',
+            'spirit airlines',
           ],
-          highLevelCategories: ['TRAVEL'],
         },
       },
       {
@@ -218,7 +219,7 @@ export const AMEX_CARD_CONFIGS: CardConfig[] = [
         type: BenefitType.CREDIT,
         rewardDescription: '$12.95 Walmart+ Credit',
         criteria: {
-          merchants: ['walmart+', 'walmart plus', 'walmart.com'],
+          merchants: ['walmart', 'walmart+', 'walmart plus', 'walmart.com'],
         },
       },
       {
@@ -245,7 +246,6 @@ export const AMEX_CARD_CONFIGS: CardConfig[] = [
         rewardDescription: '$75 Lululemon Credit',
         criteria: {
           merchants: ['lululemon'],
-          highLevelCategories: ['SHOPPING'],
         },
       },
       {

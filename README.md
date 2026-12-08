@@ -68,7 +68,7 @@ Most personal finance apps either lock your data behind subscriptions, shut down
 - **Transactions Ledger** ([`components/TransactionsLedger.tsx`](components/TransactionsLedger.tsx)): Full-text search across merchants, descriptions, and categories; filter by Money Spent vs. Money In, category, date range, or multi-account; sort by Date or Amount; inspect pending status and modal transaction details.
 
 ### Authentication & Mobile PWA
-- **Passkeys (WebAuthn) + Google OAuth + Demo Login** ([`lib/auth/`](lib/auth/)): Passwordless biometric sign-in (Face ID / Touch ID / hardware keys via `@simplewebauthn/server`), optional Google OAuth, 30-day HTTP-only JWT database sessions, and a Demo login for non-production testing.
+- **Email & Password + Passkeys (WebAuthn) + Google OAuth + Demo Login** ([`lib/auth/`](lib/auth/)): Configurable email & password sign-in and account creation (enabled by default, using per-user salted `scrypt` hashing via `/api/auth/password/register` and `/api/auth/password/login`; set `EMAIL_PASSWORD_AUTH_ENABLED=false` to disable), passwordless biometric sign-in (Face ID / Touch ID / hardware keys via `@simplewebauthn/server`), optional Google OAuth, 30-day HTTP-only JWT database sessions, and a Demo login for non-production testing.
 - **Installable Phone PWA** ([`app/manifest.ts`](app/manifest.ts), [`public/sw.js`](public/sw.js), [`lib/pwa-storage.ts`](lib/pwa-storage.ts)): Offline app-shell caching plus phone-only `IndexedDB` persistence so your accounts, transactions, stats, bills, benefits, and auth profile remain accessible offline on your phone.
 
 ### Optional Observability
@@ -141,7 +141,7 @@ PLAID_CLIENT_ID=your_client_id
 PLAID_SECRET=your_sandbox_secret
 PLAID_ENV=sandbox
 ```
-Optionally add `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` if you want Google OAuth, or `OTEL_*` variables if you want OpenTelemetry tracing.
+Optionally set `EMAIL_PASSWORD_AUTH_ENABLED=false` to disable email/password login, add `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` if you want Google OAuth, or add `OTEL_*` variables if you want OpenTelemetry tracing.
 
 ### 4. Run Database Migrations & Start Dev Server
 ```bash
@@ -170,6 +170,7 @@ All supported environment variables are documented in [`.env.example`](.env.exam
 | `PLAID_CLIENT_ID` | **Yes (for Plaid)** | — | Plaid Client ID from [dashboard.plaid.com/keys](https://dashboard.plaid.com/keys). Required to link accounts or resync live bank data. |
 | `PLAID_SECRET` | **Yes (for Plaid)** | — | Plaid Secret matching `PLAID_ENV`. Required to link accounts or resync live bank data. |
 | `PLAID_ENV` | Optional | `sandbox` | Plaid environment (`sandbox`, `development`, or `production`). |
+| `EMAIL_PASSWORD_AUTH_ENABLED` | Optional | `true` | Enables email & password sign-in and registration (salted `scrypt`). Set to `false` (or `0`, `no`, `off`) to hide email/password login and rely solely on Passkeys / Google OAuth. |
 | `GOOGLE_CLIENT_ID` | Optional | — | Enables "Sign in with Google" when set together with `GOOGLE_CLIENT_SECRET`. |
 | `GOOGLE_CLIENT_SECRET` | Optional | — | Google OAuth client secret (callback: `https://<your-domain>/api/auth/google/callback`). |
 | `RP_ID` | Optional | Inferred from `host` header | WebAuthn Passkey Relying Party ID override (e.g., your custom domain). |
@@ -211,6 +212,7 @@ Create a free PostgreSQL database on [Neon](https://neon.tech/) or [Supabase](ht
    - `POSTGRES_URL_NON_POOLING`
    - `SESSION_SECRET` (generate one with `openssl rand -hex 32`)
    - `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV` (`production` / `development` / `sandbox`)
+   - *(Optional)* `EMAIL_PASSWORD_AUTH_ENABLED` — enabled (`true`) by default for email/password login & registration; set to `false` to rely solely on Passkeys / Google OAuth.
    - *(Optional)* `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` — for Google OAuth sign-in (add `https://<your-domain>/api/auth/google/callback` as an Authorized Redirect URI in Google Cloud Console).
    - *(Optional)* `RP_ID` and `APP_ORIGIN` — Passkeys automatically infer `rpID` and `origin` from `x-forwarded-host` / `x-forwarded-proto`, so only set these if using a custom proxy setup.
    - *(Optional)* `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_PROTOCOL` — for OpenTelemetry tracing.
