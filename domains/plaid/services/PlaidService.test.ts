@@ -853,3 +853,154 @@ describe("resolveIngestedTransactionName", () => {
     expect(resolveIngestedTransactionName(tx)).toBe("Walgreens Store #1024");
   });
 });
+
+describe("PlaidService liability bill zero-balance handling", () => {
+  it("auto-marks <= $0 liability bills paid with isPaidOverridden=false and reverts if balance increases above $0", async () => {
+    const upsertedBills: any[] = [];
+    let storedBills: any[] = [];
+    let statementBalance = 0;
+
+    const mockRepo = createMockPlaidRepository({
+      getPlaidLinks: vi.fn().mockResolvedValue([
+        {
+          id: "link_cc_zero",
+          item_id: "itm_cc_zero",
+          access_token: "tok_cc_zero",
+          institution_id: "ins_chase",
+          institution_name: "Chase",
+          sync_cursor: null,
+          status: "good",
+          user_id: "user_1",
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-02T10:00:00.000Z",
+        },
+      ]),
+      getBills: vi.fn().mockImplementation(async () => storedBills),
+      upsertBill: vi.fn().mockImplementation(async (b) => {
+        const saved = { ...b, id: b.id || "bill_zero_1" };
+        upsertedBills.push(saved);
+        storedBills = [saved];
+        return saved;
+      }),
+    });
+
+    const mockApi = createMockPlaidApi({
+      fetchPlaidAccounts: vi.fn().mockImplementation(async () => ({
+        accounts: [
+          {
+            account_id: "acc_sapphire_zero",
+            name: "Chase Sapphire",
+            official_name: "Chase Sapphire Reserve",
+            mask: "1234",
+            type: "credit",
+            subtype: "credit card",
+            balances: {
+              current: statementBalance,
+              available: 10000 - statementBalance,
+              limit: 10000,
+              iso_currency_code: "USD",
+            },
+          },
+        ],
+      })),
+      fetchPlaidLiabilities: vi.fn().mockImplementation(async () => ({
+        liabilities: {
+          credit: [
+            {
+              account_id: "acc_sapphire_zero",
+              next_payment_due_date: "2026-11-20",
+              minimum_payment_amount: statementBalance > 0 ? 25 : 0,
+              last_statement_balance: statementBalance,
+              last_statement_issue_date: "2026-10-25",
+              is_overdue: false,
+            },
+          ],
+        },
+      })),
+    });
+
+    const mockBenefits = {
+      checkAndReloadUserBenefits: vi.fn().mockResolvedValue({
+        checked: false,
+        reloaded: false,
+        reloadedAccountIds: [],
+      }),
+    } as unknown as BenefitsService;
+
+    const service = new PlaidService(mockRepo, mockBenefits, mockApi);
+
+    // 1. Initial sync with $0 statement balance -> marked paid, isPaidOverridden=false
+    await service.syncUserData("user_1");
+    expect(upsertedBills[0].statementAmount).toBe(0);
+    expect(upsertedBills[0].isPaid).toBe(true);
+    expect(upsertedBills[0].paidDate).toBe("2026-11-20");
+    expect(upsertedBills[0].isPaidOverridden).toBe(false);
+
+    // 2. Subsequent sync with $250 statement balance -> reverts auto-zero paid back to unpaid
+    statementBalance = 250;
+    await service.syncUserData("user_1");
+    expect(upsertedBills[1].statementAmount).toBe(250);
+    expect(upsertedBills[1].isPaid).toBe(false);
+    expect(upsertedBills[1].paidDate).toBeNull();
+    expect(upsertedBills[1].isPaidOverridden).toBe(false);
+  });
+
+  it("sets isPaidOverridden=false and auto-marks <= $0 bills paid during exchangeAndLinkAccount", async () => {
+    const upsertedBills: any[] = [];
+    const mockRepo = createMockPlaidRepository({
+      upsertBill: vi.fn().mockImplementation(async (b) => {
+        upsertedBills.push(b);
+        return b as any;
+      }),
+    });
+
+    const mockApi = createMockPlaidApi({
+      fetchPlaidAccounts: vi.fn().mockResolvedValue({
+        accounts: [
+          {
+            account_id: "acc_zero_link",
+            name: "Amex Gold",
+            official_name: "American Express Gold",
+            mask: "5555",
+            type: "credit",
+            subtype: "credit card",
+            balances: { current: -10, available: 5000, limit: 5000, iso_currency_code: "USD" },
+          },
+        ],
+      }),
+      fetchPlaidLiabilities: vi.fn().mockResolvedValue({
+        liabilities: {
+          credit: [
+            {
+              account_id: "acc_zero_link",
+              next_payment_due_date: "2026-11-22",
+              minimum_payment_amount: 0,
+              last_statement_balance: -10,
+              is_overdue: false,
+            },
+          ],
+        },
+      }),
+    });
+
+    const mockBenefits = {
+      checkAndReloadUserBenefits: vi.fn().mockResolvedValue({
+        checked: false,
+        reloaded: false,
+        reloadedAccountIds: [],
+      }),
+    } as unknown as BenefitsService;
+
+    const service = new PlaidService(mockRepo, mockBenefits, mockApi);
+    await service.exchangeAndLinkAccount("user_1", {
+      publicToken: "public_tok_123",
+      institution: { institution_id: "ins_amex", name: "American Express" },
+    });
+
+    expect(upsertedBills.length).toBe(1);
+    expect(upsertedBills[0].statementAmount).toBe(-10);
+    expect(upsertedBills[0].isPaid).toBe(true);
+    expect(upsertedBills[0].paidDate).toBe("2026-11-22");
+    expect(upsertedBills[0].isPaidOverridden).toBe(false);
+  });
+});

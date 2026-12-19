@@ -530,7 +530,7 @@ export function guessBillPayment(
   if (bill.statementAmount <= 0) {
     return {
       isPaid: true,
-      paidDate: bill.paidDate || bill.dueDate,
+      paidDate: bill.paidDate || bill.dueDateOverride || bill.dueDate,
       isGuessedPaid: true,
       paidTransactionIds: [],
     };
@@ -1105,7 +1105,8 @@ export class BillsService {
       let paidTransactions: Transaction[] = [];
 
       if (isPersistedPastBill) {
-        // Past-month bills that are already persisted should not be re-derived or re-evaluated
+        // Past-month bills that are already persisted should not be re-derived or re-evaluated,
+        // except unpaid <= $0 balance bills that were not manually overridden.
         if (!effectiveBill.statementDate) {
           effectiveBill.statementDate = deriveStatementClosingDate(effectiveDueDate);
         }
@@ -1115,11 +1116,25 @@ export class BillsService {
         if (effectiveBill.isFinalized === undefined) {
           effectiveBill.isFinalized = todayStr >= effectiveBill.statementDate;
         }
-        isGuessedPaid = Boolean(
-          effectiveBill.isPaid &&
-          !effectiveBill.isPaidOverridden &&
-          (effectivePaidTxIds.length > 0 || effectiveBill.statementAmount <= 0)
-        );
+        if (!effectiveBill.isPaid && !effectiveBill.isPaidOverridden && effectiveBill.statementAmount <= 0) {
+          effectiveBill.isPaid = true;
+          effectiveBill.paidDate = effectiveBill.paidDate || effectiveDueDate;
+          isGuessedPaid = true;
+          await this.repository.markBillPaid(
+            effectiveBill.id,
+            userId,
+            true,
+            effectiveBill.paidDate,
+            false,
+            effectivePaidTxIds
+          );
+        } else {
+          isGuessedPaid = Boolean(
+            effectiveBill.isPaid &&
+            !effectiveBill.isPaidOverridden &&
+            (effectivePaidTxIds.length > 0 || effectiveBill.statementAmount <= 0)
+          );
+        }
       } else {
         // For account bills: synchronize statement and bill amount from liability or payments
         const wasStoredPaid = effectiveBill.isPaid;
@@ -1228,11 +1243,12 @@ export class BillsService {
         }
 
         // If a finalized bill before next_payment_due_date was already persisted while unpaid in the current month
-        // and later receives a matching payment transaction, persist the matched payment status.
+        // and later receives a matching payment transaction, or is a past-due <= $0 balance bill, persist the paid status.
+        const isZeroBalancePastDue = effectiveBill.statementAmount <= 0 && effectiveDueDate < todayStr;
         if (
           isStoredBill &&
           !isPastMonth &&
-          isBeforeKnownDueDate &&
+          (isBeforeKnownDueDate || isZeroBalancePastDue) &&
           !wasStoredPaid &&
           effectiveBill.isPaid &&
           isGuessedPaid &&
@@ -1568,6 +1584,11 @@ export class BillsService {
         }
       } catch {
         // Fall back to default unpaid if transaction lookup fails
+      }
+
+      if (!isPaid && statementAmount <= 0) {
+        isPaid = true;
+        paidDate = dueDateOverride || originalDueDate;
       }
 
       updatedBill = await this.repository.upsertBill({
