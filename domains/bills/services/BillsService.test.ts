@@ -4202,4 +4202,223 @@ describe("BillsService - Previous Bills Cycle Calculation & Persistence (RYO-168
     expect(octCc.source).toBe("manual");
     expect(upsertBillMock).toHaveBeenCalledTimes(2);
   });
+
+  it("does not re-evaluate persisted past-month bills and preserves saved paid state", async () => {
+    const pastUnpaidBill: Bill = {
+      id: "bill_past_unpaid_legacy",
+      userId: "user_123",
+      accountId: mockCreditAccount.id,
+      name: "Chase Sapphire",
+      statementAmount: 0,
+      minimumAmountDue: 0,
+      dueDate: "2026-10-18",
+      dueDateOverride: null,
+      statementDate: "2026-09-18",
+      source: "plaid_liability",
+      isFinalized: true,
+      isPaid: false,
+      paidDate: null,
+      isPaidOverridden: false,
+      isDueDateOverridden: false,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-10-01T00:00:00Z",
+      updatedAt: "2026-10-01T00:00:00Z",
+    };
+
+    const markBillPaidMock = vi.fn();
+    const mockDb = createMockDb({
+      getAccounts: async () => [mockCreditAccount],
+      getBills: async () => [pastUnpaidBill],
+      markBillPaid: markBillPaidMock,
+    });
+
+    const service = new BillsService(mockDb);
+    const cal = await service.getBillsCalendar("user_123", "2026-10", new Date("2026-12-19T12:00:00Z"));
+
+    expect(cal.bills[0].isPaid).toBe(false);
+    expect(cal.bills[0].status).toBe("overdue");
+    expect(markBillPaidMock).not.toHaveBeenCalled();
+  });
+
+  it("saves bill row as paid when <= $0 balance arrives in current month and reverts if balance increases, while respecting overrides", async () => {
+    let storedBill: Bill = {
+      id: "bill_dec_liability",
+      userId: "user_123",
+      accountId: mockCreditAccount.id,
+      name: "Chase Sapphire",
+      statementAmount: 150,
+      minimumAmountDue: 25,
+      dueDate: "2026-12-18",
+      dueDateOverride: null,
+      statementDate: "2026-11-18",
+      source: "plaid_liability",
+      isFinalized: true,
+      isPaid: false,
+      paidDate: null,
+      isPaidOverridden: false,
+      isDueDateOverridden: false,
+      paidTransactionIds: [],
+      autoPayEnabled: false,
+      category: "Credit Cards",
+      notes: null,
+      createdAt: "2026-12-01T00:00:00Z",
+      updatedAt: "2026-12-01T00:00:00Z",
+    };
+
+    let nextPaymentAmount = 0;
+    const markBillPaidMock = vi.fn(async (id, userId, isPaid, paidDate, isPaidOverridden = true, paidTransactionIds = []) => {
+      storedBill = {
+        ...storedBill,
+        id,
+        userId,
+        isPaid,
+        paidDate: isPaid ? (paidDate ?? null) : null,
+        isPaidOverridden,
+        paidTransactionIds: isPaid ? (paidTransactionIds || []) : [],
+      };
+      return storedBill;
+    });
+
+    const mockDb = createMockDb({
+      getAccounts: async () => [{ ...mockCreditAccount, next_payment_due_date: "2026-12-18", next_payment_amount: nextPaymentAmount }],
+      getBills: async () => [storedBill],
+      markBillPaid: markBillPaidMock,
+    });
+
+    const service = new BillsService(mockDb);
+
+    // 1. Liability arrives with $0 balance -> persists isPaid=true, isPaidOverridden=false
+    const zeroCal = await service.getBillsCalendar("user_123", "2026-12", new Date("2026-12-10T12:00:00Z"));
+    expect(zeroCal.bills[0].isPaid).toBe(true);
+    expect(zeroCal.bills[0].status).toBe("paid");
+    expect(zeroCal.bills[0].paidDate).toBe("2026-12-18");
+    expect(markBillPaidMock).toHaveBeenCalledWith("bill_dec_liability", "user_123", true, "2026-12-18", false, []);
+    expect(storedBill.isPaid).toBe(true);
+    expect(storedBill.isPaidOverridden).toBe(false);
+
+    // 2. Later in January (2026-12 is now a past month), bill stays paid without re-deriving
+    screenCache.clear();
+    markBillPaidMock.mockClear();
+    storedBill.statementAmount = 0;
+    const janCal = await service.getBillsCalendar("user_123", "2026-12", new Date("2027-01-05T12:00:00Z"));
+    expect(janCal.bills[0].isPaid).toBe(true);
+    expect(janCal.bills[0].status).toBe("paid");
+    expect(markBillPaidMock).not.toHaveBeenCalled();
+
+    // 3. If liability increases > $0 while still in current month, reverts auto-zero paid
+    screenCache.clear();
+    nextPaymentAmount = 320;
+    const updatedCal = await service.getBillsCalendar("user_123", "2026-12", new Date("2026-12-12T12:00:00Z"));
+    expect(updatedCal.bills[0].statementAmount).toBe(320);
+    expect(updatedCal.bills[0].isPaid).toBe(false);
+    expect(markBillPaidMock).toHaveBeenCalledWith("bill_dec_liability", "user_123", false, undefined, false, []);
+
+    // 4. If user explicitly marks bill unpaid (isPaidOverridden=true), $0 balance stays unpaid
+    screenCache.clear();
+    markBillPaidMock.mockClear();
+    nextPaymentAmount = 0;
+    storedBill = { ...storedBill, statementAmount: 0, isPaid: false, isPaidOverridden: true, paidDate: null };
+    const overriddenCal = await service.getBillsCalendar("user_123", "2026-12", new Date("2026-12-12T12:00:00Z"));
+    expect(overriddenCal.bills[0].isPaid).toBe(false);
+    expect(markBillPaidMock).not.toHaveBeenCalled();
+  });
+
+  it("auto-marks <= $0 balance bills as paid in upsertBill unless isPaidOverridden is true", async () => {
+    const upserted: UpsertBillInput[] = [];
+    const mockDb = createMockDb({
+      upsertBill: async (b) => {
+        upserted.push(b);
+        return {
+          ...b,
+          id: "upserted_bill_1",
+          accountId: b.accountId ?? null,
+          minimumAmountDue: b.minimumAmountDue ?? null,
+          dueDateOverride: b.dueDateOverride ?? null,
+          isDueDateOverridden: Boolean(b.dueDateOverride),
+          isPaid: Boolean(b.isPaid),
+          paidDate: b.paidDate ?? null,
+          isPaidOverridden: Boolean(b.isPaidOverridden),
+          paidTransactionIds: b.paidTransactionIds || [],
+          autoPayEnabled: Boolean(b.autoPayEnabled),
+          category: b.category ?? "Other",
+          notes: b.notes ?? null,
+          createdAt: "2026-12-21T00:00:00Z",
+          updatedAt: "2026-12-21T00:00:00Z",
+        };
+      },
+    });
+
+    const service = new BillsService(mockDb);
+
+    // Without override: <= $0 automatically saves as paid
+    const autoZero = await service.upsertBill("user_123", {
+      name: "Zero Statement",
+      statementAmount: 0,
+      dueDate: "2026-12-15",
+      isPaid: false,
+      isPaidOverridden: false,
+    });
+    expect(autoZero.isPaid).toBe(true);
+    expect(autoZero.paidDate).toBe("2026-12-15");
+    expect(autoZero.isPaidOverridden).toBe(false);
+    expect(upserted[0].isPaid).toBe(true);
+
+    // With explicit override (isPaidOverridden=true): stays unpaid
+    const overriddenUnpaid = await service.upsertBill("user_123", {
+      name: "Overridden Zero Statement",
+      statementAmount: -15,
+      dueDate: "2026-12-15",
+      isPaid: false,
+      isPaidOverridden: true,
+    });
+    expect(overriddenUnpaid.isPaid).toBe(false);
+    expect(overriddenUnpaid.isPaidOverridden).toBe(true);
+    expect(upserted[1].isPaid).toBe(false);
+  });
+
+  it("marks derived bill with <= $0 balance as paid when overriding due date", async () => {
+    let savedInput: any = null;
+    const zeroAccount: Account = {
+      ...mockCreditAccount,
+      id: "acc_zero_override",
+      current_balance: 0,
+      next_payment_amount: 0,
+    };
+
+    const mockDb = createMockDb({
+      getAccount: async (id) => (id === zeroAccount.id ? zeroAccount : null),
+      upsertBill: async (b) => {
+        savedInput = b;
+        return {
+          ...b,
+          id: "persisted_zero_override",
+          accountId: b.accountId ?? null,
+          minimumAmountDue: b.minimumAmountDue ?? null,
+          dueDateOverride: b.dueDateOverride ?? null,
+          isDueDateOverridden: Boolean(b.dueDateOverride),
+          isPaid: Boolean(b.isPaid),
+          paidDate: b.paidDate ?? null,
+          isPaidOverridden: Boolean(b.isPaidOverridden),
+          paidTransactionIds: b.paidTransactionIds || [],
+          autoPayEnabled: Boolean(b.autoPayEnabled),
+          category: b.category ?? "Credit Cards",
+          notes: b.notes ?? null,
+          createdAt: "2026-12-19T00:00:00Z",
+          updatedAt: "2026-12-19T00:00:00Z",
+        };
+      },
+    });
+
+    const service = new BillsService(mockDb);
+    const updated = await service.updateBillDueDate("user_123", "derived_acc_zero_override_2026-11-18", "2026-11-20");
+
+    expect(updated.isPaid).toBe(true);
+    expect(updated.paidDate).toBe("2026-11-20");
+    expect(updated.isPaidOverridden).toBe(false);
+    expect(savedInput?.isPaid).toBe(true);
+    expect(savedInput?.isPaidOverridden).toBe(false);
+  });
 });

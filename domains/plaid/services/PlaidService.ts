@@ -13,6 +13,7 @@ import {
 } from "@/lib/plaid";
 import { benefitsService as defaultBenefitsService, BenefitsService } from "@/domains/benefits/services/BenefitsService";
 import { deriveMinimumPayment } from "@/domains/bills/services/BillsService";
+import type { Bill, UpsertBillInput } from "@/domains/bills/models/Bill";
 import { screenCache } from "@/lib/cache/screen-cache";
 import crypto from "crypto";
 
@@ -270,41 +271,15 @@ export class PlaidService {
                 continue;
               }
 
-              // Preserve manual due date override if set
-              const dueDateOverride = existingBill?.dueDateOverride ?? null;
-
-              const statementAmount =
-                typeof liability.nextPaymentAmount === "number"
-                  ? liability.nextPaymentAmount
-                  : typeof liability.lastStatementBalance === "number"
-                  ? liability.lastStatementBalance
-                  : typeof liability.minimumPaymentAmount === "number"
-                  ? liability.minimumPaymentAmount
-                  : updatedAcc.current_balance;
-
-              const minimumAmountDue =
-                typeof liability.minimumPaymentAmount === "number"
-                  ? liability.minimumPaymentAmount
-                  : typeof liability.nextPaymentAmount === "number"
-                  ? liability.nextPaymentAmount
-                  : deriveMinimumPayment(updatedAcc.type, statementAmount);
-
-              await this.repository.upsertBill({
-                id: existingBill?.id,
-                userId,
-                accountId: updatedAcc.id,
-                name: updatedAcc.official_name || updatedAcc.name,
-                statementAmount,
-                minimumAmountDue,
-                dueDate: liability.nextPaymentDueDate,
-                dueDateOverride,
-                isPaid: existingBill?.isPaid ?? false,
-                paidDate: existingBill?.paidDate ?? null,
-                isPaidOverridden: false,
-                autoPayEnabled: existingBill?.autoPayEnabled ?? false,
-                category: updatedAcc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
-                notes: existingBill?.notes || null,
-              });
+              await this.repository.upsertBill(
+                this.buildLiabilityBillInput(
+                  userId,
+                  updatedAcc,
+                  liability,
+                  liability.nextPaymentDueDate,
+                  existingBill
+                )
+              );
             }
           }
         }
@@ -572,38 +547,19 @@ export class PlaidService {
         if (liability && liability.nextPaymentDueDate) {
           const existingBills = await this.repository.getBills(userId, liability.nextPaymentDueDate.slice(0, 7));
           const existingBill = existingBills.find((b) => b.accountId === acc.id);
-          if (existingBill?.dueDateOverride) {
+          if (existingBill?.dueDateOverride || existingBill?.isPaidOverridden) {
             continue;
           }
 
-          const statementAmount =
-            typeof liability.nextPaymentAmount === "number"
-              ? liability.nextPaymentAmount
-              : typeof liability.lastStatementBalance === "number"
-              ? liability.lastStatementBalance
-              : typeof liability.minimumPaymentAmount === "number"
-              ? liability.minimumPaymentAmount
-              : acc.current_balance;
-
-          const minimumAmountDue =
-            typeof liability.minimumPaymentAmount === "number"
-              ? liability.minimumPaymentAmount
-              : typeof liability.nextPaymentAmount === "number"
-              ? liability.nextPaymentAmount
-              : deriveMinimumPayment(acc.type, statementAmount);
-
-          await this.repository.upsertBill({
-            id: existingBill?.id,
-            userId,
-            accountId: acc.id,
-            name: acc.official_name || acc.name,
-            statementAmount,
-            minimumAmountDue,
-            dueDate: liability.nextPaymentDueDate,
-            dueDateOverride: null,
-            isPaid: existingBill?.isPaid ?? false,
-            category: acc.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
-          });
+          await this.repository.upsertBill(
+            this.buildLiabilityBillInput(
+              userId,
+              acc,
+              liability,
+              liability.nextPaymentDueDate,
+              existingBill
+            )
+          );
         }
       }
     }
@@ -661,6 +617,67 @@ export class PlaidService {
       itemId: plaidLink.id,
       accountsCount: accountsToSave.length,
       syncedTransactions: syncRes.added.length,
+    };
+  }
+
+  /**
+   * Builds an UpsertBillInput from Plaid liability data, auto-marking <= $0 balance bills as paid
+   * while allowing bills that later increase above $0 to revert to unpaid unless overridden.
+   */
+  private buildLiabilityBillInput(
+    userId: string,
+    account: Omit<Account, "created_at" | "updated_at">,
+    liability: NormalizedAccountLiability,
+    nextPaymentDueDate: string,
+    existingBill?: Bill
+  ): UpsertBillInput {
+    const statementAmount =
+      typeof liability.nextPaymentAmount === "number"
+        ? liability.nextPaymentAmount
+        : typeof liability.lastStatementBalance === "number"
+        ? liability.lastStatementBalance
+        : typeof liability.minimumPaymentAmount === "number"
+        ? liability.minimumPaymentAmount
+        : account.current_balance;
+
+    const minimumAmountDue =
+      typeof liability.minimumPaymentAmount === "number"
+        ? liability.minimumPaymentAmount
+        : typeof liability.nextPaymentAmount === "number"
+        ? liability.nextPaymentAmount
+        : deriveMinimumPayment(account.type, statementAmount);
+
+    const wasAutoZeroPaid = Boolean(
+      existingBill?.isPaid &&
+        !existingBill.isPaidOverridden &&
+        existingBill.statementAmount <= 0 &&
+        (!existingBill.paidTransactionIds || existingBill.paidTransactionIds.length === 0)
+    );
+    const isPaid =
+      statementAmount <= 0
+        ? true
+        : wasAutoZeroPaid
+        ? false
+        : (existingBill?.isPaid ?? false);
+    const paidDate = isPaid
+      ? (existingBill?.paidDate ?? (statementAmount <= 0 ? nextPaymentDueDate : null))
+      : null;
+
+    return {
+      id: existingBill?.id,
+      userId,
+      accountId: account.id,
+      name: account.official_name || account.name,
+      statementAmount,
+      minimumAmountDue,
+      dueDate: nextPaymentDueDate,
+      dueDateOverride: existingBill?.dueDateOverride ?? null,
+      isPaid,
+      paidDate,
+      isPaidOverridden: false,
+      autoPayEnabled: existingBill?.autoPayEnabled ?? false,
+      category: account.type === "loan" ? "Loans & Mortgages" : "Credit Cards",
+      notes: existingBill?.notes || null,
     };
   }
 
