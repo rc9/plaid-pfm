@@ -916,6 +916,7 @@ export class BillsService {
       const key = `${acc.id}_${effectiveDueDate}`;
 
       if (!mergedBillsMap.has(key)) {
+        const autoPaidZero = statementAmount <= 0;
         if (dueInfo.source === "previous_override" && !isPastMonth && !isBeforeKnownDueDate) {
           const statementDate = derivedStatementDate || deriveStatementClosingDate(effectiveDueDate);
           const isFinalized = todayStr >= statementDate;
@@ -931,8 +932,8 @@ export class BillsService {
             statementDate,
             source: "manual",
             isFinalized,
-            isPaid,
-            paidDate,
+            isPaid: autoPaidZero,
+            paidDate: autoPaidZero ? effectiveDueDate : null,
             isPaidOverridden: false,
             paidTransactionIds,
             autoPayEnabled: false,
@@ -1105,8 +1106,7 @@ export class BillsService {
       let paidTransactions: Transaction[] = [];
 
       if (isPersistedPastBill) {
-        // Past-month bills that are already persisted should not be re-derived or re-evaluated,
-        // except unpaid <= $0 balance bills that were not manually overridden.
+        // Past-month bills that are already persisted should not be re-derived or re-evaluated
         if (!effectiveBill.statementDate) {
           effectiveBill.statementDate = deriveStatementClosingDate(effectiveDueDate);
         }
@@ -1116,28 +1116,20 @@ export class BillsService {
         if (effectiveBill.isFinalized === undefined) {
           effectiveBill.isFinalized = todayStr >= effectiveBill.statementDate;
         }
-        if (!effectiveBill.isPaid && !effectiveBill.isPaidOverridden && effectiveBill.statementAmount <= 0) {
-          effectiveBill.isPaid = true;
-          effectiveBill.paidDate = effectiveBill.paidDate || effectiveDueDate;
-          isGuessedPaid = true;
-          await this.repository.markBillPaid(
-            effectiveBill.id,
-            userId,
-            true,
-            effectiveBill.paidDate,
-            false,
-            effectivePaidTxIds
-          );
-        } else {
-          isGuessedPaid = Boolean(
-            effectiveBill.isPaid &&
-            !effectiveBill.isPaidOverridden &&
-            (effectivePaidTxIds.length > 0 || effectiveBill.statementAmount <= 0)
-          );
-        }
+        isGuessedPaid = Boolean(
+          effectiveBill.isPaid &&
+          !effectiveBill.isPaidOverridden &&
+          (effectivePaidTxIds.length > 0 || effectiveBill.statementAmount <= 0)
+        );
       } else {
         // For account bills: synchronize statement and bill amount from liability or payments
         const wasStoredPaid = effectiveBill.isPaid;
+        const wasAutoZeroPaid =
+          isStoredBill &&
+          effectiveBill.isPaid &&
+          !effectiveBill.isPaidOverridden &&
+          effectiveBill.statementAmount <= 0 &&
+          effectivePaidTxIds.length === 0;
 
         if (effectiveBill.accountId && acc) {
           const liabilityDue = getAccountLiabilityAmountDue(acc);
@@ -1150,7 +1142,7 @@ export class BillsService {
             (tx) => tx.date && tx.date.startsWith(targetMonth) && isPaymentTransaction(tx, acc)
           );
 
-          const isExplicitPaidBill = isStoredBill && effectiveBill.isPaid;
+          const isExplicitPaidBill = isStoredBill && effectiveBill.isPaid && !wasAutoZeroPaid;
 
           if (isLiabilityMonth) {
             // Month in question is the month from liability:
@@ -1164,6 +1156,10 @@ export class BillsService {
               if (!isExplicitPaidBill && !effectiveBill.isPaidOverridden) {
                 effectiveBill.statementAmount = liabilityDue.statementAmount;
                 effectiveBill.minimumAmountDue = liabilityDue.minimumAmountDue;
+                if (wasAutoZeroPaid && effectiveBill.statementAmount > 0) {
+                  effectiveBill.isPaid = false;
+                  effectiveBill.paidDate = null;
+                }
               }
 
               const statementDate = liabilityDue.statementDate || deriveStatementClosingDate(effectiveDueDate);
@@ -1242,17 +1238,18 @@ export class BillsService {
           }
         }
 
-        // If a finalized bill before next_payment_due_date was already persisted while unpaid in the current month
-        // and later receives a matching payment transaction, or is a past-due <= $0 balance bill, persist the paid status.
-        const isZeroBalancePastDue = effectiveBill.statementAmount <= 0 && effectiveDueDate < todayStr;
+        // Persist paid status when a stored current-month bill arrives with <= $0 balance
+        // or was finalized before next_payment_due_date and later receives a matching payment transaction.
+        // Also revert an auto-zero-paid row if a new > $0 balance arrives without a matching payment.
+        const shouldPersistAutoZeroPaid = effectiveBill.statementAmount <= 0;
         if (
           isStoredBill &&
           !isPastMonth &&
-          (isBeforeKnownDueDate || isZeroBalancePastDue) &&
+          !effectiveBill.isPaidOverridden &&
           !wasStoredPaid &&
           effectiveBill.isPaid &&
           isGuessedPaid &&
-          !effectiveBill.isPaidOverridden
+          (isBeforeKnownDueDate || shouldPersistAutoZeroPaid)
         ) {
           await this.repository.markBillPaid(
             effectiveBill.id,
@@ -1261,6 +1258,21 @@ export class BillsService {
             effectiveBill.paidDate || undefined,
             false,
             effectivePaidTxIds
+          );
+        } else if (
+          isStoredBill &&
+          !isPastMonth &&
+          !effectiveBill.isPaidOverridden &&
+          wasAutoZeroPaid &&
+          !effectiveBill.isPaid
+        ) {
+          await this.repository.markBillPaid(
+            effectiveBill.id,
+            userId,
+            false,
+            undefined,
+            false,
+            []
           );
         }
       }
@@ -1686,12 +1698,21 @@ export class BillsService {
         ? input.isPaidOverridden
         : input.isPaid !== undefined;
 
+    const shouldAutoMarkZeroPaid =
+      !isPaidOverridden && !input.isPaid && Number(input.statementAmount) <= 0;
+    const isPaid = shouldAutoMarkZeroPaid ? true : input.isPaid;
+    const paidDate = shouldAutoMarkZeroPaid
+      ? (input.paidDate ?? (input.dueDateOverride || input.dueDate))
+      : input.paidDate;
+
     const bill = await this.repository.upsertBill({
       ...input,
       id,
       userId,
+      isPaid,
+      paidDate,
       isPaidOverridden,
-      paidTransactionIds: input.isPaid ? (input.paidTransactionIds || []) : [],
+      paidTransactionIds: isPaid ? (input.paidTransactionIds || []) : [],
     });
     screenCache.invalidateScreenPrefix(userId, "bills:");
     return this.formatBillResponse(bill);
