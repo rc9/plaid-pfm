@@ -183,6 +183,20 @@ export interface CashflowBreakdownFilters {
   categories?: string[];
 }
 
+export interface CashflowBreakdownPeriodData {
+  selectedPeriod: string; // "2026-09" | "2026"
+  periodLabel: string; // "September 2026" | "2026 Year-to-Date"
+  inflow: number;
+  outflow: number;
+  net: number;
+  savingsRate: number;
+  categoryShareOfTotal?: number; // % of total spend in period
+  monthlyAverageOutflow?: number; // for yearly
+  yoyPaceChangePercent?: number | null; // vs prior year
+  topOutflows: CategoryBreakdownItem[];
+  topInflows: CategoryBreakdownItem[];
+}
+
 export interface CashflowBreakdownData {
   timeframe: "monthly" | "yearly";
   selectedPeriod: string; // "2026-09" | "2026"
@@ -213,6 +227,9 @@ export interface CashflowBreakdownData {
   // Categorical breakdowns
   topOutflows: CategoryBreakdownItem[];
   topInflows: CategoryBreakdownItem[];
+
+  // Optional precomputed breakdowns keyed by period ("YYYY-MM" or "YYYY") for the comparison window
+  periodBreakdowns?: Record<string, CashflowBreakdownPeriodData>;
   
   // Filter metadata
   accounts: {

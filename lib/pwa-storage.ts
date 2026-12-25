@@ -335,6 +335,66 @@ export const pwaStorage = {
   },
 
   /**
+   * Batch save multiple cashflow breakdown snapshots (e.g. last 12 months) in IndexedDB.
+   * Uses single readwrite transactions per store instead of one transaction per month.
+   */
+  async saveBreakdowns(
+    timeframe: "monthly" | "yearly",
+    breakdowns: Record<string, CashflowBreakdownData>
+  ): Promise<void> {
+    if (!isDownloadedOnPhone()) return;
+    const entries = Object.entries(breakdowns);
+    if (entries.length === 0) return;
+    try {
+      const updatedAt = new Date().toISOString();
+      const kvItems = entries.map(([period, data]) => ({
+        key: `api:breakdown_${timeframe}_${period}`,
+        value: data,
+        updated_at: updatedAt,
+      }));
+      const statsItems = entries.map(([period, data]) => ({
+        key: `breakdown_${timeframe}_${period}`,
+        breakdown: data,
+        updated_at: updatedAt,
+      }));
+      await Promise.all([
+        putManyItems(STORES.KEY_VALUE, kvItems),
+        putManyItems(STORES.STATS, statsItems),
+      ]);
+    } catch (err) {
+      console.warn("Failed to batch save breakdowns to IndexedDB:", err);
+    }
+  },
+
+  /**
+   * Retrieve all cached cashflow breakdowns for a timeframe (e.g. "monthly" or "yearly").
+   */
+  async getBreakdowns(
+    timeframe: "monthly" | "yearly"
+  ): Promise<Record<string, CashflowBreakdownData>> {
+    if (!isDownloadedOnPhone()) return {};
+    try {
+      const prefix = `api:breakdown_${timeframe}_`;
+      const allKv = await getAllItems<{ key: string; value: CashflowBreakdownData }>(
+        STORES.KEY_VALUE
+      );
+      const result: Record<string, CashflowBreakdownData> = {};
+      for (const record of allKv) {
+        if (record && typeof record.key === "string" && record.key.startsWith(prefix) && record.value) {
+          const period = record.key.slice(prefix.length);
+          if (period) {
+            result[period] = record.value;
+          }
+        }
+      }
+      return result;
+    } catch (err) {
+      console.warn(`Failed to get ${timeframe} breakdowns from IndexedDB:`, err);
+      return {};
+    }
+  },
+
+  /**
    * Invalidate cashflow breakdown cache.
    */
   async invalidateBreakdown(timeframe?: string, period?: string): Promise<void> {
