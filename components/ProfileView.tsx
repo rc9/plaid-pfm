@@ -34,6 +34,17 @@ interface SavedPasskey {
   lastUsedAt: string;
 }
 
+interface ConnectedBankLink {
+  id: string;
+  item_id: string;
+  institution_id: string | null;
+  institution_name: string | null;
+  status: string;
+  is_demo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 interface ProfileViewProps {
   onRefresh: () => void;
   onBackToOverview?: () => void;
@@ -55,6 +66,12 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
   const [deviceName, setDeviceName] = useState("");
   const [statusMsg, setStatusMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
+  // Connected bank links management states
+  const [bankLinks, setBankLinks] = useState<ConnectedBankLink[]>([]);
+  const [loadingLinks, setLoadingLinks] = useState(false);
+  const [removingLinkId, setRemovingLinkId] = useState<string | null>(null);
+  const [confirmingLinkId, setConfirmingLinkId] = useState<string | null>(null);
+
   // Fetch registered passkeys
   const fetchPasskeys = useCallback(async () => {
     if (!user) return;
@@ -72,9 +89,26 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
     }
   }, [user]);
 
+  const fetchBankLinks = useCallback(async () => {
+    if (!user) return;
+    try {
+      setLoadingLinks(true);
+      const res = await fetch("/api/plaid/links");
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.links)) {
+        setBankLinks(data.links);
+      }
+    } catch (err) {
+      console.error("Failed to load connected institutions:", err);
+    } finally {
+      setLoadingLinks(false);
+    }
+  }, [user]);
+
   useEffect(() => {
     fetchPasskeys();
-  }, [fetchPasskeys]);
+    fetchBankLinks();
+  }, [fetchPasskeys, fetchBankLinks]);
 
   const { syncing, syncAccounts } = usePlaidSync({
     onRefresh,
@@ -96,6 +130,41 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
   const handleSeed = async () => {
     setStatusMsg(null);
     await seedDemoData();
+  };
+
+  const handleDisconnectLink = async (link: ConnectedBankLink) => {
+    try {
+      setRemovingLinkId(link.id);
+      setStatusMsg(null);
+      const res = await fetch(`/api/plaid/links/${encodeURIComponent(link.id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatusMsg({
+          type: "error",
+          text: data.error || "Failed to disconnect bank.",
+        });
+        return;
+      }
+      setBankLinks((prev) => prev.filter((l) => l.id !== link.id));
+      setConfirmingLinkId(null);
+      setStatusMsg({
+        type: "success",
+        text: `Disconnected ${link.institution_name || "bank connection"} from Plaid and removed its accounts.`,
+      });
+      onRefresh();
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to disconnect bank";
+      setStatusMsg({ type: "error", text: message });
+    } finally {
+      setRemovingLinkId(null);
+    }
+  };
+
+  const handleBankLinkChange = async () => {
+    await fetchBankLinks();
+    onRefresh();
   };
 
   // Handle Register Passkey
@@ -333,8 +402,104 @@ export function ProfileView({ onRefresh, onBackToOverview }: ProfileViewProps) {
               Authorize bank access with end-to-end encryption.
             </div>
           </div>
-          <PlaidLinkButton onSuccess={onRefresh} />
+          <PlaidLinkButton onSuccess={handleBankLinkChange} />
         </div>
+
+        {/* Connected Institutions List */}
+        {loadingLinks ? (
+          <div className="text-xs text-slate-400 animate-pulse py-1">Loading connected institutions...</div>
+        ) : bankLinks.length > 0 ? (
+          <div className="space-y-2">
+            {bankLinks.map((link) => {
+              const needsReconnect = link.status === "error" || link.status === "bad";
+              const isConfirming = confirmingLinkId === link.id;
+              const isRemoving = removingLinkId === link.id;
+              return (
+                <div
+                  key={link.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-white/[0.03] border border-white/5 text-xs"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Building className="w-4 h-4 text-cyan-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-white truncate">
+                          {link.institution_name || "Connected Institution"}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                            link.is_demo
+                              ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                              : needsReconnect
+                              ? "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                              : "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                          }`}
+                        >
+                          {link.is_demo ? "Demo" : needsReconnect ? "Needs Reconnect" : "Connected"}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-500 font-mono truncate mt-0.5">
+                        Item: {link.item_id}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                    {!link.is_demo && (
+                      <PlaidLinkButton
+                        linkId={link.id}
+                        label={needsReconnect ? "Reconnect" : "Update"}
+                        variant="secondary"
+                        onSuccess={async () => {
+                          setStatusMsg({
+                            type: "success",
+                            text: `Updated ${link.institution_name || "bank"} connection.`,
+                          });
+                          await handleBankLinkChange();
+                        }}
+                        onError={(msg) => setStatusMsg({ type: "error", text: msg })}
+                      />
+                    )}
+                    {isConfirming ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleDisconnectLink(link)}
+                          disabled={isRemoving}
+                          className="px-2.5 py-1.5 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30 text-xs font-semibold transition-all disabled:opacity-50 cursor-pointer"
+                        >
+                          {isRemoving ? "Removing..." : "Confirm"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmingLinkId(null)}
+                          disabled={isRemoving}
+                          className="px-2 py-1.5 rounded-xl bg-white/5 text-slate-300 hover:bg-white/10 text-xs font-semibold transition-all cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingLinkId(link.id)}
+                        disabled={isRemoving}
+                        className="p-1.5 text-slate-400 hover:text-rose-400 rounded-lg hover:bg-white/5 transition-all cursor-pointer"
+                        title="Disconnect institution from Plaid and remove accounts"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="p-3 rounded-xl bg-white/[0.02] border border-white/5 text-xs text-slate-400 text-center">
+            No institutions connected yet.
+          </div>
+        )}
       </div>
 
       {/* 4. Data Sync Section */}

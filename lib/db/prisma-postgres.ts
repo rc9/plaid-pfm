@@ -134,6 +134,18 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     });
   }
 
+  async updatePlaidLinkStatus(itemId: string, status: string): Promise<void> {
+    await this.init();
+    await this.prisma.plaidLink.updateMany({
+      where: {
+        OR: [{ id: itemId }, { itemId }],
+      },
+      data: {
+        status,
+      },
+    });
+  }
+
   async deletePlaidLink(id: string, userId: string): Promise<void> {
     await this.init();
     

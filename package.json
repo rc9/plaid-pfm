@@ -19,6 +19,8 @@
     "db:push:stage": "POSTGRES_SCHEMA=stage npx tsx scripts/db-push.ts",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
+    "plaid:list": "jiti scripts/plaid-list-links.ts",
+    "plaid:remove": "jiti scripts/plaid-remove-item.ts",
     "test:db": "npx tsx scripts/test-db.ts",
     "test:stage-db": "npx tsx scripts/test-stage-db.ts",
     "test:pwa": "vitest run scripts/test-pwa.ts",

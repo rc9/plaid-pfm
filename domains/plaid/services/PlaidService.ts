@@ -1,5 +1,6 @@
 import type { Account } from "@/domains/accounts/models/Account";
 import type { Transaction } from "@/domains/transactions/models/Transaction";
+import type { PlaidLink } from "../models/PlaidLink";
 import type { PlaidRepositoryPort } from "../ports/PlaidRepositoryPort";
 import { PrismaPlaidAdapter } from "../adapters/PrismaPlaidAdapter";
 import {
@@ -10,7 +11,12 @@ import {
   NormalizedAccountLiability,
   exchangePlaidPublicToken,
   createPlaidLinkToken,
+  CreatePlaidLinkTokenOptions,
+  removePlaidItem,
+  isPlaidItemGoneError,
+  isPlaidItemAuthError,
 } from "@/lib/plaid";
+import { NotFoundError, ValidationError } from "@/lib/errors";
 import { benefitsService as defaultBenefitsService, BenefitsService } from "@/domains/benefits/services/BenefitsService";
 import { deriveMinimumPayment } from "@/domains/bills/services/BillsService";
 import type { Bill, UpsertBillInput } from "@/domains/bills/models/Bill";
@@ -93,12 +99,36 @@ export interface ExchangeAndLinkResult {
   syncedTransactions: number;
 }
 
+export interface PublicPlaidLinkSummary {
+  id: string;
+  item_id: string;
+  institution_id: string | null;
+  institution_name: string | null;
+  status: string;
+  is_demo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UpdateLinkResult {
+  success: boolean;
+  linkId: string;
+  itemId: string;
+  accountsCount: number;
+  synced: {
+    added: number;
+    modified: number;
+    removed: number;
+  };
+}
+
 export interface PlaidApiAdapter {
   fetchPlaidAccounts: (accessToken: string) => Promise<any>;
   fetchPlaidLiabilities?: (accessToken: string) => Promise<any>;
   syncPlaidTransactions: (accessToken: string, cursor: string | null) => Promise<any>;
   exchangePlaidPublicToken: (publicToken: string) => Promise<{ access_token: string; item_id: string }>;
-  createPlaidLinkToken: (userId: string) => Promise<{ link_token: string; expiration: string }>;
+  createPlaidLinkToken: (userId: string, options?: CreatePlaidLinkTokenOptions) => Promise<{ link_token: string; expiration: string }>;
+  removePlaidItem: (accessToken: string) => Promise<{ request_id: string }>;
 }
 
 export class PlaidService {
@@ -117,6 +147,7 @@ export class PlaidService {
       syncPlaidTransactions,
       exchangePlaidPublicToken,
       createPlaidLinkToken,
+      removePlaidItem,
       ...plaidApi,
     };
   }
@@ -192,151 +223,10 @@ export class PlaidService {
         continue;
       }
 
-      // 1. Update balances and liabilities
-      let liabilitiesMap = new Map<string, NormalizedAccountLiability>();
-      if (this.plaidApi.fetchPlaidLiabilities) {
-        try {
-          const liabilitiesData = await this.plaidApi.fetchPlaidLiabilities(link.access_token);
-          liabilitiesMap = extractNormalizedLiabilities(liabilitiesData?.liabilities);
-        } catch (err: any) {
-          // Liabilities product may not be supported by the item or institution (e.g. depository-only banks)
-          console.log(`Liabilities not available for link ${link.id}:`, err?.message);
-        }
-      }
-
-      try {
-        const accountsData = await this.plaidApi.fetchPlaidAccounts(link.access_token);
-        const existingAccounts = await this.repository.getAccounts({ userId, itemId: link.id });
-        const existingMap = new Map(
-          existingAccounts.map((ea) => [ea.plaid_account_id, ea])
-        );
-
-        const updatedAccounts: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a: any) => {
-          const existing = existingMap.get(a.account_id);
-          const isCustomName = Boolean(existing && existing.name && existing.name !== a.name);
-          const resolvedName = existing?.name || a.name;
-          const resolvedOfficialName = isCustomName
-            ? existing?.official_name || existing?.name || a.official_name || null
-            : existing?.official_name || a.official_name || null;
-
-          const liability = liabilitiesMap.get(a.account_id);
-          const nextPaymentDueDate = liability?.nextPaymentDueDate || existing?.next_payment_due_date || null;
-          const nextPaymentAmount =
-            liability?.nextPaymentAmount !== undefined ? liability.nextPaymentAmount : (existing?.next_payment_amount ?? null);
-          const lastPaymentAmount =
-            liability?.lastPaymentAmount !== undefined ? liability.lastPaymentAmount : (existing?.last_payment_amount ?? null);
-          const lastPaymentDate =
-            liability?.lastPaymentDate !== undefined ? liability.lastPaymentDate : (existing?.last_payment_date ?? null);
-          const minimumPaymentAmount =
-            liability?.minimumPaymentAmount !== undefined ? liability.minimumPaymentAmount : (existing?.minimum_payment_amount ?? null);
-
-          return {
-            id: existing ? existing.id : a.account_id,
-            plaid_account_id: a.account_id,
-            user_id: userId,
-            item_id: link.id,
-            name: resolvedName,
-            official_name: resolvedOfficialName,
-            mask: a.mask || null,
-            type: a.type,
-            subtype: a.subtype || null,
-            current_balance: a.balances.current ?? 0,
-            available_balance: a.balances.available ?? null,
-            limit_amount: a.balances.limit ?? null,
-            iso_currency_code: a.balances.iso_currency_code || "USD",
-            color_gradient: existing?.color_gradient || null,
-            next_payment_due_date: nextPaymentDueDate,
-            next_payment_amount: nextPaymentAmount,
-            last_payment_amount: lastPaymentAmount,
-            last_payment_date: lastPaymentDate,
-            minimum_payment_amount: minimumPaymentAmount,
-          };
-        });
-        await this.repository.saveAccounts(updatedAccounts);
-
-        // Sync bills for accounts with accurate due dates from liabilities
-        if (liabilitiesMap.size > 0) {
-          for (const updatedAcc of updatedAccounts) {
-            const rawPlaidId = updatedAcc.plaid_account_id;
-            const liability = liabilitiesMap.get(rawPlaidId);
-            if (liability && liability.nextPaymentDueDate) {
-              const targetMonth = liability.nextPaymentDueDate.slice(0, 7);
-              const existingBills = await this.repository.getBills(userId, targetMonth);
-              const existingBill = existingBills.find(
-                (b) => b.accountId === updatedAcc.id && (b.dueDate === liability.nextPaymentDueDate || b.dueDateOverride)
-              );
-
-              // If bill exists and user explicitly overrode status, respect it
-              if (existingBill?.isPaidOverridden) {
-                continue;
-              }
-
-              await this.repository.upsertBill(
-                this.buildLiabilityBillInput(
-                  userId,
-                  updatedAcc,
-                  liability,
-                  liability.nextPaymentDueDate,
-                  existingBill
-                )
-              );
-            }
-          }
-        }
-      } catch (err: any) {
-        console.error(`Error updating balances and liabilities for link ${link.id}:`, err?.message);
-      }
-
-      // 2. Sync transactions
-      try {
-        const syncResult = await this.plaidApi.syncPlaidTransactions(link.access_token, link.sync_cursor);
-
-        const allUpserts = [...syncResult.added, ...syncResult.modified];
-        if (allUpserts.length > 0) {
-          // Map inbound Plaid account IDs to our internal account IDs
-          const currentAccounts = await this.repository.getAccounts({ userId, itemId: link.id });
-          const plaidToInternalMap = new Map<string, string>();
-          for (const ca of currentAccounts) {
-            plaidToInternalMap.set(ca.plaid_account_id, ca.id);
-            plaidToInternalMap.set(ca.id, ca.id);
-          }
-
-          const validUpserts =
-            plaidToInternalMap.size > 0
-              ? allUpserts.filter((tx: any) => plaidToInternalMap.has(tx.account_id))
-              : allUpserts;
-          const transactionsToSave: Omit<Transaction, "created_at" | "updated_at">[] = validUpserts.map((tx: any) => ({
-            id: tx.transaction_id,
-            account_id: plaidToInternalMap.get(tx.account_id) || tx.account_id,
-            amount: tx.amount,
-            date: tx.date,
-            authorized_date: tx.authorized_date || null,
-            name: resolveIngestedTransactionName(tx),
-            merchant_name: tx.merchant_name || null,
-            category: tx.personal_finance_category?.primary || tx.category?.[0] || "General",
-            category_detailed: tx.personal_finance_category?.detailed || tx.category?.join(", ") || null,
-            pending: Boolean(tx.pending),
-            payment_channel: tx.payment_channel || null,
-            iso_currency_code: tx.iso_currency_code || "USD",
-            notes: null,
-          }));
-          await this.repository.upsertTransactions(transactionsToSave);
-        }
-
-        if (syncResult.removed.length > 0) {
-          await this.repository.deleteTransactions(syncResult.removed.map((r: any) => r.transaction_id));
-        }
-
-        if (syncResult.nextCursor) {
-          await this.repository.updatePlaidLinkCursor(link.id, syncResult.nextCursor);
-        }
-
-        totalAdded += syncResult.added.length;
-        totalModified += syncResult.modified.length;
-        totalRemoved += syncResult.removed.length;
-      } catch (err: any) {
-        console.error(`Error syncing transactions for link ${link.id}:`, err?.message);
-      }
+      const linkResult = await this.syncSingleLink(userId, link);
+      totalAdded += linkResult.added;
+      totalModified += linkResult.modified;
+      totalRemoved += linkResult.removed;
     }
 
     // 3. Trigger benefits verification
@@ -358,6 +248,186 @@ export class PlaidService {
         removed: totalRemoved,
       },
       benefits: benefitsCheck,
+    };
+  }
+
+  private async syncSingleLink(
+    userId: string,
+    link: PlaidLink
+  ): Promise<{ added: number; modified: number; removed: number; accountsCount: number }> {
+    let addedCount = 0;
+    let modifiedCount = 0;
+    let removedCount = 0;
+    let accountsCount = 0;
+    let authFailure = false;
+    let anySuccess = false;
+
+    // 1. Update balances and liabilities
+    let liabilitiesMap = new Map<string, NormalizedAccountLiability>();
+    if (this.plaidApi.fetchPlaidLiabilities) {
+      try {
+        const liabilitiesData = await this.plaidApi.fetchPlaidLiabilities(link.access_token);
+        liabilitiesMap = extractNormalizedLiabilities(liabilitiesData?.liabilities);
+      } catch (err: any) {
+        // Liabilities product may not be supported by the item or institution (e.g. depository-only banks)
+        console.log(`Liabilities not available for link ${link.id}:`, err?.message);
+      }
+    }
+
+    try {
+      const accountsData = await this.plaidApi.fetchPlaidAccounts(link.access_token);
+      const existingAccounts = await this.repository.getAccounts({ userId, itemId: link.id });
+      const existingMap = new Map(
+        existingAccounts.map((ea) => [ea.plaid_account_id, ea])
+      );
+
+      const updatedAccounts: Omit<Account, "created_at" | "updated_at">[] = accountsData.accounts.map((a: any) => {
+        const existing = existingMap.get(a.account_id);
+        const isCustomName = Boolean(existing && existing.name && existing.name !== a.name);
+        const resolvedName = existing?.name || a.name;
+        const resolvedOfficialName = isCustomName
+          ? existing?.official_name || existing?.name || a.official_name || null
+          : existing?.official_name || a.official_name || null;
+
+        const liability = liabilitiesMap.get(a.account_id);
+        const nextPaymentDueDate = liability?.nextPaymentDueDate || existing?.next_payment_due_date || null;
+        const nextPaymentAmount =
+          liability?.nextPaymentAmount !== undefined ? liability.nextPaymentAmount : (existing?.next_payment_amount ?? null);
+        const lastPaymentAmount =
+          liability?.lastPaymentAmount !== undefined ? liability.lastPaymentAmount : (existing?.last_payment_amount ?? null);
+        const lastPaymentDate =
+          liability?.lastPaymentDate !== undefined ? liability.lastPaymentDate : (existing?.last_payment_date ?? null);
+        const minimumPaymentAmount =
+          liability?.minimumPaymentAmount !== undefined ? liability.minimumPaymentAmount : (existing?.minimum_payment_amount ?? null);
+
+        return {
+          id: existing ? existing.id : a.account_id,
+          plaid_account_id: a.account_id,
+          user_id: userId,
+          item_id: link.id,
+          name: resolvedName,
+          official_name: resolvedOfficialName,
+          mask: a.mask || null,
+          type: a.type,
+          subtype: a.subtype || null,
+          current_balance: a.balances.current ?? 0,
+          available_balance: a.balances.available ?? null,
+          limit_amount: a.balances.limit ?? null,
+          iso_currency_code: a.balances.iso_currency_code || "USD",
+          color_gradient: existing?.color_gradient || null,
+          next_payment_due_date: nextPaymentDueDate,
+          next_payment_amount: nextPaymentAmount,
+          last_payment_amount: lastPaymentAmount,
+          last_payment_date: lastPaymentDate,
+          minimum_payment_amount: minimumPaymentAmount,
+        };
+      });
+      await this.repository.saveAccounts(updatedAccounts);
+      accountsCount = updatedAccounts.length;
+      anySuccess = true;
+
+      // Sync bills for accounts with accurate due dates from liabilities
+      if (liabilitiesMap.size > 0) {
+        for (const updatedAcc of updatedAccounts) {
+          const rawPlaidId = updatedAcc.plaid_account_id;
+          const liability = liabilitiesMap.get(rawPlaidId);
+          if (liability && liability.nextPaymentDueDate) {
+            const targetMonth = liability.nextPaymentDueDate.slice(0, 7);
+            const existingBills = await this.repository.getBills(userId, targetMonth);
+            const existingBill = existingBills.find(
+              (b) => b.accountId === updatedAcc.id && (b.dueDate === liability.nextPaymentDueDate || b.dueDateOverride)
+            );
+
+            // If bill exists and user explicitly overrode status, respect it
+            if (existingBill?.isPaidOverridden) {
+              continue;
+            }
+
+            await this.repository.upsertBill(
+              this.buildLiabilityBillInput(
+                userId,
+                updatedAcc,
+                liability,
+                liability.nextPaymentDueDate,
+                existingBill
+              )
+            );
+          }
+        }
+      }
+    } catch (err: any) {
+      if (isPlaidItemAuthError(err)) {
+        authFailure = true;
+      }
+      console.error(`Error updating balances and liabilities for link ${link.id}:`, err?.message);
+    }
+
+    // 2. Sync transactions
+    try {
+      const syncResult = await this.plaidApi.syncPlaidTransactions(link.access_token, link.sync_cursor);
+
+      const allUpserts = [...syncResult.added, ...syncResult.modified];
+      if (allUpserts.length > 0) {
+        // Map inbound Plaid account IDs to our internal account IDs
+        const currentAccounts = await this.repository.getAccounts({ userId, itemId: link.id });
+        const plaidToInternalMap = new Map<string, string>();
+        for (const ca of currentAccounts) {
+          plaidToInternalMap.set(ca.plaid_account_id, ca.id);
+          plaidToInternalMap.set(ca.id, ca.id);
+        }
+
+        const validUpserts =
+          plaidToInternalMap.size > 0
+            ? allUpserts.filter((tx: any) => plaidToInternalMap.has(tx.account_id))
+            : allUpserts;
+        const transactionsToSave: Omit<Transaction, "created_at" | "updated_at">[] = validUpserts.map((tx: any) => ({
+          id: tx.transaction_id,
+          account_id: plaidToInternalMap.get(tx.account_id) || tx.account_id,
+          amount: tx.amount,
+          date: tx.date,
+          authorized_date: tx.authorized_date || null,
+          name: resolveIngestedTransactionName(tx),
+          merchant_name: tx.merchant_name || null,
+          category: tx.personal_finance_category?.primary || tx.category?.[0] || "General",
+          category_detailed: tx.personal_finance_category?.detailed || tx.category?.join(", ") || null,
+          pending: Boolean(tx.pending),
+          payment_channel: tx.payment_channel || null,
+          iso_currency_code: tx.iso_currency_code || "USD",
+          notes: null,
+        }));
+        await this.repository.upsertTransactions(transactionsToSave);
+      }
+
+      if (syncResult.removed.length > 0) {
+        await this.repository.deleteTransactions(syncResult.removed.map((r: any) => r.transaction_id));
+      }
+
+      if (syncResult.nextCursor) {
+        await this.repository.updatePlaidLinkCursor(link.id, syncResult.nextCursor);
+      }
+
+      addedCount = syncResult.added.length;
+      modifiedCount = syncResult.modified.length;
+      removedCount = syncResult.removed.length;
+      anySuccess = true;
+    } catch (err: any) {
+      if (isPlaidItemAuthError(err)) {
+        authFailure = true;
+      }
+      console.error(`Error syncing transactions for link ${link.id}:`, err?.message);
+    }
+
+    if (authFailure) {
+      await this.repository.updatePlaidLinkStatus(link.id, "error");
+    } else if (anySuccess && link.status !== "good") {
+      await this.repository.updatePlaidLinkStatus(link.id, "good");
+    }
+
+    return {
+      added: addedCount,
+      modified: modifiedCount,
+      removed: removedCount,
+      accountsCount,
     };
   }
 
@@ -387,6 +457,16 @@ export class PlaidService {
 
     if (duplicateLink) {
       console.log(`[Plaid Link] Reconnecting existing institution: ${institution?.name || duplicateLink.id}. Overriding previous connection.`);
+      if (duplicateLink.access_token && duplicateLink.access_token !== "access-demo-token") {
+        try {
+          await this.plaidApi.removePlaidItem(duplicateLink.access_token);
+        } catch (err: any) {
+          console.warn(
+            `[Plaid Link] Failed to remove replaced item ${duplicateLink.item_id} on Plaid:`,
+            err?.message || err
+          );
+        }
+      }
       await this.repository.deletePlaidLink(duplicateLink.id, userId);
     }
 
@@ -682,10 +762,105 @@ export class PlaidService {
   }
 
   /**
-   * Initializes a Plaid link token for the client.
+   * Initializes a Plaid link token for creating a new link or updating an existing link (Update Mode).
    */
-  async createLinkToken(userId: string) {
+  async createLinkToken(userId: string, linkId?: string) {
+    if (linkId) {
+      const existing = await this.repository.getPlaidLink(linkId, userId);
+      if (!existing) {
+        throw new NotFoundError("Plaid link not found");
+      }
+      if (existing.access_token === "access-demo-token") {
+        throw new ValidationError("Demo link cannot be updated via Plaid Link");
+      }
+      return this.plaidApi.createPlaidLinkToken(userId, {
+        accessToken: existing.access_token,
+      });
+    }
     return this.plaidApi.createPlaidLinkToken(userId);
+  }
+
+  /**
+   * Completes a Plaid Link Update Mode session by refreshing accounts/transactions and marking the link healthy.
+   */
+  async completeLinkUpdate(userId: string, linkId: string): Promise<UpdateLinkResult> {
+    const link = await this.repository.getPlaidLink(linkId, userId);
+    if (!link) {
+      throw new NotFoundError("Plaid link not found");
+    }
+    if (link.access_token === "access-demo-token") {
+      throw new ValidationError("Demo link cannot be updated via Plaid Link");
+    }
+
+    const syncRes = await this.syncSingleLink(userId, link);
+    await this.repository.updatePlaidLinkStatus(link.id, "good");
+
+    try {
+      await this.getBenefits().checkAndReloadUserBenefits(userId);
+    } catch (err: any) {
+      console.error("Error evaluating benefits after Plaid update mode:", err?.message);
+    }
+
+    screenCache.invalidateUser(userId);
+
+    return {
+      success: true,
+      linkId: link.id,
+      itemId: link.item_id,
+      accountsCount: syncRes.accountsCount,
+      synced: {
+        added: syncRes.added,
+        modified: syncRes.modified,
+        removed: syncRes.removed,
+      },
+    };
+  }
+
+  /**
+   * Lists connected Plaid links for a user without exposing access tokens.
+   */
+  async getUserLinks(userId: string): Promise<PublicPlaidLinkSummary[]> {
+    const links = await this.repository.getPlaidLinks(userId);
+    return links.map((l) => ({
+      id: l.id,
+      item_id: l.item_id,
+      institution_id: l.institution_id,
+      institution_name: l.institution_name,
+      status: l.status,
+      is_demo: l.access_token === "access-demo-token",
+      created_at: l.created_at,
+      updated_at: l.updated_at,
+    }));
+  }
+
+  /**
+   * Removes an Item from Plaid via /item/remove and deletes its local PlaidLink and accounts.
+   */
+  async disconnectLink(userId: string, linkId: string): Promise<{ success: boolean; linkId: string; itemId: string }> {
+    const link = await this.repository.getPlaidLink(linkId, userId);
+    if (!link) {
+      throw new NotFoundError("Plaid link not found");
+    }
+
+    if (link.access_token && link.access_token !== "access-demo-token") {
+      try {
+        await this.plaidApi.removePlaidItem(link.access_token);
+      } catch (err) {
+        if (!isPlaidItemGoneError(err)) {
+          throw err;
+        }
+        console.warn(`[Plaid Link] Item ${link.item_id} was already removed or invalid on Plaid; cleaning up DB.`);
+      }
+    }
+
+    await this.repository.deletePlaidLink(link.id, userId);
+    screenCache.invalidateUser(userId);
+
+    return {
+      success: true,
+      linkId: link.id,
+      itemId: link.item_id,
+    };
   }
 }
 
