@@ -17,6 +17,7 @@ function createMockPlaidRepository(
     getPlaidLink: vi.fn().mockResolvedValue(null),
     savePlaidLink: vi.fn().mockImplementation(async (l) => l as any),
     updatePlaidLinkCursor: vi.fn().mockResolvedValue(undefined),
+    updatePlaidLinkStatus: vi.fn().mockResolvedValue(undefined),
     deletePlaidLink: vi.fn().mockResolvedValue(undefined),
     getAccounts: vi.fn().mockResolvedValue([]),
     saveAccounts: vi.fn().mockResolvedValue(undefined),
@@ -37,6 +38,7 @@ function createMockPlaidApi(
     syncPlaidTransactions: vi.fn().mockResolvedValue({ added: [], modified: [], removed: [], nextCursor: null }),
     exchangePlaidPublicToken: vi.fn().mockResolvedValue({ access_token: "tok_access", item_id: "itm_123" }),
     createPlaidLinkToken: vi.fn().mockResolvedValue({ link_token: "link_sandbox_token", expiration: "2026-10-04T12:00:00Z" }),
+    removePlaidItem: vi.fn().mockResolvedValue({ request_id: "req_remove_default" }),
     ...overrides,
   };
 }
@@ -671,6 +673,7 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
 
     expect(result.success).toBe(true);
     expect(result.accountsCount).toBe(1);
+    expect(mockApi.removePlaidItem).toHaveBeenCalledWith("tok_old");
     expect(deletedLinkId).toBe("link_old");
     expect(savedLink?.item_id).toBe("item_new_123");
     expect(savedAccounts[0].id).toBeDefined();
@@ -812,6 +815,280 @@ describe("PlaidService - exchangeAndLinkAccount", () => {
     expect(upsertedTxs.length).toBe(1);
     expect(upsertedTxs[0].account_id).toBe("acc_existing_chase_checking");
     expect(mockBenefits.checkAndReloadUserBenefits).toHaveBeenCalledWith("user_1");
+  });
+
+  it("still completes relink if removePlaidItem fails on the old replaced item", async () => {
+    const mockRepo = createMockPlaidRepository({
+      getPlaidLinks: vi.fn().mockResolvedValue([
+        {
+          id: "link_old",
+          item_id: "itm_old",
+          access_token: "tok_old",
+          institution_id: "ins_chase",
+          institution_name: "Chase",
+          sync_cursor: null,
+          status: "good",
+          user_id: "user_1",
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        },
+      ]),
+    });
+
+    const mockApi = createMockPlaidApi({
+      removePlaidItem: vi.fn().mockRejectedValue(new Error("Temporary Plaid error")),
+    });
+    const mockBenefits = {
+      checkAndReloadUserBenefits: vi.fn().mockResolvedValue({
+        checked: true,
+        reloaded: false,
+        reloadedAccountIds: [],
+      }),
+    } as unknown as BenefitsService;
+
+    const service = new PlaidService(mockRepo, mockBenefits, mockApi);
+    const result = await service.exchangeAndLinkAccount("user_1", {
+      publicToken: "pub_tok",
+      institution: { institution_id: "ins_chase", name: "Chase" },
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockApi.removePlaidItem).toHaveBeenCalledWith("tok_old");
+    expect(mockRepo.deletePlaidLink).toHaveBeenCalledWith("link_old", "user_1");
+  });
+});
+
+describe("PlaidService - Update Mode, Status Tracking & Disconnect", () => {
+  it("createLinkToken passes accessToken when linkId is provided (Update Mode)", async () => {
+    const mockRepo = createMockPlaidRepository({
+      getPlaidLink: vi.fn().mockResolvedValue({
+        id: "link_1",
+        item_id: "itm_1",
+        access_token: "access-sandbox-existing",
+        institution_id: "ins_1",
+        institution_name: "Chase",
+        sync_cursor: null,
+        status: "error",
+        user_id: "user_1",
+        created_at: "2026-01-01T00:00:00.000Z",
+        updated_at: "2026-01-01T00:00:00.000Z",
+      }),
+    });
+    const mockApi = createMockPlaidApi();
+    const service = new PlaidService(mockRepo, undefined, mockApi);
+
+    const res = await service.createLinkToken("user_1", "link_1");
+
+    expect(res.link_token).toBe("link_sandbox_token");
+    expect(mockApi.createPlaidLinkToken).toHaveBeenCalledWith("user_1", {
+      accessToken: "access-sandbox-existing",
+    });
+  });
+
+  it("createLinkToken rejects missing or demo links in Update Mode", async () => {
+    const mockRepo = createMockPlaidRepository({
+      getPlaidLink: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({
+        id: "link_demo",
+        item_id: "itm_demo",
+        access_token: "access-demo-token",
+        institution_id: "ins_demo",
+        institution_name: "Demo Bank",
+        sync_cursor: null,
+        status: "good",
+        user_id: "user_1",
+        created_at: "2026-01-01T00:00:00.000Z",
+        updated_at: "2026-01-01T00:00:00.000Z",
+      }),
+    });
+    const service = new PlaidService(mockRepo, undefined, createMockPlaidApi());
+
+    await expect(service.createLinkToken("user_1", "missing")).rejects.toThrow("Plaid link not found");
+    await expect(service.createLinkToken("user_1", "link_demo")).rejects.toThrow(
+      "Demo link cannot be updated via Plaid Link"
+    );
+  });
+
+  it("completeLinkUpdate syncs the link and resets status to good", async () => {
+    const mockRepo = createMockPlaidRepository({
+      getPlaidLink: vi.fn().mockResolvedValue({
+        id: "link_1",
+        item_id: "itm_1",
+        access_token: "access-sandbox-existing",
+        institution_id: "ins_1",
+        institution_name: "Chase",
+        sync_cursor: "cur_1",
+        status: "error",
+        user_id: "user_1",
+        created_at: "2026-01-01T00:00:00.000Z",
+        updated_at: "2026-01-01T00:00:00.000Z",
+      }),
+    });
+    const mockApi = createMockPlaidApi({
+      fetchPlaidAccounts: vi.fn().mockResolvedValue({
+        accounts: [
+          {
+            account_id: "acc_1",
+            name: "Checking",
+            mask: "1111",
+            type: "depository",
+            subtype: "checking",
+            balances: { current: 400, available: 400, iso_currency_code: "USD" },
+          },
+        ],
+      }),
+      syncPlaidTransactions: vi.fn().mockResolvedValue({
+        added: [],
+        modified: [],
+        removed: [],
+        nextCursor: "cur_2",
+      }),
+    });
+    const mockBenefits = {
+      checkAndReloadUserBenefits: vi.fn().mockResolvedValue({
+        checked: true,
+        reloaded: false,
+        reloadedAccountIds: [],
+      }),
+    } as unknown as BenefitsService;
+
+    const service = new PlaidService(mockRepo, mockBenefits, mockApi);
+    const res = await service.completeLinkUpdate("user_1", "link_1");
+
+    expect(res.success).toBe(true);
+    expect(res.accountsCount).toBe(1);
+    expect(mockRepo.updatePlaidLinkStatus).toHaveBeenCalledWith("link_1", "good");
+    expect(mockRepo.updatePlaidLinkCursor).toHaveBeenCalledWith("link_1", "cur_2");
+  });
+
+  it("syncUserData marks link status as error on ITEM_LOGIN_REQUIRED", async () => {
+    const mockRepo = createMockPlaidRepository({
+      getPlaidLinks: vi.fn().mockResolvedValue([
+        {
+          id: "link_1",
+          item_id: "itm_1",
+          access_token: "tok_1",
+          institution_id: "ins_1",
+          institution_name: "Chase",
+          sync_cursor: null,
+          status: "good",
+          user_id: "user_1",
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        },
+      ]),
+    });
+    const authError = {
+      message: "ITEM_LOGIN_REQUIRED",
+      body: { error_code: "ITEM_LOGIN_REQUIRED" },
+    };
+    const mockApi = createMockPlaidApi({
+      fetchPlaidAccounts: vi.fn().mockRejectedValue(authError),
+      syncPlaidTransactions: vi.fn().mockRejectedValue(authError),
+    });
+    const mockBenefits = {
+      checkAndReloadUserBenefits: vi.fn().mockResolvedValue({
+        checked: true,
+        reloaded: false,
+        reloadedAccountIds: [],
+      }),
+    } as unknown as BenefitsService;
+
+    const service = new PlaidService(mockRepo, mockBenefits, mockApi);
+    await service.syncUserData("user_1");
+
+    expect(mockRepo.updatePlaidLinkStatus).toHaveBeenCalledWith("link_1", "error");
+  });
+
+  it("disconnectLink calls removePlaidItem and deletes the DB link", async () => {
+    const mockRepo = createMockPlaidRepository({
+      getPlaidLink: vi.fn().mockResolvedValue({
+        id: "link_1",
+        item_id: "itm_1",
+        access_token: "access-sandbox-tok",
+        institution_id: "ins_1",
+        institution_name: "Chase",
+        sync_cursor: null,
+        status: "good",
+        user_id: "user_1",
+        created_at: "2026-01-01T00:00:00.000Z",
+        updated_at: "2026-01-01T00:00:00.000Z",
+      }),
+    });
+    const mockApi = createMockPlaidApi();
+    const service = new PlaidService(mockRepo, undefined, mockApi);
+
+    const res = await service.disconnectLink("user_1", "link_1");
+
+    expect(res).toEqual({ success: true, linkId: "link_1", itemId: "itm_1" });
+    expect(mockApi.removePlaidItem).toHaveBeenCalledWith("access-sandbox-tok");
+    expect(mockRepo.deletePlaidLink).toHaveBeenCalledWith("link_1", "user_1");
+  });
+
+  it("disconnectLink tolerates ITEM_NOT_FOUND from Plaid and still deletes the DB link", async () => {
+    const mockRepo = createMockPlaidRepository({
+      getPlaidLink: vi.fn().mockResolvedValue({
+        id: "link_1",
+        item_id: "itm_1",
+        access_token: "access-sandbox-gone",
+        institution_id: "ins_1",
+        institution_name: "Chase",
+        sync_cursor: null,
+        status: "error",
+        user_id: "user_1",
+        created_at: "2026-01-01T00:00:00.000Z",
+        updated_at: "2026-01-01T00:00:00.000Z",
+      }),
+    });
+    const mockApi = createMockPlaidApi({
+      removePlaidItem: vi.fn().mockRejectedValue({
+        body: { error_code: "ITEM_NOT_FOUND" },
+      }),
+    });
+    const service = new PlaidService(mockRepo, undefined, mockApi);
+
+    const res = await service.disconnectLink("user_1", "link_1");
+
+    expect(res.success).toBe(true);
+    expect(mockRepo.deletePlaidLink).toHaveBeenCalledWith("link_1", "user_1");
+  });
+
+  it("getUserLinks omits access_token and flags demo links", async () => {
+    const mockRepo = createMockPlaidRepository({
+      getPlaidLinks: vi.fn().mockResolvedValue([
+        {
+          id: "link_1",
+          item_id: "itm_1",
+          access_token: "secret_access_token",
+          institution_id: "ins_1",
+          institution_name: "Chase",
+          sync_cursor: null,
+          status: "good",
+          user_id: "user_1",
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          id: "link_demo",
+          item_id: "itm_demo",
+          access_token: "access-demo-token",
+          institution_id: "ins_demo",
+          institution_name: "Demo Bank",
+          sync_cursor: null,
+          status: "good",
+          user_id: "user_1",
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        },
+      ]),
+    });
+    const service = new PlaidService(mockRepo, undefined, createMockPlaidApi());
+
+    const links = await service.getUserLinks("user_1");
+
+    expect(links).toHaveLength(2);
+    expect((links[0] as any).access_token).toBeUndefined();
+    expect(links[0].is_demo).toBe(false);
+    expect(links[1].is_demo).toBe(true);
   });
 });
 

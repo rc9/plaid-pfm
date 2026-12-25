@@ -8,6 +8,7 @@ export interface PlaidRepositoryPort {
   getPlaidLink(id: string, userId: string): Promise<PlaidLink | null>;
   savePlaidLink(link: Omit<PlaidLink, "created_at" | "updated_at">): Promise<PlaidLink>;
   updatePlaidLinkCursor(linkId: string, cursor: string): Promise<void>;
+  updatePlaidLinkStatus(linkId: string, status: string): Promise<void>;
   deletePlaidLink(id: string, userId: string): Promise<void>;
   getAccounts(filter: { userId: string; itemId?: string }): Promise<Account[]>;
   saveAccounts(accounts: Omit<Account, "created_at" | "updated_at">[]): Promise<void>;

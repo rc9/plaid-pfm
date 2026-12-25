@@ -25,6 +25,10 @@ export class PrismaPlaidAdapter implements PlaidRepositoryPort {
     return this.db.updatePlaidLinkCursor(linkId, cursor);
   }
 
+  async updatePlaidLinkStatus(linkId: string, status: string): Promise<void> {
+    return this.db.updatePlaidLinkStatus(linkId, status);
+  }
+
   async deletePlaidLink(id: string, userId: string): Promise<void> {
     return this.db.deletePlaidLink(id, userId);
   }

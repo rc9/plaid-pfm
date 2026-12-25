@@ -46,8 +46,33 @@ export function getPlaidClient(): PlaidClient {
   });
 }
 
-export async function createPlaidLinkToken(userId: string = "user_default") {
+export interface CreatePlaidLinkTokenOptions {
+  accessToken?: string;
+  accountSelectionEnabled?: boolean;
+}
+
+export async function createPlaidLinkToken(
+  userId: string = "user_default",
+  options?: CreatePlaidLinkTokenOptions
+) {
   const client = getPlaidClient();
+  const accessToken = options?.accessToken?.trim();
+
+  if (accessToken) {
+    return client.link.createToken({
+      user: {
+        client_user_id: userId,
+      },
+      client_name: "Ego PFM",
+      country_codes: [Plaid.CountryCode.Us],
+      language: "en",
+      access_token: accessToken,
+      update: {
+        account_selection_enabled: options?.accountSelectionEnabled ?? true,
+      },
+    });
+  }
+
   return client.link.createToken({
     user: {
       client_user_id: userId,
@@ -63,10 +88,62 @@ export async function createPlaidLinkToken(userId: string = "user_default") {
   });
 }
 
+/**
+ * Extracts a Plaid error_code from either Fern SDK PlaidError.body or legacy response shapes.
+ */
+export function getPlaidErrorCode(err: unknown): string | undefined {
+  const anyErr = err as any;
+  const code = anyErr?.body?.error_code ?? anyErr?.response?.data?.error_code;
+  return typeof code === "string" ? code : undefined;
+}
+
+/**
+ * Returns true when Plaid indicates an Item or access_token no longer exists.
+ */
+export function isPlaidItemGoneError(err: unknown): boolean {
+  const code = getPlaidErrorCode(err);
+  return code === "ITEM_NOT_FOUND" || code === "INVALID_ACCESS_TOKEN";
+}
+
+/**
+ * Returns true when Plaid indicates the Item requires user re-authentication or repair.
+ */
+export function isPlaidItemAuthError(err: unknown): boolean {
+  const code = getPlaidErrorCode(err);
+  return (
+    code === "ITEM_LOGIN_REQUIRED" ||
+    code === "ITEM_LOCKED" ||
+    code === "ITEM_NOT_SUPPORTED" ||
+    code === "USER_PERMISSION_REVOKED" ||
+    code === "ITEM_NOT_FOUND" ||
+    code === "INVALID_ACCESS_TOKEN"
+  );
+}
+
 export async function exchangePlaidPublicToken(publicToken: string) {
   const client = getPlaidClient();
   return client.item.exchangePublicToken({
     public_token: publicToken,
+  });
+}
+
+/**
+ * Fetches live Item metadata and status from Plaid `/item/get`.
+ */
+export async function getPlaidItem(accessToken: string) {
+  const client = getPlaidClient();
+  return client.item.get({
+    access_token: accessToken,
+  });
+}
+
+/**
+ * Permanently removes an Item and invalidates its access token via Plaid `/item/remove`.
+ */
+export async function removePlaidItem(accessToken: string) {
+  const client = getPlaidClient();
+  return client.item.remove({
+    access_token: accessToken,
   });
 }
 
