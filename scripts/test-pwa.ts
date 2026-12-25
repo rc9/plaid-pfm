@@ -728,6 +728,55 @@ describe("pwaStorage - when downloaded on phone", () => {
     assert.equal(afterInvalidation, null);
   });
 
+  it("batch saves and retrieves multiple monthly breakdowns (last 12 months)", async () => {
+    const months = [
+      "2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06",
+      "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12",
+    ];
+    const batch: Record<string, CashflowBreakdownData> = {};
+    for (let i = 0; i < months.length; i++) {
+      const m = months[i];
+      batch[m] = {
+        timeframe: "monthly",
+        selectedPeriod: m,
+        periodLabel: m,
+        availableMonths: months,
+        availableYears: ["2026"],
+        inflow: 5000 + i * 100,
+        outflow: 3000 + i * 50,
+        net: 2000 + i * 50,
+        savingsRate: 40,
+        isCategoryFiltered: false,
+        comparisonMonths: [],
+        topOutflows: [],
+        topInflows: [],
+        allCategories: [],
+        accounts: [],
+      };
+    }
+
+    await pwaStorage.saveBreakdowns("monthly", batch);
+
+    const retrievedAll = await pwaStorage.getBreakdowns("monthly");
+    assert.equal(Object.keys(retrievedAll).length, 12);
+    assert.equal(retrievedAll["2026-01"]?.inflow, 5000);
+    assert.equal(retrievedAll["2026-12"]?.inflow, 6100);
+
+    // Individual getBreakdown also resolves from the batch save
+    const single = await pwaStorage.getBreakdown("monthly", "2026-07");
+    assert.ok(single);
+    assert.equal(single?.outflow, 3300);
+
+    // Yearly namespace remains empty
+    const yearlyAll = await pwaStorage.getBreakdowns("yearly");
+    assert.deepEqual(yearlyAll, {});
+
+    // Clear all breakdown entries
+    await pwaStorage.invalidateBreakdown();
+    const afterClear = await pwaStorage.getBreakdowns("monthly");
+    assert.deepEqual(afterClear, {});
+  });
+
   it("saves accounts response and breaks cache for specific item on account rename", async () => {
     const accountsResp: AccountsResponse = {
       accounts: [mockAccount1, mockAccount2],

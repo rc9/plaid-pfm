@@ -30,6 +30,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { CashflowBreakdownData } from "@/lib/db/types";
+import { buildBreakdownCacheKey, extractPeriodBreakdowns } from "@/lib/breakdown-helpers";
 import { isDownloadedOnPhone } from "@/lib/pwa";
 import { pwaStorage } from "@/lib/pwa-storage";
 import { formatCurrency } from "@/lib/format";
@@ -95,7 +96,7 @@ interface CashflowBreakdownProps {
 }
 
 export function CashflowBreakdown({
-  userId: _userId = "",
+  userId = "",
   initialAccountId = "all",
   onBackToOverview: _onBackToOverview,
   isOffline = false,
@@ -122,10 +123,74 @@ export function CashflowBreakdown({
   // Filter Modal state
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
 
+  // Per-period React state cache (stores all 12 months & yearly comparison windows)
+  const [periodCache, setPeriodCache] = useState<Record<string, CashflowBreakdownData>>({});
+  const periodCacheRef = useRef<Record<string, CashflowBreakdownData>>({});
+  const hydratedTimeframesRef = useRef<Set<string>>(new Set());
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const prevUserIdRef = useRef<string>(userId);
+  const [syncVersion, setSyncVersion] = useState(0);
+
   // Data & loading state
-  const [data, setData] = useState<CashflowBreakdownData | null>(null);
+  const [fallbackData, setFallbackData] = useState<CashflowBreakdownData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const isFullResponse = selectedAccountIds.length === 0 && selectedCategories.length === 0;
+  const activePeriod = timeframe === "monthly" ? selectedMonth : selectedYear;
+  const activeCacheKey = activePeriod
+    ? buildBreakdownCacheKey(timeframe, activePeriod, selectedAccountIds, selectedCategories)
+    : "";
+  const cachedActiveData = activeCacheKey ? periodCache[activeCacheKey] : undefined;
+  const data = cachedActiveData ?? fallbackData;
+
+  const mergeIntoPeriodCache = useCallback(
+    (
+      tf: "monthly" | "yearly",
+      periodMap: Record<string, CashflowBreakdownData>,
+      accIds: string[],
+      cats: string[]
+    ) => {
+      const updates: Record<string, CashflowBreakdownData> = {};
+      for (const [period, entry] of Object.entries(periodMap)) {
+        const key = buildBreakdownCacheKey(tf, period, accIds, cats);
+        updates[key] = entry;
+      }
+      if (Object.keys(updates).length === 0) return;
+
+      periodCacheRef.current = { ...periodCacheRef.current, ...updates };
+      setPeriodCache((prev) => ({ ...prev, ...updates }));
+    },
+    []
+  );
+
+  // Reset React state cache if the authenticated user changes
+  useEffect(() => {
+    if (prevUserIdRef.current !== userId) {
+      prevUserIdRef.current = userId;
+      abortControllerRef.current?.abort();
+      periodCacheRef.current = {};
+      hydratedTimeframesRef.current.clear();
+      setPeriodCache({});
+      setFallbackData(null);
+      setSelectedMonth("");
+      setSelectedYear("");
+      setError(null);
+    }
+  }, [userId]);
+
+  // Clear React state cache and refetch when a Plaid sync / demo seed completes
+  useEffect(() => {
+    const handleSyncComplete = () => {
+      abortControllerRef.current?.abort();
+      periodCacheRef.current = {};
+      hydratedTimeframesRef.current.clear();
+      setPeriodCache({});
+      setSyncVersion((v) => v + 1);
+    };
+    window.addEventListener("app:sync-complete", handleSyncComplete);
+    return () => window.removeEventListener("app:sync-complete", handleSyncComplete);
+  }, []);
 
   // Preserve carousel scroll position across selections to prevent jump
   const carouselRef = useRef<HTMLDivElement>(null);
@@ -143,70 +208,145 @@ export function CashflowBreakdown({
     }
   };
 
-  // Fetch breakdown from backend or IndexedDB cache
-  const fetchBreakdown = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
+  // Hydrate cached months from PWA storage (IndexedDB) once per timeframe when installed on phone
+  useEffect(() => {
+    if (!isDownloadedOnPhone() || !isFullResponse) return;
+    if (hydratedTimeframesRef.current.has(timeframe)) return;
+    hydratedTimeframesRef.current.add(timeframe);
+    let cancelled = false;
 
-      const params = new URLSearchParams();
-      params.set("timeframe", timeframe);
-      if (timeframe === "monthly" && selectedMonth) params.set("month", selectedMonth);
-      if (timeframe === "yearly" && selectedYear) params.set("year", selectedYear);
-      for (const aId of selectedAccountIds) {
-        params.append("accountId", aId);
+    (async () => {
+      const cachedMap = await pwaStorage.getBreakdowns(timeframe);
+      if (cancelled) return;
+      const periods = Object.keys(cachedMap).sort().reverse();
+      if (periods.length === 0) return;
+
+      mergeIntoPeriodCache(timeframe, cachedMap, [], []);
+
+      // Show the latest cached period immediately while the network refreshes
+      setFallbackData((prev) => prev ?? cachedMap[periods[0]]);
+      setLoading(false);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [timeframe, isFullResponse, mergeIntoPeriodCache]);
+
+  // Fetch breakdown from backend (serves instantly from React state cache when present)
+  const fetchBreakdown = useCallback(
+    async (options: { forceRefresh?: boolean } = {}) => {
+      const cacheKey = activePeriod
+        ? buildBreakdownCacheKey(timeframe, activePeriod, selectedAccountIds, selectedCategories)
+        : "";
+
+      if (!options.forceRefresh && cacheKey && periodCacheRef.current[cacheKey]) {
+        setFallbackData(periodCacheRef.current[cacheKey]);
+        setError(null);
+        setLoading(false);
+        return;
       }
-      for (const cat of selectedCategories) {
-        params.append("category", cat);
-      }
 
-      const isFullResponse = selectedAccountIds.length === 0 && selectedCategories.length === 0;
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
 
-      const res = await fetch(`/api/breakdown?${params.toString()}`);
-      if (res.ok) {
+      try {
+        setLoading(true);
+        setError(null);
+
+        const params = new URLSearchParams();
+        params.set("timeframe", timeframe);
+        if (timeframe === "monthly" && selectedMonth) params.set("month", selectedMonth);
+        if (timeframe === "yearly" && selectedYear) params.set("year", selectedYear);
+        for (const aId of selectedAccountIds) {
+          params.append("accountId", aId);
+        }
+        for (const cat of selectedCategories) {
+          params.append("category", cat);
+        }
+
+        const res = await fetch(`/api/breakdown?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          throw new Error("Failed to load cashflow breakdown");
+        }
+
         const breakdownData: CashflowBreakdownData = await res.json();
-        setData(breakdownData);
+        if (controller.signal.aborted) return;
 
-        const activePeriod = timeframe === "monthly"
-          ? (selectedMonth || breakdownData.selectedPeriod)
-          : (selectedYear || breakdownData.selectedPeriod);
+        const periodMap = extractPeriodBreakdowns(breakdownData);
+        mergeIntoPeriodCache(timeframe, periodMap, selectedAccountIds, selectedCategories);
 
-        // Update selected period if unset
+        const resolvedPeriod =
+          (timeframe === "monthly" ? selectedMonth : selectedYear) || breakdownData.selectedPeriod;
+        const resolvedData = periodMap[resolvedPeriod] || breakdownData;
+        setFallbackData(resolvedData);
+
+        // Update selected period if unset (next effect run hits periodCacheRef immediately — no double fetch)
         if (timeframe === "monthly" && !selectedMonth && breakdownData.selectedPeriod) {
           setSelectedMonth(breakdownData.selectedPeriod);
         } else if (timeframe === "yearly" && !selectedYear && breakdownData.selectedPeriod) {
           setSelectedYear(breakdownData.selectedPeriod);
         }
 
-        // Cache the full response per month / year in IndexedDB (avoiding combinatorial filter permutations)
-        if (isDownloadedOnPhone() && isFullResponse && activePeriod) {
-          await pwaStorage.saveBreakdown(timeframe, activePeriod, breakdownData);
+        // Persist all precomputed periods (e.g. last 12 months) to IndexedDB in the background
+        if (isDownloadedOnPhone() && isFullResponse && Object.keys(periodMap).length > 0) {
+          pwaStorage.saveBreakdowns(timeframe, periodMap).catch((err) => {
+            console.warn("Failed to persist breakdowns to PWA storage:", err);
+          });
         }
-      } else {
-        throw new Error("Failed to load cashflow breakdown");
-      }
-    } catch (err: any) {
-      console.warn("Failed to fetch breakdown, checking cache:", err);
-      if (isDownloadedOnPhone()) {
-        const activePeriod = timeframe === "monthly" ? selectedMonth : selectedYear;
-        if (activePeriod) {
-          const cached = await pwaStorage.getBreakdown(timeframe, activePeriod);
-          if (cached) {
-            setData(cached);
-            setLoading(false);
-            return;
+      } catch (err: any) {
+        if (err?.name === "AbortError" || controller.signal.aborted) return;
+        console.warn("Failed to fetch breakdown, checking cache:", err);
+        if (isDownloadedOnPhone()) {
+          if (activePeriod) {
+            const cached = await pwaStorage.getBreakdown(timeframe, activePeriod);
+            if (cached) {
+              mergeIntoPeriodCache(timeframe, { [activePeriod]: cached }, [], []);
+              setFallbackData(cached);
+              setError(null);
+              setLoading(false);
+              return;
+            }
+          } else {
+            const cachedMap = await pwaStorage.getBreakdowns(timeframe);
+            const periods = Object.keys(cachedMap).sort().reverse();
+            if (periods.length > 0) {
+              mergeIntoPeriodCache(timeframe, cachedMap, [], []);
+              setFallbackData(cachedMap[periods[0]]);
+              setError(null);
+              setLoading(false);
+              return;
+            }
           }
         }
+        setError(err.message || "Failed to load data");
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
-      setError(err.message || "Failed to load data");
-    } finally {
-      setLoading(false);
-    }
-  }, [timeframe, selectedMonth, selectedYear, selectedAccountIds, selectedCategories]);
+    },
+    [
+      timeframe,
+      selectedMonth,
+      selectedYear,
+      activePeriod,
+      selectedAccountIds,
+      selectedCategories,
+      isFullResponse,
+      mergeIntoPeriodCache,
+    ]
+  );
 
   useEffect(() => {
-    fetchBreakdown();
-  }, [fetchBreakdown]);
+    fetchBreakdown({ forceRefresh: syncVersion > 0 && !activeCacheKey });
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, [fetchBreakdown, syncVersion, activeCacheKey]);
 
   // Switch Timeframe
   const handleTimeframeChange = (newTf: "monthly" | "yearly") => {
@@ -427,7 +567,7 @@ export function CashflowBreakdown({
         <div className="p-8 text-center glass-card rounded-3xl border border-red-500/20 text-red-400">
           <p className="text-sm mb-3">{error}</p>
           <button
-            onClick={() => fetchBreakdown()}
+            onClick={() => fetchBreakdown({ forceRefresh: true })}
             className="px-4 py-2 rounded-xl bg-white/10 text-white text-xs font-semibold hover:bg-white/20 transition-all inline-flex items-center gap-2"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -435,7 +575,7 @@ export function CashflowBreakdown({
           </button>
         </div>
       ) : data ? (
-        <>
+        <div className={`space-y-6 transition-opacity duration-150 ${loading && !cachedActiveData ? "opacity-60" : "opacity-100"}`}>
           {/* 4. Cashflow Summary Card */}
           <div className="relative overflow-hidden rounded-3xl glass-card p-5 sm:p-6 border border-white/10 shadow-xl">
             {/* Background subtle glow */}
@@ -988,7 +1128,7 @@ export function CashflowBreakdown({
               )}
             </div>
           </div>
-        </>
+        </div>
       ) : null}
 
       {/* 7. Filter Bottom Sheet / Modal */}

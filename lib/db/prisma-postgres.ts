@@ -4,6 +4,12 @@ import { getPrismaClient } from "@/lib/prisma";
 import { getCategoryMeta } from "../categories";
 import { classifyCashflowTransaction } from "../cashflow";
 import {
+  BREAKDOWN_MONTH_NAMES_SHORT,
+  cleanZero,
+  computePeriodBreakdownFromTransactions,
+  formatBreakdownPeriodLabel,
+} from "../breakdown-helpers";
+import {
   DatabaseAdapter,
   PlaidLink,
   Account,
@@ -20,9 +26,9 @@ import {
   Session,
   CashflowBreakdownFilters,
   CashflowBreakdownData,
+  CashflowBreakdownPeriodData,
   MonthComparisonItem,
   CategoryBreakdownItem,
-  SubcategoryItem,
   AccountBenefitStateRecord,
   UpsertAccountBenefitStateInput,
   AccountBenefitPeriodSnapshotRecord,
@@ -734,36 +740,20 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
     // 4. Resolve timeframe and active period
     const timeframe: "monthly" | "yearly" = filters.timeframe === "yearly" ? "yearly" : "monthly";
     let selectedPeriod = "";
-    let periodLabel = "";
     let periodStartDate: string | undefined;
     let periodEndDate: string | undefined;
 
-    const monthNames = [
-      "January", "February", "March", "April", "May", "June",
-      "July", "August", "September", "October", "November", "December",
-    ];
-    const monthNamesShort = [
-      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-
     if (timeframe === "yearly") {
       selectedPeriod = filters.year || availableYears[0] || currentYearStr;
-      periodLabel =
-        selectedPeriod === currentYearStr
-          ? `${selectedPeriod} Year-to-Date`
-          : `${selectedPeriod} Annual Summary`;
       periodStartDate = `${selectedPeriod}-01-01`;
       periodEndDate = `${selectedPeriod}-12-31`;
     } else {
       selectedPeriod = filters.month || availableMonths[0] || currentMonthStr;
-      const [yStr, mStr] = selectedPeriod.split("-");
-      const mNum = parseInt(mStr, 10);
-      const mName = monthNames[mNum - 1] || mStr;
-      periodLabel = `${mName} ${yStr}`;
       periodStartDate = `${selectedPeriod}-01`;
       periodEndDate = `${selectedPeriod}-31`;
     }
+
+    const periodLabel = formatBreakdownPeriodLabel(timeframe, selectedPeriod, currentYearStr);
 
     // Resolve category filters (single or multi-select)
     const activeCategories = filters.categories && filters.categories.length > 0
@@ -773,6 +763,7 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
       : [];
 
     const isCategoryFiltered = activeCategories.length > 0;
+    const activeCategorySet = new Set(activeCategories);
     const filteredCategoryName = isCategoryFiltered
       ? activeCategories.length === 1
         ? activeCategories[0]
@@ -788,222 +779,24 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         ? { in: activeCategories }
         : undefined;
 
-    // 5. Query transactions in active period
-    const periodWhere: Prisma.TransactionWhereInput = { ...baseWhere };
-    if (periodStartDate && periodEndDate) {
-      periodWhere.date = { gte: periodStartDate, lte: periodEndDate };
-    }
-    if (categoryCondition) {
-      periodWhere.category = categoryCondition;
-    }
-
-    const periodTransactions = await this.prisma.transaction.findMany({
-      where: periodWhere,
-      include: {
-        account: {
-          select: {
-            id: true,
-            type: true,
-            subtype: true,
-            name: true,
-            officialName: true,
-          },
-        },
-      },
-    });
-
-    let rawOutflow = 0;
-    let rawInflow = 0;
-    const outCatMap = new Map<string, { amount: number; count: number; subcatMap: Map<string, { amount: number; count: number }> }>();
-    const inCatMap = new Map<string, { amount: number; count: number }>();
-
-    for (const tx of periodTransactions) {
-      const classification = classifyCashflowTransaction(tx);
-      if (classification === "outflow") {
-        const amt = Math.abs(tx.amount);
-        rawOutflow += amt;
-
-        const catName = tx.category || "Uncategorized";
-        const subName = tx.categoryDetailed || "General";
-
-        if (!outCatMap.has(catName)) {
-          outCatMap.set(catName, { amount: 0, count: 0, subcatMap: new Map() });
-        }
-        const catEntry = outCatMap.get(catName)!;
-        catEntry.amount += amt;
-        catEntry.count += 1;
-
-        if (!catEntry.subcatMap.has(subName)) {
-          catEntry.subcatMap.set(subName, { amount: 0, count: 0 });
-        }
-        const subEntry = catEntry.subcatMap.get(subName)!;
-        subEntry.amount += amt;
-        subEntry.count += 1;
-      } else if (classification === "inflow") {
-        const amt = Math.abs(tx.amount);
-        rawInflow += amt;
-
-        const catName = tx.category || "Income";
-        if (!inCatMap.has(catName)) {
-          inCatMap.set(catName, { amount: 0, count: 0 });
-        }
-        const catEntry = inCatMap.get(catName)!;
-        catEntry.amount += amt;
-        catEntry.count += 1;
-      }
-    }
-
-    const cleanZero = (n: number) => (Math.abs(n) < 0.005 ? 0 : n);
-
-    const outflow = cleanZero(Math.round(rawOutflow * 100) / 100);
-    const inflow = cleanZero(Math.round(rawInflow * 100) / 100);
-    const net = cleanZero(Math.round((inflow - outflow) * 100) / 100);
-    const savingsRate = inflow > 0 ? cleanZero(Math.round(((inflow - outflow) / inflow) * 100)) : 0;
-
-    let categoryShareOfTotal: number | undefined;
-    if (isCategoryFiltered) {
-      const allTxInPeriod = await this.prisma.transaction.findMany({
-        where: {
-          ...baseWhere,
-          ...(periodStartDate && periodEndDate
-            ? { date: { gte: periodStartDate, lte: periodEndDate } }
-            : {}),
-        },
-        include: {
-          account: {
-            select: { id: true, type: true, subtype: true, name: true, officialName: true },
-          },
-        },
-      });
-      let totalAllSpend = 0;
-      for (const tx of allTxInPeriod) {
-        if (classifyCashflowTransaction(tx) === "outflow") {
-          totalAllSpend += Math.abs(tx.amount);
-        }
-      }
-      categoryShareOfTotal =
-        totalAllSpend > 0 ? cleanZero(Math.round((outflow / totalAllSpend) * 100)) : 0;
-    }
-
-    let monthlyAverageOutflow: number | undefined;
-    let yoyPaceChangePercent: number | null | undefined;
-    if (timeframe === "yearly") {
-      const selectedYearNum = parseInt(selectedPeriod, 10);
-      const isCurrentYear = selectedPeriod === currentYearStr;
-      const monthsElapsed = isCurrentYear ? now.getMonth() + 1 : 12;
-      monthlyAverageOutflow =
-        monthsElapsed > 0 ? cleanZero(Math.round((outflow / monthsElapsed) * 100) / 100) : 0;
-
-      const priorYearStr = String(selectedYearNum - 1);
-      const priorYearStart = `${priorYearStr}-01-01`;
-      const priorYearEnd = isCurrentYear
-        ? `${priorYearStr}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
-        : `${priorYearStr}-12-31`;
-
-      const priorYearTxs = await this.prisma.transaction.findMany({
-        where: {
-          ...baseWhere,
-          ...(categoryCondition ? { category: categoryCondition } : {}),
-          date: { gte: priorYearStart, lte: priorYearEnd },
-        },
-        include: {
-          account: {
-            select: { id: true, type: true, subtype: true, name: true, officialName: true },
-          },
-        },
-      });
-      let priorSpend = 0;
-      for (const tx of priorYearTxs) {
-        if (classifyCashflowTransaction(tx) === "outflow") {
-          priorSpend += Math.abs(tx.amount);
-        }
-      }
-      if (priorSpend > 0) {
-        yoyPaceChangePercent =
-          cleanZero(Math.round(((outflow - priorSpend) / priorSpend) * 1000) / 10);
-      } else {
-        yoyPaceChangePercent = null;
-      }
-    }
-
-    // 6. Horizontal comparison track (Years in yearly mode, stable months in monthly mode)
-    let comparisonMonths: MonthComparisonItem[] = [];
-
-    const comparisonWhere: Prisma.TransactionWhereInput = { ...baseWhere };
-    if (categoryCondition) {
-      comparisonWhere.category = categoryCondition;
-    }
+    // 5. Build comparison window and fetch ALL transactions for the window in ONE query
+    let ascPeriods: string[];
+    let targetPeriods: string[];
+    let minTargetDate: string;
+    let maxTargetDate: string;
 
     if (timeframe === "yearly") {
-      // Show YEARS in carousel when in yearly mode (descending order: most recent on the left)
       const sortedYears = [...availableYears].sort();
       const latestYearNum = parseInt(sortedYears[sortedYears.length - 1] || currentYearStr, 10);
       const yearWindow: string[] = [];
       for (let offset = 4; offset >= 0; offset--) {
         yearWindow.push(String(latestYearNum - offset));
       }
-      const ascYears = Array.from(new Set([...yearWindow, ...sortedYears])).sort().slice(-5);
-
-      const minYearDate = `${ascYears[0]}-01-01`;
-      const maxYearDate = `${ascYears[ascYears.length - 1]}-12-31`;
-
-      const txsInTarget = await this.prisma.transaction.findMany({
-        where: {
-          ...comparisonWhere,
-          date: { gte: minYearDate, lte: maxYearDate },
-        },
-        include: {
-          account: {
-            select: { id: true, type: true, subtype: true, name: true, officialName: true },
-          },
-        },
-      });
-
-      const targetYears = [...ascYears].reverse();
-
-      const yearDataMap = new Map<string, { inSum: number; outSum: number; count: number }>();
-      for (const y of targetYears) {
-        yearDataMap.set(y, { inSum: 0, outSum: 0, count: 0 });
-      }
-
-      for (const tx of txsInTarget) {
-        const classification = classifyCashflowTransaction(tx);
-        if (classification === "excluded") continue;
-
-        const yKey = tx.date.substring(0, 4);
-        const entry = yearDataMap.get(yKey);
-        if (entry) {
-          entry.count++;
-          if (classification === "outflow") {
-            entry.outSum += Math.abs(tx.amount);
-          } else if (classification === "inflow") {
-            entry.inSum += Math.abs(tx.amount);
-          }
-        }
-      }
-
-      comparisonMonths = targetYears.map((y) => {
-        const yNum = parseInt(y, 10);
-        const entry = yearDataMap.get(y) || { inSum: 0, outSum: 0, count: 0 };
-        const inVal = cleanZero(Math.round(entry.inSum * 100) / 100);
-        const outVal = cleanZero(Math.round(entry.outSum * 100) / 100);
-        const netVal = cleanZero(Math.round((inVal - outVal) * 100) / 100);
-        const rate = inVal > 0 ? cleanZero(Math.round(((inVal - outVal) / inVal) * 100)) : 0;
-
-        return {
-          month: y,
-          label: y,
-          fullLabel: `Year ${y}`,
-          year: yNum,
-          inflow: inVal,
-          outflow: outVal,
-          net: netVal,
-          savingsRate: rate,
-          txCount: entry.count,
-        };
-      });
+      ascPeriods = Array.from(new Set([...yearWindow, ...sortedYears])).sort().slice(-5);
+      targetPeriods = [...ascPeriods].reverse();
+      minTargetDate = `${ascPeriods[0]}-01-01`;
+      maxTargetDate = `${ascPeriods[ascPeriods.length - 1]}-12-31`;
     } else {
-      // Monthly: Stable chronological window ending at the latest available month, descending (most recent on the left)
       const sortedMonths = [...availableMonths].sort();
       const latestMonthStr = sortedMonths[sortedMonths.length - 1] || currentMonthStr;
       const [latY, latM] = latestMonthStr.split("-").map(Number);
@@ -1012,154 +805,282 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
         const d = new Date(latY, latM - 1 - offset, 1);
         monthWindow.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
       }
-      const ascMonths = Array.from(new Set([...monthWindow, ...sortedMonths])).sort().slice(-12);
+      ascPeriods = Array.from(new Set([...monthWindow, ...sortedMonths])).sort().slice(-12);
+      targetPeriods = [...ascPeriods].reverse();
+      minTargetDate = `${ascPeriods[0]}-01`;
+      maxTargetDate = `${ascPeriods[ascPeriods.length - 1]}-31`;
+    }
 
-      const minTargetDate = `${ascMonths[0]}-01`;
-      const maxTargetDate = `${ascMonths[ascMonths.length - 1]}-31`;
-
-      const txsInTarget = await this.prisma.transaction.findMany({
-        where: {
-          ...comparisonWhere,
-          date: { gte: minTargetDate, lte: maxTargetDate },
+    const accountInclude = {
+      account: {
+        select: {
+          id: true,
+          type: true,
+          subtype: true,
+          name: true,
+          officialName: true,
         },
-        include: {
-          account: {
-            select: { id: true, type: true, subtype: true, name: true, officialName: true },
-          },
-        },
-      });
+      },
+    };
 
-      const targetMonths = [...ascMonths].reverse();
+    // Query without category filter when category-filtered so we can compute both
+    // total spend (for categoryShareOfTotal) and filtered category breakdowns in one pass.
+    const txsInTarget = await this.prisma.transaction.findMany({
+      where: {
+        ...baseWhere,
+        date: { gte: minTargetDate, lte: maxTargetDate },
+      },
+      include: accountInclude,
+    });
 
-      const monthDataMap = new Map<string, { inSum: number; outSum: number; count: number }>();
-      for (const m of targetMonths) {
-        monthDataMap.set(m, { inSum: 0, outSum: 0, count: 0 });
+    const periodKeyLen = timeframe === "yearly" ? 4 : 7;
+    const allPeriodTxMap = new Map<string, typeof txsInTarget>();
+    const filteredPeriodTxMap = new Map<string, typeof txsInTarget>();
+    for (const p of targetPeriods) {
+      allPeriodTxMap.set(p, []);
+      filteredPeriodTxMap.set(p, []);
+    }
+
+    for (const tx of txsInTarget) {
+      const pKey = tx.date.substring(0, periodKeyLen);
+      const allBucket = allPeriodTxMap.get(pKey);
+      if (!allBucket) continue;
+      allBucket.push(tx);
+      if (!isCategoryFiltered || (tx.category && activeCategorySet.has(tx.category))) {
+        filteredPeriodTxMap.get(pKey)!.push(tx);
       }
+    }
 
-      for (const tx of txsInTarget) {
-        const classification = classifyCashflowTransaction(tx);
-        if (classification === "excluded") continue;
+    // 6. Compute comparison track and precomputed breakdowns for every period in the window
+    const comparisonMonths: MonthComparisonItem[] = [];
+    const periodBreakdowns: Record<string, CashflowBreakdownPeriodData> = {};
 
-        const mKey = tx.date.substring(0, 7);
-        const entry = monthDataMap.get(mKey);
-        if (entry) {
-          entry.count++;
-          if (classification === "outflow") {
-            entry.outSum += Math.abs(tx.amount);
-          } else if (classification === "inflow") {
-            entry.inSum += Math.abs(tx.amount);
-          }
+    const periodTotalsCache = new Map<string, { inflow: number; outflow: number; net: number; savingsRate: number; topOutflows: CategoryBreakdownItem[]; topInflows: CategoryBreakdownItem[]; txCount: number }>();
+
+    for (const p of targetPeriods) {
+      const pTxs = filteredPeriodTxMap.get(p) || [];
+      let txCount = 0;
+      for (const tx of pTxs) {
+        if (classifyCashflowTransaction(tx) !== "excluded") {
+          txCount++;
         }
       }
 
-      comparisonMonths = targetMonths.map((m) => {
-        const [yStr, mStr] = m.split("-");
+      const agg = computePeriodBreakdownFromTransactions(pTxs, {
+        isCategoryFiltered,
+        activeCategories,
+        filteredCategoryName,
+      });
+      periodTotalsCache.set(p, { ...agg, txCount });
+
+      if (timeframe === "yearly") {
+        const yNum = parseInt(p, 10);
+        comparisonMonths.push({
+          month: p,
+          label: p,
+          fullLabel: `Year ${p}`,
+          year: yNum,
+          inflow: agg.inflow,
+          outflow: agg.outflow,
+          net: agg.net,
+          savingsRate: agg.savingsRate,
+          txCount,
+        });
+      } else {
+        const [yStr, mStr] = p.split("-");
         const yNum = parseInt(yStr, 10);
         const mNum = parseInt(mStr, 10);
-        const entry = monthDataMap.get(m) || { inSum: 0, outSum: 0, count: 0 };
-        const inVal = cleanZero(Math.round(entry.inSum * 100) / 100);
-        const outVal = cleanZero(Math.round(entry.outSum * 100) / 100);
-        const netVal = cleanZero(Math.round((inVal - outVal) * 100) / 100);
-        const rate = inVal > 0 ? cleanZero(Math.round(((inVal - outVal) / inVal) * 100)) : 0;
-        const sLabel = monthNamesShort[mNum - 1] || mStr;
-
-        return {
-          month: m,
+        const sLabel = BREAKDOWN_MONTH_NAMES_SHORT[mNum - 1] || mStr;
+        comparisonMonths.push({
+          month: p,
           label: sLabel,
           fullLabel: `${sLabel} ${yNum}`,
           year: yNum,
           monthNum: mNum,
-          inflow: inVal,
-          outflow: outVal,
-          net: netVal,
-          savingsRate: rate,
-          txCount: entry.count,
-        };
-      });
+          inflow: agg.inflow,
+          outflow: agg.outflow,
+          net: agg.net,
+          savingsRate: agg.savingsRate,
+          txCount,
+        });
+      }
     }
 
-    // 7. Categories Breakdown: Top Outflows and Top Inflows
-    let topOutflows: CategoryBreakdownItem[] = [];
-    let topInflows: CategoryBreakdownItem[] = [];
+    const computeCategoryShare = (allTxs: typeof txsInTarget, filteredOutflow: number): number => {
+      let totalAllSpend = 0;
+      for (const tx of allTxs) {
+        if (classifyCashflowTransaction(tx) === "outflow") {
+          totalAllSpend += Math.abs(tx.amount);
+        }
+      }
+      return totalAllSpend > 0 ? cleanZero(Math.round((filteredOutflow / totalAllSpend) * 100)) : 0;
+    };
 
-    if (isCategoryFiltered && activeCategories.length === 1 && filteredCategoryName) {
-      const catEntry = outCatMap.get(filteredCategoryName);
-      const subcategories: SubcategoryItem[] = catEntry
-        ? Array.from(catEntry.subcatMap.entries())
-            .map(([subName, subData]) => {
-              const amt = Math.round(subData.amount * 100) / 100;
-              const meta = getCategoryMeta(subName);
-              return {
-                name: subName,
-                amount: amt,
-                percentage: outflow > 0 ? Math.round((amt / outflow) * 100) : 0,
-                count: subData.count,
-                highLevelCategory: meta.highLevelCategory,
-                icon: meta.icon,
-              };
-            })
-            .sort((a, b) => b.amount - a.amount)
-        : [];
+    const currentYtdEndSuffix = `${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
-      const parentMeta = getCategoryMeta(filteredCategoryName);
-      topOutflows = [
-        {
-          category: filteredCategoryName,
-          amount: outflow,
-          percentage: 100,
-          count: subcategories.reduce((acc, s) => acc + s.count, 0),
-          highLevelCategory: parentMeta.highLevelCategory,
-          icon: parentMeta.icon,
-          subcategories,
+    for (const p of targetPeriods) {
+      const agg = periodTotalsCache.get(p)!;
+      const pLabel = formatBreakdownPeriodLabel(timeframe, p, currentYearStr);
+
+      let pCategoryShareOfTotal: number | undefined;
+      if (isCategoryFiltered) {
+        pCategoryShareOfTotal = computeCategoryShare(allPeriodTxMap.get(p) || [], agg.outflow);
+      }
+
+      let pMonthlyAverageOutflow: number | undefined;
+      let pYoyPaceChangePercent: number | null | undefined;
+      if (timeframe === "yearly") {
+        const pYearNum = parseInt(p, 10);
+        const isCurrentYear = p === currentYearStr;
+        const monthsElapsed = isCurrentYear ? now.getMonth() + 1 : 12;
+        pMonthlyAverageOutflow =
+          monthsElapsed > 0 ? cleanZero(Math.round((agg.outflow / monthsElapsed) * 100) / 100) : 0;
+
+        const priorYearStr = String(pYearNum - 1);
+        if (filteredPeriodTxMap.has(priorYearStr)) {
+          const priorYearTxs = filteredPeriodTxMap.get(priorYearStr)!;
+          const priorYearEnd = isCurrentYear ? `${priorYearStr}-${currentYtdEndSuffix}` : `${priorYearStr}-12-31`;
+          let priorSpend = 0;
+          for (const tx of priorYearTxs) {
+            if (tx.date <= priorYearEnd && classifyCashflowTransaction(tx) === "outflow") {
+              priorSpend += Math.abs(tx.amount);
+            }
+          }
+          pYoyPaceChangePercent =
+            priorSpend > 0
+              ? cleanZero(Math.round(((agg.outflow - priorSpend) / priorSpend) * 1000) / 10)
+              : null;
+        }
+      }
+
+      periodBreakdowns[p] = {
+        selectedPeriod: p,
+        periodLabel: pLabel,
+        inflow: agg.inflow,
+        outflow: agg.outflow,
+        net: agg.net,
+        savingsRate: agg.savingsRate,
+        categoryShareOfTotal: pCategoryShareOfTotal,
+        monthlyAverageOutflow: pMonthlyAverageOutflow,
+        yoyPaceChangePercent: pYoyPaceChangePercent,
+        topOutflows: agg.topOutflows,
+        topInflows: agg.topInflows,
+      };
+    }
+
+    // 7. Resolve active period breakdown (reuse in-memory window result, fallback to DB only if outside window)
+    let activePeriodData = periodBreakdowns[selectedPeriod];
+
+    if (!activePeriodData) {
+      const periodWhere: Prisma.TransactionWhereInput = { ...baseWhere };
+      if (periodStartDate && periodEndDate) {
+        periodWhere.date = { gte: periodStartDate, lte: periodEndDate };
+      }
+      if (categoryCondition) {
+        periodWhere.category = categoryCondition;
+      }
+
+      const periodTransactions = await this.prisma.transaction.findMany({
+        where: periodWhere,
+        include: accountInclude,
+      });
+
+      const agg = computePeriodBreakdownFromTransactions(periodTransactions, {
+        isCategoryFiltered,
+        activeCategories,
+        filteredCategoryName,
+      });
+
+      let categoryShareOfTotal: number | undefined;
+      if (isCategoryFiltered) {
+        const allTxInPeriod = await this.prisma.transaction.findMany({
+          where: {
+            ...baseWhere,
+            ...(periodStartDate && periodEndDate
+              ? { date: { gte: periodStartDate, lte: periodEndDate } }
+              : {}),
+          },
+          include: accountInclude,
+        });
+        categoryShareOfTotal = computeCategoryShare(allTxInPeriod, agg.outflow);
+      }
+
+      let monthlyAverageOutflow: number | undefined;
+      let yoyPaceChangePercent: number | null | undefined;
+      if (timeframe === "yearly") {
+        const selectedYearNum = parseInt(selectedPeriod, 10);
+        const isCurrentYear = selectedPeriod === currentYearStr;
+        const monthsElapsed = isCurrentYear ? now.getMonth() + 1 : 12;
+        monthlyAverageOutflow =
+          monthsElapsed > 0 ? cleanZero(Math.round((agg.outflow / monthsElapsed) * 100) / 100) : 0;
+
+        const priorYearStr = String(selectedYearNum - 1);
+        const priorYearStart = `${priorYearStr}-01-01`;
+        const priorYearEnd = isCurrentYear
+          ? `${priorYearStr}-${currentYtdEndSuffix}`
+          : `${priorYearStr}-12-31`;
+
+        const priorYearTxs = await this.prisma.transaction.findMany({
+          where: {
+            ...baseWhere,
+            ...(categoryCondition ? { category: categoryCondition } : {}),
+            date: { gte: priorYearStart, lte: priorYearEnd },
+          },
+          include: accountInclude,
+        });
+        let priorSpend = 0;
+        for (const tx of priorYearTxs) {
+          if (classifyCashflowTransaction(tx) === "outflow") {
+            priorSpend += Math.abs(tx.amount);
+          }
+        }
+        yoyPaceChangePercent =
+          priorSpend > 0
+            ? cleanZero(Math.round(((agg.outflow - priorSpend) / priorSpend) * 1000) / 10)
+            : null;
+      }
+
+      activePeriodData = {
+        selectedPeriod,
+        periodLabel,
+        inflow: agg.inflow,
+        outflow: agg.outflow,
+        net: agg.net,
+        savingsRate: agg.savingsRate,
+        categoryShareOfTotal,
+        monthlyAverageOutflow,
+        yoyPaceChangePercent,
+        topOutflows: agg.topOutflows,
+        topInflows: agg.topInflows,
+      };
+    } else if (timeframe === "yearly" && activePeriodData.yoyPaceChangePercent === undefined) {
+      // Oldest year in the 5-year window didn't have its prior year in memory; preserve exact YoY calculation
+      const selectedYearNum = parseInt(selectedPeriod, 10);
+      const isCurrentYear = selectedPeriod === currentYearStr;
+      const priorYearStr = String(selectedYearNum - 1);
+      const priorYearStart = `${priorYearStr}-01-01`;
+      const priorYearEnd = isCurrentYear
+        ? `${priorYearStr}-${currentYtdEndSuffix}`
+        : `${priorYearStr}-12-31`;
+
+      const priorYearTxs = await this.prisma.transaction.findMany({
+        where: {
+          ...baseWhere,
+          ...(categoryCondition ? { category: categoryCondition } : {}),
+          date: { gte: priorYearStart, lte: priorYearEnd },
         },
-      ];
-    } else {
-      topOutflows = Array.from(outCatMap.entries())
-        .map(([catName, data]) => {
-          const amt = Math.round(data.amount * 100) / 100;
-          const meta = getCategoryMeta(catName);
-          const subcategories: SubcategoryItem[] = Array.from(data.subcatMap.entries())
-            .map(([subName, subData]) => {
-              const subAmt = Math.round(subData.amount * 100) / 100;
-              const subMeta = getCategoryMeta(subName);
-              return {
-                name: subName,
-                amount: subAmt,
-                percentage: amt > 0 ? Math.round((subAmt / amt) * 100) : 0,
-                count: subData.count,
-                highLevelCategory: subMeta.highLevelCategory,
-                icon: subMeta.icon,
-              };
-            })
-            .sort((a, b) => b.amount - a.amount);
-
-          return {
-            category: catName,
-            amount: amt,
-            percentage: outflow > 0 ? Math.round((amt / outflow) * 100) : 0,
-            count: data.count,
-            highLevelCategory: meta.highLevelCategory,
-            icon: meta.icon,
-            subcategories,
-          };
-        })
-        .sort((a, b) => b.amount - a.amount);
-
-      topInflows = Array.from(inCatMap.entries())
-        .map(([catName, data]) => {
-          const amt = Math.round(data.amount * 100) / 100;
-          const meta = getCategoryMeta(catName);
-          return {
-            category: catName,
-            amount: amt,
-            percentage: inflow > 0 ? Math.round((amt / inflow) * 100) : 0,
-            count: data.count,
-            highLevelCategory: meta.highLevelCategory,
-            icon: meta.icon,
-            subcategories: [],
-          };
-        })
-        .sort((a, b) => b.amount - a.amount);
+        include: accountInclude,
+      });
+      let priorSpend = 0;
+      for (const tx of priorYearTxs) {
+        if (classifyCashflowTransaction(tx) === "outflow") {
+          priorSpend += Math.abs(tx.amount);
+        }
+      }
+      activePeriodData.yoyPaceChangePercent =
+        priorSpend > 0
+          ? cleanZero(Math.round(((activePeriodData.outflow - priorSpend) / priorSpend) * 1000) / 10)
+          : null;
     }
 
     const categoriesMeta: Record<string, { highLevelCategory: string; icon: string }> = {};
@@ -1173,26 +1094,27 @@ export class PrismaPostgresAdapter implements DatabaseAdapter {
 
     return {
       timeframe,
-      selectedPeriod,
-      periodLabel,
+      selectedPeriod: activePeriodData.selectedPeriod,
+      periodLabel: activePeriodData.periodLabel,
       availableMonths,
       availableYears,
-      inflow,
-      outflow,
-      net,
-      savingsRate,
+      inflow: activePeriodData.inflow,
+      outflow: activePeriodData.outflow,
+      net: activePeriodData.net,
+      savingsRate: activePeriodData.savingsRate,
       isCategoryFiltered,
       filteredCategoryName,
       filteredCategories: isCategoryFiltered ? activeCategories : undefined,
       isAccountFiltered,
       filteredAccountName,
       filteredAccountIds: isAccountFiltered ? activeAccountIds : undefined,
-      categoryShareOfTotal,
-      monthlyAverageOutflow,
-      yoyPaceChangePercent,
+      categoryShareOfTotal: activePeriodData.categoryShareOfTotal,
+      monthlyAverageOutflow: activePeriodData.monthlyAverageOutflow,
+      yoyPaceChangePercent: activePeriodData.yoyPaceChangePercent,
       comparisonMonths,
-      topOutflows,
-      topInflows,
+      topOutflows: activePeriodData.topOutflows,
+      topInflows: activePeriodData.topInflows,
+      periodBreakdowns,
       accounts: accountFilterList,
       allCategories,
       categoriesMeta,
